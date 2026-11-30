@@ -42,7 +42,15 @@ const deptAdminRoutes = declareAuthenticatedRoutes(
             handle: { title: 'Facilities' },
             element: <FacilityManagement />,
             errorElement: <Error />
-        },
+        }
+    ],
+    [UserRole.SystemAdmin, UserRole.DepartmentAdmin]
+);
+
+// Features follow each customer's contract, so only system admins (super
+// admins) may open Feature Control (EN-348).
+const systemAdminRoutes = declareAuthenticatedRoutes(
+    [
         {
             path: 'feature-control',
             element: <FeatureControl />,
@@ -50,7 +58,7 @@ const deptAdminRoutes = declareAuthenticatedRoutes(
             handle: { title: 'Feature Control' }
         }
     ],
-    [UserRole.SystemAdmin, UserRole.DepartmentAdmin]
+    [UserRole.SystemAdmin]
 );
 
 const adminRoutes = declareAuthenticatedRoutes(
@@ -175,7 +183,7 @@ export const globalRoutes = {
 };
 
 export const AdminRoutes = {
-    children: [deptAdminRoutes, adminRoutes]
+    children: [systemAdminRoutes, deptAdminRoutes, adminRoutes]
 };
 
 export const AllUserRoutes = {

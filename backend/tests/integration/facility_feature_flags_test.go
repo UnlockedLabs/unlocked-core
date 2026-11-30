@@ -344,11 +344,28 @@ func TestFacilityFeatureRoutes_RoleGating(t *testing.T) {
 			ExpectStatus(http.StatusUnauthorized)
 	})
 
-	t.Run("department admin can toggle a facility feature", func(t *testing.T) {
+	t.Run("department admin cannot toggle a facility feature", func(t *testing.T) {
 		NewRequest[any](env.Client, t, http.MethodPut,
 			fmt.Sprintf("/api/facilities/%d/features/%s", facility.ID, models.ProgramAccess),
 			map[string]any{"enabled": false}).
 			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			Do().
+			ExpectStatus(http.StatusUnauthorized)
+	})
+
+	t.Run("department admin cannot view the facility feature detail panel", func(t *testing.T) {
+		NewRequest[any](env.Client, t, http.MethodGet,
+			fmt.Sprintf("/api/facilities/%d/features", facility.ID), nil).
+			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			Do().
+			ExpectStatus(http.StatusUnauthorized)
+	})
+
+	t.Run("system admin can toggle a facility feature", func(t *testing.T) {
+		NewRequest[any](env.Client, t, http.MethodPut,
+			fmt.Sprintf("/api/facilities/%d/features/%s", facility.ID, models.ProgramAccess),
+			map[string]any{"enabled": false}).
+			WithTestClaims(&handlers.Claims{Role: models.SystemAdmin}).
 			Do().
 			ExpectStatus(http.StatusOK)
 	})
@@ -380,9 +397,9 @@ func TestFeatureCatalogRoute(t *testing.T) {
 	description := "Helps with things"
 	require.NoError(t, env.DB.Create(&models.FeatureFlags{Name: "my_tool", Title: "My Tool", Description: &description}).Error)
 
-	t.Run("department admin gets every feature, top-level ones first", func(t *testing.T) {
+	t.Run("system admin gets every feature, top-level ones first", func(t *testing.T) {
 		catalog := NewRequest[[]map[string]any](env.Client, t, http.MethodGet, "/api/features", nil).
-			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			WithTestClaims(&handlers.Claims{Role: models.SystemAdmin}).
 			Do().
 			ExpectStatus(http.StatusOK).
 			GetData()
@@ -400,6 +417,13 @@ func TestFeatureCatalogRoute(t *testing.T) {
 			Do().
 			ExpectStatus(http.StatusUnauthorized)
 	})
+
+	t.Run("department admin cannot list features", func(t *testing.T) {
+		NewRequest[any](env.Client, t, http.MethodGet, "/api/features", nil).
+			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			Do().
+			ExpectStatus(http.StatusUnauthorized)
+	})
 }
 
 func TestFacilityFeatureRoutes_ApplyAll(t *testing.T) {
@@ -411,10 +435,18 @@ func TestFacilityFeatureRoutes_ApplyAll(t *testing.T) {
 	_, err = env.CreateTestFacility("Apply-All Target")
 	require.NoError(t, err)
 
-	t.Run("department admin can apply a facility's settings to all others", func(t *testing.T) {
+	t.Run("department admin cannot apply to all", func(t *testing.T) {
 		NewRequest[any](env.Client, t, http.MethodPut, "/api/facilities/features/apply-all",
 			map[string]any{"source_facility_id": source.ID}).
 			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			Do().
+			ExpectStatus(http.StatusUnauthorized)
+	})
+
+	t.Run("system admin can apply a facility's settings to all others", func(t *testing.T) {
+		NewRequest[any](env.Client, t, http.MethodPut, "/api/facilities/features/apply-all",
+			map[string]any{"source_facility_id": source.ID}).
+			WithTestClaims(&handlers.Claims{Role: models.SystemAdmin}).
 			Do().
 			ExpectStatus(http.StatusOK)
 	})
@@ -430,7 +462,7 @@ func TestFacilityFeatureRoutes_ApplyAll(t *testing.T) {
 	t.Run("a nonexistent source facility is rejected, not treated as statewide defaults", func(t *testing.T) {
 		NewRequest[any](env.Client, t, http.MethodPut, "/api/facilities/features/apply-all",
 			map[string]any{"source_facility_id": source.ID + 9999}).
-			WithTestClaims(&handlers.Claims{Role: models.DepartmentAdmin}).
+			WithTestClaims(&handlers.Claims{Role: models.SystemAdmin}).
 			Do().
 			ExpectStatus(http.StatusBadRequest)
 	})

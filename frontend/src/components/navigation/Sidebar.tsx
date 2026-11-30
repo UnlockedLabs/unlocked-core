@@ -4,6 +4,7 @@ import {
     isAdministrator,
     hasFeature,
     canSwitchFacility,
+    isSysAdmin,
     handleLogout,
     isKnowledgeCenterOnly
 } from '@/auth/useAuth';
@@ -221,7 +222,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     />
                 </>
             )}
-            {canSwitchFacility(user) && (
+            {isSysAdmin(user) && (
                 <NavLink
                     to="/feature-control"
                     icon={AdjustmentsHorizontalIcon}
