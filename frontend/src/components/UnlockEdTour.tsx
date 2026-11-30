@@ -177,6 +177,10 @@ export default function UnlockEdTour() {
                 last: 'Done'
             }}
             continuous
+            // Joyride otherwise sets `overflow: initial` on the layout's scroll
+            // container whenever it isn't overflowing yet, even with the tour
+            // stopped, and never restores it, so later pages can't scroll
+            disableScrollParentFix
             stepIndex={stepIndex}
             run={run}
             callback={handleCallback}
