@@ -53,7 +53,6 @@ export default function AuthenticatedLayout() {
     const isKnowledgeCenter =
         location.pathname === '/knowledge-center-management' ||
         location.pathname === '/knowledge-center';
-    const isResidentKnowledgeCenter = location.pathname === '/knowledge-center';
     const isResidentSchedule = location.pathname === '/resident-schedule';
     const isLearningRecord =
         location.pathname.startsWith('/learning-record-funnel') ||
@@ -175,7 +174,7 @@ export default function AuthenticatedLayout() {
     // `min-h-full`: a min-height-only box has no definite height for its own
     // h-full descendants to resolve against, per CSS percentage-height rules, so
     // any h-full calendar/list inside it collapses to zero.
-    const contentClass = `flex-1 ${isResidentKnowledgeCenter || isResidentSchedule ? 'h-full overflow-hidden' : 'min-h-full overflow-y-auto'} overflow-x-hidden ${needsGrayBg ? 'bg-[#E2E7EA]' : 'bg-[#E2E7EA]'}`;
+    const contentClass = `flex-1 ${isResidentSchedule ? 'h-full overflow-hidden' : 'min-h-full overflow-y-auto'} overflow-x-hidden ${needsGrayBg ? 'bg-[#E2E7EA]' : 'bg-[#E2E7EA]'}`;
 
     return (
         <div className={rootClass}>
