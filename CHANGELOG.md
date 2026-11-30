@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.13.2](https://github.com/UnlockedLabs/unlocked-core/compare/v1.13.1...v1.13.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **layout:** let the resident Knowledge Center scroll (EN-361) round 2 ([#1317](https://github.com/UnlockedLabs/unlocked-core/issues/1317)) ([0d6008f](https://github.com/UnlockedLabs/unlocked-core/commit/0d6008f202aaa491556ad2ae5697b7b1178a6092))
+
 ## [1.13.1](https://github.com/UnlockedLabs/unlocked-core/compare/v1.13.0...v1.13.1) (2026-11-30)
 
 
