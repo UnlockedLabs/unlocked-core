@@ -9,6 +9,11 @@ import {
 } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import { cn } from '@/lib/utils';
+import {
+    KNOWLEDGE_CENTER_INSIGHTS_PATH,
+    PLATFORM_INSIGHTS_PATH,
+    PROGRAM_INSIGHTS_PATH
+} from '@/pages/insights/insightsPaths';
 import { useState } from 'react';
 import Brand from '@/components/Brand';
 import { Button } from '@/components/ui/button';
@@ -232,10 +237,10 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 />
             )}
             <NavLink
-                to="/operational-insights"
+                to={PLATFORM_INSIGHTS_PATH}
                 icon={PresentationChartLineIcon}
-                label="Insights"
-                active={isActive(['/operational-insights'])}
+                label="Platform Insights"
+                active={isActive([PLATFORM_INSIGHTS_PATH])}
                 collapsed={collapsed}
                 onClick={onNavigate}
             />
@@ -261,7 +266,8 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                         '/programs',
                         '/program-classes',
                         '/classes',
-                        '/schedule'
+                        '/schedule',
+                        PROGRAM_INSIGHTS_PATH
                     ])}
                     onNavigate={onNavigate}
                     items={[
@@ -282,6 +288,12 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                             icon: CalendarIcon,
                             label: 'Schedule',
                             active: isActive(['/schedule'])
+                        },
+                        {
+                            to: PROGRAM_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([PROGRAM_INSIGHTS_PATH])
                         }
                     ]}
                 />
@@ -308,7 +320,10 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     label="Knowledge Center"
                     icon={BookOpenIcon}
                     collapsed={collapsed}
-                    isActive={isActive(['/knowledge-center-management'])}
+                    isActive={isActive([
+                        '/knowledge-center-management',
+                        KNOWLEDGE_CENTER_INSIGHTS_PATH
+                    ])}
                     onNavigate={onNavigate}
                     items={[
                         {
@@ -316,6 +331,12 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                             icon: BookOpenIcon,
                             label: 'Knowledge Center',
                             active: isActive(['/knowledge-center-management'])
+                        },
+                        {
+                            to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
                         }
                     ]}
                 />
