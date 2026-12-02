@@ -1,17 +1,20 @@
 name: govulncheck
 
 # Checks the code, its dependencies and the Go version it builds with against
-# the Go vulnerability database on every PR and every push to main, so
-# vulnerabilities are fixed before they reach main and a new one published
-# after a merge still shows up on the next main build. Vulnerabilities fail the
-# check and, when the repository can see a SLACK_WEBHOOK_URL secret, post to
-# #unlockedv2-alerts. A run that couldn't check fails without posting.
+# the Go vulnerability database on every PR, every push to main and every
+# Monday, so vulnerabilities are fixed before they reach main and one published
+# while main is quiet still shows up. Vulnerabilities fail the check and, when
+# the repository can see a SLACK_WEBHOOK_URL secret, post to #unlockedv2-alerts.
+# A run that couldn't check fails without posting.
 #
-# This file is the same in every Go repo. Only the two env values below differ.
+# This file is the same in every Go repo. Only GO_MOD_FILE, MODULES and
+# CACHE_DEPENDENCY_PATH below differ.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 13 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -22,6 +25,16 @@ env:
   GO_MOD_FILE: backend/go.mod
   # The module directories to scan, separated by spaces.
   MODULES: backend backend/migrations backend/seeder
+  # Empty uses setup-go's default, the go.sum next to the root go.mod. A repo
+  # without a root go.mod lists its go.sum files here, one per line.
+  CACHE_DEPENDENCY_PATH: |
+    go.work.sum
+    backend/go.sum
+    backend/migrations/go.sum
+    backend/seeder/go.sum
+  # Scan each module the way it is built, without a go.work that can resolve
+  # dependencies to different versions than the image ships.
+  GOWORK: "off"
 
 jobs:
   govulncheck:
@@ -33,9 +46,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: ${{ env.GO_MOD_FILE }}
-          # The Dockerfile's golang image has no patch number, so the image
-          # builds with the newest patch. Check that one, not an older one
-          # cached on the runner.
+          cache-dependency-path: ${{ env.CACHE_DEPENDENCY_PATH }}
+          # Scan with the Go version go.mod names, the one the services build
+          # with. check-latest skips an older copy cached on the runner, and
+          # picks the newest patch when go.mod leaves the patch out.
           check-latest: true
       - run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
@@ -64,7 +78,7 @@ jobs:
           case $code in
             0) ;;
             3) echo "::error::govulncheck found vulnerabilities"; exit 1 ;;
-            *) echo "::error::govulncheck couldn't finish (exit $code), so nothing was checked. Re-run the job."; exit 1 ;;
+            *) echo "::error::govulncheck couldn't finish (exit $code), so the scan is incomplete. Re-run the job."; exit 1 ;;
           esac
 
       - name: Tell Slack
