@@ -49,8 +49,8 @@ function flagsOf(row: GroupScreen): Flags {
     };
 }
 
-// One group's screens: what its members may do on each one. The checkboxes
-// are saved together with Update Screen Permissions.
+// One group's permissions: what its members may do on each screen. The
+// checkboxes are saved together with Save Permissions.
 export default function PermissionGroupScreens() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -124,7 +124,7 @@ export default function PermissionGroupScreens() {
                 toast.error(resp.message || 'Failed to update permissions');
                 return;
             }
-            toast.success('Screen permissions updated');
+            toast.success('Permissions saved');
             await mutate();
         } finally {
             setSaving(false);
@@ -175,27 +175,10 @@ export default function PermissionGroupScreens() {
     // Adding or removing a screen reloads the grid, which would drop unsaved
     // checkbox changes, so both wait until those are saved.
     const lockedTitle = dirty
-        ? 'Update Screen Permissions first to save your changes'
+        ? 'Save Permissions first to keep your changes'
         : undefined;
 
     const columns: Column<GroupScreen>[] = [
-        {
-            key: 'remove',
-            header: '',
-            headerClassName: 'w-12',
-            render: (row) => (
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    title={lockedTitle ?? 'Remove Screen'}
-                    aria-label={`Remove ${row.title}`}
-                    disabled={dirty || saving}
-                    onClick={() => setRemoving(row)}
-                >
-                    <Trash2 className="size-4" />
-                </Button>
-            )
-        },
         {
             key: 'title',
             header: 'Screen Name',
@@ -219,7 +202,28 @@ export default function PermissionGroupScreens() {
                     onCheckedChange={() => toggle(row.screen_name, key)}
                 />
             )
-        }))
+        })),
+        {
+            key: 'actions',
+            header: 'Actions',
+            headerClassName: 'text-right',
+            className: 'text-right',
+            render: (row) => (
+                <div className="flex items-center justify-end gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title={lockedTitle ?? 'Remove Screen'}
+                        aria-label={`Remove ${row.title}`}
+                        disabled={dirty || saving}
+                        onClick={() => setRemoving(row)}
+                    >
+                        <Trash2 className="size-4" />
+                    </Button>
+                </div>
+            )
+        }
     ];
 
     const updateButton = (
@@ -228,16 +232,19 @@ export default function PermissionGroupScreens() {
             disabled={!dirty || saving}
             onClick={() => void handleUpdate()}
         >
-            {saving ? 'Saving…' : 'Update Screen Permissions'}
+            {saving ? 'Saving…' : 'Save Permissions'}
         </Button>
     );
 
     return (
         <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
             <PageHeader
-                title="Group Screens"
-                subtitle={groupResp?.data.name ?? ''}
-                meta="Members can view every screen listed here. Tick what else they can do on each one."
+                title={
+                    groupResp
+                        ? `${groupResp.data.name} Permissions`
+                        : 'Group Permissions'
+                }
+                subtitle="Members can view every screen listed here. Tick what else they can do on each one."
                 actions={
                     <Button
                         variant="outline"

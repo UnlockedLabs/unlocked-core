@@ -4,7 +4,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, Edit, Plus } from 'lucide-react';
 import API from '@/api/api';
 import { PermissionScreen, ServerResponseMany } from '@/types';
 import {
@@ -154,22 +154,6 @@ export default function PermissionScreens() {
 
     const columns: Column<PermissionScreen>[] = [
         {
-            key: 'edit',
-            header: '',
-            headerClassName: 'w-12',
-            render: (screen) => (
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Edit Screen"
-                    aria-label={`Edit ${screen.title}`}
-                    onClick={() => openEdit(screen)}
-                >
-                    <Pencil className="size-4" />
-                </Button>
-            )
-        },
-        {
             key: 'title',
             header: 'Screen Name',
             render: (s) => <span className="font-medium">{s.title}</span>
@@ -191,6 +175,26 @@ export default function PermissionScreens() {
                     onCheckedChange={() => setSwitching(screen)}
                 />
             )
+        },
+        {
+            key: 'actions',
+            header: 'Actions',
+            headerClassName: 'text-right',
+            className: 'text-right',
+            render: (screen) => (
+                <div className="flex items-center justify-end gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="Edit Screen"
+                        aria-label={`Edit ${screen.title}`}
+                        onClick={() => openEdit(screen)}
+                    >
+                        <Edit className="size-4" />
+                    </Button>
+                </div>
+            )
         }
     ];
 
@@ -198,7 +202,7 @@ export default function PermissionScreens() {
         <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
             <PageHeader
                 title="Screens"
-                subtitle="Until a screen's permissions are on, every admin keeps the access they have today"
+                subtitle="The parts of the app that groups control. While a screen is off, every admin keeps the access they have today, so turn it on once its groups are set up."
                 actions={
                     <>
                         <Button

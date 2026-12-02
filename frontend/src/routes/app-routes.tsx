@@ -71,7 +71,7 @@ const systemAdminRoutes = declareAuthenticatedRoutes(
             path: 'permission-groups/:id',
             element: <PermissionGroupScreens />,
             errorElement: <Error />,
-            handle: { title: 'Group Screens', path: ['permission-groups'] }
+            handle: { title: 'Group Permissions', path: ['permission-groups'] }
         },
         {
             path: 'permission-screens',

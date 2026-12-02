@@ -31,7 +31,7 @@ import { permissionGroupSchema, PermissionGroupInput } from '@/lib/validation';
 import AdminTabs from '@/pages/admin/AdminTabs';
 
 // The group list: every group with its screens and members, where a system
-// admin adds, renames and deletes groups and opens a group's screens.
+// admin adds, renames and deletes groups and opens a group's permissions.
 export default function PermissionGroups() {
     const navigate = useNavigate();
     const [search, setSearch] = useState('');
@@ -133,8 +133,8 @@ export default function PermissionGroups() {
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0"
-                        title="Group Screens"
-                        aria-label={`Screens for ${group.name}`}
+                        title="Edit Permissions"
+                        aria-label={`Edit permissions for ${group.name}`}
                         onClick={() =>
                             navigate(`/permission-groups/${group.id}`)
                         }
