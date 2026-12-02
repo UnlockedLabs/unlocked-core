@@ -45,19 +45,16 @@ func (srv *Server) registerUserRoutes() []routeDef {
 		newAdminRoute("POST /api/users", srv.handleCreateUser),
 		newAdminRoute("GET /api/users/resident-verify", srv.handleResidentVerification),
 		newDeptAdminRoute("PATCH /api/users/resident-transfer", srv.handleResidentTransfer),
-		validatedAdminRoute("POST /api/users/{id}/student-password", srv.handleResetStudentPassword, func(tx *database.DB, r *http.Request) bool {
-			role, err := tx.GetUserRoleByID(r.Context(), r.PathValue("id"))
-			return err == nil && canResetUserPassword(r.Context().Value(ClaimsKey).(*Claims), role)
-		}),
-		validatedAdminRoute("DELETE /api/users/{id}", srv.handleDeleteUser, FacilityAdminResolver("users", "id")),
-		validatedAdminRoute("PATCH /api/users/{id}", srv.handleUpdateUser, FacilityAdminResolver("users", "id")),
+		validatedAdminRoute("POST /api/users/{id}/student-password", srv.handleResetStudentPassword, ManagedUserResolver("id")),
+		validatedAdminRoute("DELETE /api/users/{id}", srv.handleDeleteUser, ManagedUserResolver("id")),
+		validatedAdminRoute("PATCH /api/users/{id}", srv.handleUpdateUser, ManagedUserResolver("id")),
 		validatedAdminRoute("GET /api/users/{id}/account-history", srv.handleGetUserAccountHistory, resolver),
 		newAdminRoute("POST /api/users/bulk/upload", srv.handleBulkUpload),
 		newAdminRoute("POST /api/users/bulk/create", srv.handleBulkCreate),
 		newAdminRoute("POST /api/users/bulk/reset-password", srv.handleBulkResetPassword),
 		newAdminRoute("POST /api/users/bulk/deactivate", srv.handleBulkDeactivateUsers),
 		newAdminRoute("POST /api/users/bulk/delete", srv.handleBulkDeleteUsers),
-		validatedAdminRoute("POST /api/users/{id}/deactivate", srv.handleDeactivateUser, FacilityAdminResolver("users", "id")),
+		validatedAdminRoute("POST /api/users/{id}/deactivate", srv.handleDeactivateUser, ManagedUserResolver("id")),
 		validatedAdminRoute("GET /api/users/{id}/usage-report", srv.handleGenerateUsageReportPDF, FacilityAdminResolver("users", "id")),
 	}
 }
@@ -363,9 +360,6 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		return newDatabaseServiceError(err)
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if !canUpdateUser(claims, toUpdate.Role) {
-		return NewServiceError(errors.New("not allowed to update this role"), http.StatusForbidden, "You can't update this user")
-	}
 	// Check if user is deactivated
 	if toUpdate.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot update deactivated user"), "User is deactivated")
@@ -478,15 +472,23 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 	return writeJsonResponse(w, http.StatusOK, response)
 }
 
-func canResetUserPassword(currentUser *Claims, toUpdate models.UserRole) bool {
-	switch toUpdate {
-	case models.DepartmentAdmin: // department admin can only reset password of users in their department
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin: // system admin can only reset password of other system admins
-		return currentUser.Role == toUpdate
-	default: // user is garaunteed to be admin already at this point, can reset facility + student passwords
-		return currentUser.isAdmin()
+// canManage reports whether the admin may change, reset, deactivate or delete
+// user: someone within their reach who can't see more than they can. Only
+// system admins manage system admins.
+func (claims *Claims) canManage(user *models.User) bool {
+	switch {
+	case user.Role == models.SystemAdmin:
+		return claims.Role == models.SystemAdmin
+	case seesAllFacilities(user) && !claims.canSwitchFacility():
+		return false
+	default:
+		return claims.canSwitchFacility() || user.FacilityID == claims.FacilityID
 	}
+}
+
+// seesAllFacilities reports whether the user can view every facility.
+func seesAllFacilities(user *models.User) bool {
+	return user.Role == models.SystemAdmin || user.Role == models.DepartmentAdmin
 }
 
 // canCreateUser reports whether currentUser may create a user with this role.
@@ -501,28 +503,6 @@ func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 		return currentUser.Role == models.SystemAdmin
 	default:
 		return false
-	}
-}
-
-func canUpdateUser(currentUser *Claims, toUpdate models.UserRole) bool {
-	switch toUpdate {
-	case models.DepartmentAdmin:
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
-		return currentUser.Role == toUpdate
-	default:
-		return currentUser.isAdmin()
-	}
-}
-
-func canDeleteUser(currentUser *Claims, toDelete models.UserRole) bool {
-	switch toDelete {
-	case models.DepartmentAdmin:
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
-		return currentUser.Role == toDelete
-	default:
-		return currentUser.isAdmin()
 	}
 }
 
@@ -998,7 +978,7 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 	var failures []failedEntry
 	for i := range users {
 		user := &users[i]
-		if !canResetUserPassword(claims, user.Role) {
+		if !claims.canManage(user) {
 			log.add("user_id", user.ID)
 			log.warn("bulk reset: caller not authorized for target role")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})
@@ -1151,7 +1131,7 @@ func (srv *Server) handleBulkDeleteUsers(w http.ResponseWriter, r *http.Request,
 	var successCount int
 	failures := reportMissingUserIDs(req.UserIDs, users)
 	for _, user := range users {
-		if !canDeleteUser(claims, user.Role) {
+		if !claims.canManage(&user) {
 			log.add("user_id", user.ID)
 			log.warn("bulk delete: caller not authorized for target role")
 			failures = append(failures, bulkUserFailure{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to delete this user"})
