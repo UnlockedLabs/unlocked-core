@@ -542,7 +542,8 @@ func TestUpdateUserCannotRaiseOwnAccess(t *testing.T) {
 	}
 }
 
-// Admins can't update a user with more access than their own.
+// Admins can't update a user with more access than their own. The route's
+// check refuses it, with the 401 every refused route check returns.
 func TestUpdateUserAboveRole(t *testing.T) {
 	w := seedUserWorld(t)
 	tests := []struct {
@@ -555,7 +556,7 @@ func TestUpdateUserAboveRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%s updates %s", tt.by.Role, tt.target.Role), func(t *testing.T) {
 			rec := w.call(t, tt.by, http.MethodPatch, fmt.Sprintf("/api/users/%d", tt.target.ID), map[string]any{"name_first": "Changed"})
-			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
 			var got models.User
 			require.NoError(t, w.srv.Db.First(&got, tt.target.ID).Error)
 			assert.Equal(t, "Test", got.NameFirst)
