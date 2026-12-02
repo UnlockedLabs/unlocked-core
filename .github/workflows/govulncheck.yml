@@ -33,7 +33,7 @@ env:
     backend/migrations/go.sum
     backend/seeder/go.sum
   # Scan each module the way it is built, without a go.work that can resolve
-  # dependencies to different versions than the image ships.
+  # dependencies to different versions than the build uses.
   GOWORK: "off"
 
 jobs:
