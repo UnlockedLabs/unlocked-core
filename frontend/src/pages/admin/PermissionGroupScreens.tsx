@@ -67,9 +67,10 @@ export default function PermissionGroupScreens() {
     >(`/api/permission-groups/${id}`);
     const {
         data: rowsResp,
+        error: rowsError,
         isLoading,
         mutate
-    } = useSWR<ServerResponseMany<GroupScreen>>(
+    } = useSWR<ServerResponseMany<GroupScreen>, Error>(
         `/api/permission-groups/${id}/screens`
     );
     const { data: screensResp } = useSWR<ServerResponseMany<PermissionScreen>>(
@@ -136,18 +137,25 @@ export default function PermissionGroupScreens() {
         setShowAdd(true);
     };
 
+    // Locked like a save until the grid reloads, so no checkbox change is
+    // made that the reload would drop.
     const handleAdd = async () => {
-        const resp = await API.post<string, object>(
-            `permission-groups/${id}/screens`,
-            { screen_name: newScreen, ...newFlags }
-        );
-        if (!resp.success) {
-            toast.error(resp.message || 'Failed to add the screen');
-            return;
+        setSaving(true);
+        try {
+            const resp = await API.post<string, object>(
+                `permission-groups/${id}/screens`,
+                { screen_name: newScreen, ...newFlags }
+            );
+            if (!resp.success) {
+                toast.error(resp.message || 'Failed to add the screen');
+                return;
+            }
+            toast.success('Screen added to the group');
+            setShowAdd(false);
+            await mutate();
+        } finally {
+            setSaving(false);
         }
-        toast.success('Screen added to the group');
-        setShowAdd(false);
-        await mutate();
     };
 
     const handleRemove = async () => {
@@ -245,7 +253,9 @@ export default function PermissionGroupScreens() {
                 <Button
                     variant="outline"
                     title={lockedTitle}
-                    disabled={dirty || saving || unassigned.length === 0}
+                    disabled={
+                        dirty || saving || !rowsResp || unassigned.length === 0
+                    }
                     onClick={openAdd}
                 >
                     <Plus className="size-4" />
@@ -254,13 +264,22 @@ export default function PermissionGroupScreens() {
                 {updateButton}
             </div>
 
-            <DataTable
-                columns={columns}
-                data={rows}
-                keyExtractor={(row) => row.screen_name}
-                isLoading={isLoading}
-                emptyMessage="This group has no screens yet."
-            />
+            {rowsError && !rowsResp ? (
+                <div className="flex items-center gap-3 text-red-600">
+                    Error loading this group's screens
+                    <Button variant="outline" onClick={() => void mutate()}>
+                        Retry
+                    </Button>
+                </div>
+            ) : (
+                <DataTable
+                    columns={columns}
+                    data={rows}
+                    keyExtractor={(row) => row.screen_name}
+                    isLoading={isLoading}
+                    emptyMessage="This group has no screens yet."
+                />
+            )}
 
             <div className="flex justify-end">{updateButton}</div>
 
@@ -311,7 +330,7 @@ export default function PermissionGroupScreens() {
                     </Button>
                     <Button
                         variant="brand"
-                        disabled={!newScreen}
+                        disabled={!newScreen || saving}
                         onClick={() => void handleAdd()}
                     >
                         Save

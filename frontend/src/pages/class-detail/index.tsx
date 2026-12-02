@@ -363,6 +363,7 @@ export default function ClassDetailPage() {
                             ) : (
                                 <SessionsTab
                                     cls={cls}
+                                    canViewAttendance={canViewAttendance}
                                     onClassMutate={() => void mutate()}
                                 />
                             )}
@@ -376,6 +377,7 @@ export default function ClassDetailPage() {
                             ) : (
                                 <ScheduleTab
                                     cls={cls}
+                                    canViewAttendance={canViewAttendance}
                                     onClassMutate={() => void mutate()}
                                 />
                             )}
@@ -410,6 +412,7 @@ export default function ClassDetailPage() {
                 onOpenChange={setShowAttendanceModal}
                 classId={cls.id}
                 className={cls.class_name}
+                canViewAttendance={canViewAttendance}
             />
 
             <DeleteClassModal

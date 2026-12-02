@@ -76,9 +76,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     useEffect(() => {
         if (!signedIn) return;
         let checking = false;
+        // A refusal during a check may come from a change that check's reply
+        // predates, so it runs one more check afterwards.
+        let checkAgain = false;
         let lastCheck = Date.now();
         const recheck = () => {
-            if (checking) return;
+            if (checking) {
+                checkAgain = true;
+                return;
+            }
             checking = true;
             lastCheck = Date.now();
             void checkSession().then(async (session) => {
@@ -91,6 +97,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                 checking = false;
                 if (session !== 'unavailable') {
                     setUser((prev) => withPermissions(prev, session));
+                }
+                if (checkAgain) {
+                    checkAgain = false;
+                    recheck();
                 }
             });
         };

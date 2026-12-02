@@ -276,22 +276,23 @@ func TestSetUserPermissionGroups(t *testing.T) {
 }
 
 // A screen's changes are saved and logged, saving it unchanged isn't logged,
-// and an unknown screen or a blank title is refused.
+// and an unknown screen or a blank title is refused. A save without the
+// switch leaves it as it is, so editing the name can't undo another admin
+// switching it.
 func TestUpdatePermissionScreen(t *testing.T) {
 	w := seedPermissionWorld(t)
-	description := "Program list"
 	tests := []struct {
 		name       string
 		screen     string
-		body       permissionScreenRequest
+		body       map[string]any
 		wantStatus int
 	}{
-		{"switched on", "programs", permissionScreenRequest{Title: "Programs", Enforced: true}, http.StatusOK},
-		{"saving it as it is changes nothing", "programs", permissionScreenRequest{Title: "Programs", Enforced: true}, http.StatusOK},
-		{"a description is added", "programs", permissionScreenRequest{Title: "Programs", Description: &description, Enforced: true}, http.StatusOK},
-		{"saving its description as it is changes nothing", "programs", permissionScreenRequest{Title: "Programs", Description: &description, Enforced: true}, http.StatusOK},
-		{"a blank title is refused", "programs", permissionScreenRequest{Title: " "}, http.StatusBadRequest},
-		{"an unknown screen is refused", "nope", permissionScreenRequest{Title: "Nope"}, http.StatusBadRequest},
+		{"switched on", "programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusOK},
+		{"saving it as it is changes nothing", "programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusOK},
+		{"a description is added without the switch", "programs", map[string]any{"title": "Programs", "description": "Program list"}, http.StatusOK},
+		{"saving its description as it is changes nothing", "programs", map[string]any{"title": "Programs", "description": "Program list"}, http.StatusOK},
+		{"a blank title is refused", "programs", map[string]any{"title": " "}, http.StatusBadRequest},
+		{"an unknown screen is refused", "nope", map[string]any{"title": "Nope"}, http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		rec := w.call(t, w.sysAdmin, http.MethodPatch, "/api/permission-screens/"+tt.screen, tt.body)
@@ -385,7 +386,7 @@ func TestClaimsCarryPermissions(t *testing.T) {
 	}
 	require.NoError(t, w.srv.Db.Create(&models.PermissionGroupUser{GroupID: adders, UserID: w.sysAdmin.ID}).Error)
 	require.NoError(t, w.srv.Db.Create(&models.PermissionGroupUser{GroupID: adders, UserID: w.resident.ID}).Error)
-	rec := w.call(t, w.sysAdmin, http.MethodPatch, "/api/permission-screens/program_classes", permissionScreenRequest{Title: "Classes", Enforced: true})
+	rec := w.call(t, w.sysAdmin, http.MethodPatch, "/api/permission-screens/program_classes", map[string]any{"title": "Classes", "enforced": true})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	grouped := map[permissions.Screen]permissions.Grant{

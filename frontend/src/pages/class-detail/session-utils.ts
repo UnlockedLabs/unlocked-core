@@ -6,8 +6,16 @@ import {
 } from '@/types/events';
 import { Attendance, SelectedClassStatus } from '@/types/attendance';
 
-/** How many attended, or undefined when the user can't view the records. */
-export function attendedIn(inst: ClassEventInstance): number | undefined {
+/**
+ * How many attended, or undefined when the user can't view the records. The
+ * permission is checked too, because records loaded before it was removed may
+ * still be cached.
+ */
+export function attendedIn(
+    inst: ClassEventInstance,
+    canViewAttendance: boolean
+): number | undefined {
+    if (!canViewAttendance) return undefined;
     const records = inst.attendance_records ?? [];
     if (inst.has_attendance && records.length === 0) return undefined;
     return records.filter(
@@ -370,6 +378,7 @@ export function findCancelOverrideId(
 export function buildSessionDisplays(
     instances: ClassEventInstance[],
     enrolled: number,
+    canViewAttendance: boolean,
     fromTo: Map<string, RescheduleLink>,
     toFrom: Map<string, RescheduleLink[]>,
     appliedFutureDates: Set<string>,
@@ -433,7 +442,7 @@ export function buildSessionDisplays(
                     : dateOnly;
 
             const hasAttendance = inst.has_attendance;
-            const attendedCount = attendedIn(inst);
+            const attendedCount = attendedIn(inst, canViewAttendance);
 
             const rescheduleFrom = fromTo.get(inst.date);
             // Pick the target matching this instance's override, then fall back to time.

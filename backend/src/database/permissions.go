@@ -77,16 +77,19 @@ func (db *DB) CreatePermissionScreen(adminID uint, name permissions.Screen, titl
 	return &screen, nil
 }
 
-// UpdatePermissionScreen saves a screen's title, description and enforced
-// switch. Saving it unchanged does nothing.
-func (db *DB) UpdatePermissionScreen(adminID uint, name permissions.Screen, title string, description *string, enforced bool) (*models.PermissionScreen, error) {
+// UpdatePermissionScreen saves a screen's title and description, and its
+// enforced switch when one is given. Saving it unchanged does nothing.
+func (db *DB) UpdatePermissionScreen(adminID uint, name permissions.Screen, title string, description *string, enforced *bool) (*models.PermissionScreen, error) {
 	var screen models.PermissionScreen
 	err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&screen, "name = ?", name).Error; err != nil {
 			return newNotFoundDBError(err, "permission_screens")
 		}
 		old := screenLogValue(screen)
-		screen.Title, screen.Description, screen.Enforced = title, description, enforced
+		screen.Title, screen.Description = title, description
+		if enforced != nil {
+			screen.Enforced = *enforced
+		}
 		if reflect.DeepEqual(old, screenLogValue(screen)) {
 			return nil
 		}
@@ -345,6 +348,12 @@ func (db *DB) UserPermissionGroups(userID uint) ([]models.UserPermissionGroup, e
 // and removing only what changed.
 func (db *DB) SetUserPermissionGroups(adminID, userID uint, groupIDs []uint) error {
 	return db.Transaction(func(tx *gorm.DB) error {
+		// Two admins may save this user's groups at once. Each would add only
+		// its own groups to what it read, leaving the user in both sets, so
+		// the second waits here and then reads what the first saved.
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&models.User{}, userID).Error; err != nil {
+			return newNotFoundDBError(err, "users")
+		}
 		var current []uint
 		if err := tx.Model(&models.PermissionGroupUser{}).Where("user_id = ?", userID).Pluck("group_id", &current).Error; err != nil {
 			return newGetRecordsDBError(err, "permission_group_users")

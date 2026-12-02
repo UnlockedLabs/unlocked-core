@@ -27,6 +27,7 @@ import { getInstructorName } from '@/lib/formatters';
 
 interface ScheduleTabProps {
     cls: Cohort;
+    canViewAttendance: boolean;
     onClassMutate: () => void;
 }
 
@@ -123,7 +124,11 @@ function generateCalendarGrid(
 
 const DAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
+export function ScheduleTab({
+    cls,
+    canViewAttendance,
+    onClassMutate
+}: ScheduleTabProps) {
     const schedule = useMemo(() => getClassSchedule(cls), [cls]);
     const [viewDate] = useState(() => new Date());
     const [selectedSession, setSelectedSession] =
@@ -164,13 +169,20 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
         return buildSessionDisplays(
             instancesResp.data,
             cls.enrolled,
+            canViewAttendance,
             rescheduleMaps.fromTo,
             rescheduleMaps.toFrom,
             rescheduleMaps.appliedFutureDates,
             rescheduleMaps.intermediateDates,
             cancellationReasons
         );
-    }, [instancesResp, cls.enrolled, rescheduleMaps, cancellationReasons]);
+    }, [
+        instancesResp,
+        cls.enrolled,
+        canViewAttendance,
+        rescheduleMaps,
+        cancellationReasons
+    ]);
 
     const sessionsByDate = useMemo(() => {
         const map = new Map<string, SessionDisplay>();

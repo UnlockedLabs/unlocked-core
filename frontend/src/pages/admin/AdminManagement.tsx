@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useUrlPagination } from '@/hooks/useUrlPagination';
-import useSWR from 'swr';
+import useSWR, { mutate as mutateKey } from 'swr';
 import {
     Search,
     Plus,
@@ -243,8 +243,11 @@ export default function AdminManagement() {
         );
         if (!resp.success) {
             toast.error(resp.message || 'Failed to save groups');
+            return false;
         }
-        return resp.success;
+        // Reopening this admin shows what was just saved, not the old groups.
+        await mutateKey(`/api/users/${userId}/permission-groups`);
+        return true;
     };
 
     const deleteConfirm = useTypeToConfirm({
@@ -404,12 +407,19 @@ export default function AdminManagement() {
             payload
         )) as ServerResponseOne<NewUserResponse>;
         if (response.success) {
-            if (canManageDeptAdmins && addGroupIds.length > 0) {
-                await saveGroups(response.data.user.id, addGroupIds);
+            const groupsSaved =
+                !canManageDeptAdmins ||
+                addGroupIds.length === 0 ||
+                (await saveGroups(response.data.user.id, addGroupIds));
+            if (groupsSaved) {
+                toast.success(
+                    `Admin ${data.name_first} ${data.name_last} added successfully`
+                );
+            } else {
+                toast.warning(
+                    `Admin ${data.name_first} ${data.name_last} was added, but their groups weren't saved. Edit the admin to add them.`
+                );
             }
-            toast.success(
-                `Admin ${data.name_first} ${data.name_last} added successfully`
-            );
             setShowAddAdmin(false);
             setTempPassword(response.data.temp_password);
             setKratosRegistered(response.data.kratos_registered);

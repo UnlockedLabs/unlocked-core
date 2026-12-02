@@ -113,10 +113,11 @@ export default function PermissionScreens() {
     ) => {
         const resp = await API.patch<PermissionScreen, object>(
             `permission-screens/${screen.name}`,
+            // The switch is only sent when it's changed, so saving the name
+            // can't undo another admin switching it.
             {
                 title: screen.title,
                 description: screen.description,
-                enforced: screen.enforced,
                 ...changes
             }
         );

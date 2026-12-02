@@ -1,35 +1,38 @@
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Link, useLocation } from 'react-router-dom';
 import { isSysAdmin, useAuth } from '@/auth/useAuth';
 
+const TABS = [
+    { to: '/admins', label: 'Admins' },
+    { to: '/permission-groups', label: 'User Groups' }
+];
+
 // Admins and their user groups share the Admins page. Only system admins
-// manage groups, so other admins see no tabs.
+// manage groups, so other admins see no tabs. Each tab is its own page, so
+// they're links rather than tabs.
 export default function AdminTabs() {
     const { user } = useAuth();
-    const navigate = useNavigate();
     const { pathname } = useLocation();
     if (!user || !isSysAdmin(user)) return null;
 
     return (
-        <Tabs
-            value={
-                pathname.startsWith('/admins')
-                    ? '/admins'
-                    : '/permission-groups'
-            }
-            onValueChange={(path) => navigate(path)}
+        <nav
+            aria-label="Admin pages"
+            className="inline-flex w-fit items-center gap-1 rounded-xl border border-gray-200 bg-white p-1"
         >
-            <TabsList className="bg-white border border-gray-200 p-1 h-auto gap-1">
-                <TabsTrigger value="/admins" className="tab-trigger-brand">
-                    Admins
-                </TabsTrigger>
-                <TabsTrigger
-                    value="/permission-groups"
-                    className="tab-trigger-brand"
-                >
-                    User Groups
-                </TabsTrigger>
-            </TabsList>
-        </Tabs>
+            {TABS.map(({ to, label }) => {
+                const current = pathname.startsWith(to);
+                return (
+                    <Link
+                        key={to}
+                        to={to}
+                        aria-current={current ? 'page' : undefined}
+                        data-state={current ? 'active' : 'inactive'}
+                        className="tab-trigger-brand inline-flex items-center justify-center whitespace-nowrap text-sm font-medium focus-visible:outline-1 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    >
+                        {label}
+                    </Link>
+                );
+            })}
+        </nav>
     );
 }

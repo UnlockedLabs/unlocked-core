@@ -15,6 +15,7 @@ interface TakeAttendanceModalProps {
     onOpenChange: (open: boolean) => void;
     classId: number;
     className: string;
+    canViewAttendance: boolean;
 }
 
 interface SessionItem {
@@ -27,7 +28,10 @@ interface SessionItem {
     isCancelled: boolean;
 }
 
-function buildRecentSessions(instances: ClassEventInstance[]): SessionItem[] {
+function buildRecentSessions(
+    instances: ClassEventInstance[],
+    canViewAttendance: boolean
+): SessionItem[] {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -49,7 +53,7 @@ function buildRecentSessions(instances: ClassEventInstance[]): SessionItem[] {
             dateObj,
             eventId: inst.event_id ?? inst.id,
             hasAttendance: inst.has_attendance,
-            attendedCount: attendedIn(inst),
+            attendedCount: attendedIn(inst, canViewAttendance),
             totalRecords: inst.attendance_records?.length ?? 0,
             isCancelled: false
         });
@@ -63,7 +67,8 @@ export function TakeAttendanceModal({
     open,
     onOpenChange,
     classId,
-    className
+    className,
+    canViewAttendance
 }: TakeAttendanceModalProps) {
     const navigate = useNavigate();
 
@@ -72,8 +77,8 @@ export function TakeAttendanceModal({
     );
 
     const sessions = useMemo(() => {
-        return buildRecentSessions(eventsResp?.data ?? []);
-    }, [eventsResp]);
+        return buildRecentSessions(eventsResp?.data ?? [], canViewAttendance);
+    }, [eventsResp, canViewAttendance]);
 
     const todaySession = useMemo(() => {
         const today = new Date();

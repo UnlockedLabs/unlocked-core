@@ -41,10 +41,12 @@ func (srv *Server) registerPermissionRoutes() []routeDef {
 	}
 }
 
+// permissionScreenRequest leaves the switch as it is when Enforced is left
+// out, so editing the name can't undo another admin switching it.
 type permissionScreenRequest struct {
 	Title       string  `json:"title"`
 	Description *string `json:"description"`
-	Enforced    bool    `json:"enforced"`
+	Enforced    *bool   `json:"enforced"`
 }
 
 // newPermissionScreenRequest has no enforced switch: a screen starts off.
