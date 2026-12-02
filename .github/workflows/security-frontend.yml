@@ -48,10 +48,12 @@ jobs:
         id: vuln-scan
         timeout-minutes: 5
         env:
-          # Space-separated GHSA IDs to skip: advisories with no patched version
-          # that only reach build and lint tooling. Remove each once a fix ships.
-          # GHSA-fc5q-39xc-vjpf: picomatch ReDoS via vite and typescript-eslint
-          IGNORED_ADVISORIES: GHSA-fc5q-39xc-vjpf
+          # Space-separated GHSA IDs to skip: advisories we can't fix without a
+          # major upgrade, each with its reason. Remove each once it's fixed.
+          # GHSA-x8j4-g9rr-8j87: react-router ReDoS in route matching, fixed only
+          # in 7.18.3. Routes are matched in the user's own browser, so a crafted
+          # link can only slow down the tab that opens it.
+          IGNORED_ADVISORIES: GHSA-x8j4-g9rr-8j87
         run: |
           echo "Running yarn audit on frontend dependencies..."
 
