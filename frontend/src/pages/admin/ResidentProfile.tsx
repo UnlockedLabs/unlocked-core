@@ -2,14 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { ChevronRight } from 'lucide-react';
-import { useAuth, isUserDeactivated, canSwitchFacility } from '@/auth/useAuth';
+import {
+    useAuth,
+    isUserDeactivated,
+    canSwitchFacility,
+    hasPermission
+} from '@/auth/useAuth';
 import {
     ServerResponseOne,
     ServerResponseMany,
     ResidentEngagementProfile,
     ResidentProgramOverview,
     EnrollmentStatus,
-    Facility
+    Facility,
+    deniedMessage
 } from '@/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ResidentHeader } from './resident-profile/ResidentHeader';
@@ -44,9 +50,22 @@ export default function ResidentProfile() {
         `/api/users/${residentId}/profile`
     );
 
+    // The program history is the resident's enrollments, with their
+    // attendance in each. Neither is loaded or shown without permission.
+    const canViewEnrollments =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_enrollments', action: 'view' });
+    const canViewAttendance =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_attendance', action: 'view' });
+
     const { data: programsResp, mutate: mutatePrograms } = useSWR<
         ServerResponseMany<ResidentProgramOverview>
-    >(residentId ? `/api/program-users/${residentId}/programs` : null);
+    >(
+        residentId && canViewEnrollments
+            ? `/api/program-users/${residentId}/programs`
+            : null
+    );
 
     const profileData = profileResp?.data;
     const programs = useMemo(() => programsResp?.data ?? [], [programsResp]);
@@ -103,7 +122,7 @@ export default function ResidentProfile() {
     const { data: trendResp } = useSWR<
         ServerResponseOne<{ week: string; rate: number }[]>
     >(
-        residentId
+        residentId && canViewAttendance
             ? `/api/program-users/${residentId}/attendance-trend?weeks=8`
             : null
     );
@@ -212,14 +231,34 @@ export default function ResidentProfile() {
                 totalSessions={attendanceStats.totalSessions}
                 activeEnrollments={activeEnrollments.length}
                 completedPrograms={completedPrograms.length}
+                canViewEnrollments={canViewEnrollments}
+                canViewAttendance={canViewAttendance}
             />
 
-            <AttendanceTrendChart data={chartData} />
-
-            <ActiveEnrollmentsTable
-                enrollments={activeEnrollments}
-                onViewDetails={handleViewDetails}
+            <AttendanceTrendChart
+                data={chartData}
+                canView={canViewAttendance}
             />
+
+            {canViewEnrollments ? (
+                <ActiveEnrollmentsTable
+                    enrollments={activeEnrollments}
+                    onViewDetails={handleViewDetails}
+                    canViewAttendance={canViewAttendance}
+                />
+            ) : (
+                <div className="card-block mb-6 p-6">
+                    <h2 className="text-lg font-semibold text-brand-dark mb-1">
+                        Enrollments
+                    </h2>
+                    <p className="text-sm text-gray-500">
+                        {deniedMessage({
+                            screen: 'program_enrollments',
+                            action: 'view'
+                        })}
+                    </p>
+                </div>
+            )}
 
             <DetailedAttendanceDialog
                 open={attendanceDialogOpen}
@@ -228,12 +267,20 @@ export default function ResidentProfile() {
                 residentId={residentId ?? ''}
             />
 
-            <CompletedPrograms
-                programs={completedPrograms}
-                onViewDetails={handleViewDetails}
-            />
+            {canViewEnrollments && (
+                <>
+                    <CompletedPrograms
+                        programs={completedPrograms}
+                        onViewDetails={handleViewDetails}
+                        canViewAttendance={canViewAttendance}
+                    />
 
-            <IncompleteEnrollments enrollments={incompleteEnrollments} />
+                    <IncompleteEnrollments
+                        enrollments={incompleteEnrollments}
+                        canViewAttendance={canViewAttendance}
+                    />
+                </>
+            )}
 
             <HistoricalNotes
                 notes={notes}

@@ -22,13 +22,16 @@ import { getEngagementIndicator } from './engagement-utils';
 interface ActiveEnrollmentsTableProps {
     enrollments: ResidentProgramOverview[];
     onViewDetails: (enrollment: ResidentProgramOverview) => void;
+    // Attendance, engagement and the attendance details need Attendance View.
+    canViewAttendance: boolean;
 }
 
 const DEFAULT_VISIBLE = 3;
 
 export function ActiveEnrollmentsTable({
     enrollments,
-    onViewDetails
+    onViewDetails,
+    canViewAttendance
 }: ActiveEnrollmentsTableProps) {
     const [showAll, setShowAll] = useState(false);
 
@@ -65,41 +68,47 @@ export function ActiveEnrollmentsTable({
                         <TableHead>Program & Class</TableHead>
                         <TableHead>Schedule</TableHead>
                         <TableHead>Enrolled</TableHead>
-                        <TableHead>Attendance</TableHead>
-                        <TableHead>
-                            <div className="flex items-center gap-1">
-                                <span>Engagement</span>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <HelpCircle className="size-3 text-gray-400 cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs">
-                                        <p className="text-sm font-semibold mb-1">
-                                            Engagement Levels:
-                                        </p>
-                                        <p className="text-sm mb-1">
-                                            <span className="font-medium">
-                                                Strong Engagement:
-                                            </span>{' '}
-                                            80%+ attendance
-                                        </p>
-                                        <p className="text-sm mb-1">
-                                            <span className="font-medium">
-                                                Check-in Opportunity:
-                                            </span>{' '}
-                                            60-79% attendance
-                                        </p>
-                                        <p className="text-sm">
-                                            <span className="font-medium">
-                                                Support Recommended:
-                                            </span>{' '}
-                                            Below 60% attendance
-                                        </p>
-                                    </TooltipContent>
-                                </Tooltip>
-                            </div>
-                        </TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        {canViewAttendance && (
+                            <>
+                                <TableHead>Attendance</TableHead>
+                                <TableHead>
+                                    <div className="flex items-center gap-1">
+                                        <span>Engagement</span>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <HelpCircle className="size-3 text-gray-400 cursor-help" />
+                                            </TooltipTrigger>
+                                            <TooltipContent className="max-w-xs">
+                                                <p className="text-sm font-semibold mb-1">
+                                                    Engagement Levels:
+                                                </p>
+                                                <p className="text-sm mb-1">
+                                                    <span className="font-medium">
+                                                        Strong Engagement:
+                                                    </span>{' '}
+                                                    80%+ attendance
+                                                </p>
+                                                <p className="text-sm mb-1">
+                                                    <span className="font-medium">
+                                                        Check-in Opportunity:
+                                                    </span>{' '}
+                                                    60-79% attendance
+                                                </p>
+                                                <p className="text-sm">
+                                                    <span className="font-medium">
+                                                        Support Recommended:
+                                                    </span>{' '}
+                                                    Below 60% attendance
+                                                </p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </div>
+                                </TableHead>
+                                <TableHead className="text-right">
+                                    Actions
+                                </TableHead>
+                            </>
+                        )}
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -141,32 +150,40 @@ export function ActiveEnrollmentsTable({
                                 <TableCell className="text-sm text-gray-600">
                                     {formatDate(enrollment.start_date)}
                                 </TableCell>
-                                <TableCell>
-                                    <div className="font-medium text-brand-dark">
-                                        {present} of {total} sessions
-                                    </div>
-                                    <div className="text-sm text-gray-600">
-                                        {rate}% attendance
-                                    </div>
-                                </TableCell>
-                                <TableCell>
-                                    {indicator.level !== 'none' && (
-                                        <Badge className={indicator.className}>
-                                            {indicator.label}
-                                        </Badge>
-                                    )}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            onViewDetails(enrollment)
-                                        }
-                                    >
-                                        View Details
-                                    </Button>
-                                </TableCell>
+                                {canViewAttendance && (
+                                    <>
+                                        <TableCell>
+                                            <div className="font-medium text-brand-dark">
+                                                {present} of {total} sessions
+                                            </div>
+                                            <div className="text-sm text-gray-600">
+                                                {rate}% attendance
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            {indicator.level !== 'none' && (
+                                                <Badge
+                                                    className={
+                                                        indicator.className
+                                                    }
+                                                >
+                                                    {indicator.label}
+                                                </Badge>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    onViewDetails(enrollment)
+                                                }
+                                            >
+                                                View Details
+                                            </Button>
+                                        </TableCell>
+                                    </>
+                                )}
                             </TableRow>
                         );
                     })}

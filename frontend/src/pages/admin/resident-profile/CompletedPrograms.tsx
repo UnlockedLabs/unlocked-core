@@ -7,11 +7,14 @@ import { ResidentProgramOverview, externalSourceLabel } from '@/types';
 interface CompletedProgramsProps {
     programs: ResidentProgramOverview[];
     onViewDetails: (program: ResidentProgramOverview) => void;
+    // Attendance and the attendance details need Attendance View.
+    canViewAttendance: boolean;
 }
 
 export function CompletedPrograms({
     programs,
-    onViewDetails
+    onViewDetails,
+    canViewAttendance
 }: CompletedProgramsProps) {
     return (
         <div className="card-block p-6 mb-6">
@@ -54,18 +57,20 @@ export function CompletedPrograms({
                                         )}
                                     </div>
                                     <div className="text-sm text-gray-600 mt-1">
-                                        Completed {formatDate(program.end_date)}{' '}
-                                        • {present}/{total} sessions attended (
-                                        {rate}%)
+                                        Completed {formatDate(program.end_date)}
+                                        {canViewAttendance &&
+                                            ` • ${present}/${total} sessions attended (${rate}%)`}
                                     </div>
                                 </div>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => onViewDetails(program)}
-                                >
-                                    View Details
-                                </Button>
+                                {canViewAttendance && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => onViewDetails(program)}
+                                    >
+                                        View Details
+                                    </Button>
+                                )}
                             </div>
                         );
                     })}
