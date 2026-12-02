@@ -9,13 +9,15 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 )
 
+// Feature Control is for system admins (super admins) only: features follow
+// each customer's contract, so only Unlocked Labs turns them on or off (EN-348).
 func (srv *Server) registerFacilityFeatureAccessRoutes() []routeDef {
 	return []routeDef{
-		newDeptAdminRoute("GET /api/features", srv.handleGetFeatureCatalog),
-		newDeptAdminRoute("GET /api/facilities/features", srv.handleGetFacilityFeatureOverview),
-		newDeptAdminRoute("PUT /api/facilities/features/apply-all", srv.handleApplyFacilityFeaturesToAll),
-		newDeptAdminRoute("GET /api/facilities/{id}/features", srv.handleGetFacilityFeatureDetail),
-		newDeptAdminRoute("PUT /api/facilities/{id}/features/{feature}", srv.handleSetFacilityFeature),
+		newSystemAdminRoute("GET /api/features", srv.handleGetFeatureCatalog),
+		newSystemAdminRoute("GET /api/facilities/features", srv.handleGetFacilityFeatureOverview),
+		newSystemAdminRoute("PUT /api/facilities/features/apply-all", srv.handleApplyFacilityFeaturesToAll),
+		newSystemAdminRoute("GET /api/facilities/{id}/features", srv.handleGetFacilityFeatureDetail),
+		newSystemAdminRoute("PUT /api/facilities/{id}/features/{feature}", srv.handleSetFacilityFeature),
 	}
 }
 
