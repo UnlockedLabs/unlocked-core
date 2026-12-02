@@ -6,6 +6,7 @@ import {
     checkRole,
     checkDefaultFacility
 } from '@/auth/useAuth';
+import { RoutePermission } from '@/types/permissions';
 import { UserRole } from '@/types/user';
 import { getProviderPlatforms } from '@/loaders/routeLoaders';
 import Error from '@/pages/Error';
@@ -24,6 +25,9 @@ import OperationalInsights from '@/pages/insights/OperationalInsights';
 import FAQs from '@/pages/FAQs';
 import HelpCenter from '@/pages/HelpCenter';
 import FeatureControl from '@/pages/admin/FeatureControl';
+import PermissionGroups from '@/pages/admin/PermissionGroups';
+import PermissionGroupScreens from '@/pages/admin/PermissionGroupScreens';
+import PermissionScreens from '@/pages/admin/PermissionScreens';
 import ResidentHome from '@/pages/student/ResidentHome';
 import Exports from '@/pages/admin/Exports';
 import { getStudentLevel1Data } from '@/loaders/routeLoaders';
@@ -56,6 +60,24 @@ const systemAdminRoutes = declareAuthenticatedRoutes(
             element: <FeatureControl />,
             errorElement: <Error />,
             handle: { title: 'Feature Control' }
+        },
+        {
+            path: 'permission-groups',
+            element: <PermissionGroups />,
+            errorElement: <Error />,
+            handle: { title: 'User Groups' }
+        },
+        {
+            path: 'permission-groups/:id',
+            element: <PermissionGroupScreens />,
+            errorElement: <Error />,
+            handle: { title: 'Group Screens', path: ['permission-groups'] }
+        },
+        {
+            path: 'permission-screens',
+            element: <PermissionScreens />,
+            errorElement: <Error />,
+            handle: { title: 'Screens', path: ['permission-groups'] }
         }
     ],
     [UserRole.SystemAdmin]
@@ -93,13 +115,25 @@ const adminRoutes = declareAuthenticatedRoutes(
         {
             path: 'schedule',
             element: <Schedule />,
-            handle: { title: 'Schedule' }
+            handle: {
+                title: 'Schedule',
+                permission: {
+                    screen: 'program_schedule',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         },
         {
             path: 'exports',
             element: <Exports />,
             errorElement: <Error />,
-            handle: { title: 'Exports' }
+            handle: {
+                title: 'Exports',
+                permission: {
+                    screen: 'program_reports',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         }
     ],
     AdminRoles

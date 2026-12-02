@@ -86,6 +86,8 @@ export function EnrollResidentsModal({
                     map.set(c.user_id, c);
                 }
                 setConflictMap(map);
+            } else if (resp.status === 403) {
+                setError(resp.message);
             }
         });
     }, [open, users, classId]);

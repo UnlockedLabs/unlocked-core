@@ -4,7 +4,15 @@ import {
     ServerResponseMany
 } from '@/types/server';
 import { ANALYTICS_EVENTS, analyticsUrl, captureEvent } from '@/lib/events';
-import { reportUnauthorized } from '@/auth/sessionExpiry';
+import {
+    reportPermissionDenied,
+    reportUnauthorized
+} from '@/auth/sessionExpiry';
+import {
+    deniedMessage,
+    deniedPermission,
+    PermissionDeniedError
+} from '@/types/permissions';
 
 class API {
     private static getCSRFToken(): string {
@@ -92,8 +100,12 @@ class API {
             }
             if (!resp.ok) {
                 if (resp.status === 401) reportUnauthorized();
+                const denied = deniedPermission(resp.status, data?.data);
                 let message = 'An error occurred';
-                if (resp.status === 401 || resp.status === 403) {
+                if (denied) {
+                    reportPermissionDenied();
+                    message = deniedMessage(denied);
+                } else if (resp.status === 401 || resp.status === 403) {
                     message = 'Unauthorized';
                 } else if (data?.message) {
                     message = data.message;
@@ -209,6 +221,14 @@ class API {
 
         if (!resp.ok) {
             if (resp.status === 401) reportUnauthorized();
+            const body = (await resp.json().catch(() => null)) as {
+                data?: unknown;
+            } | null;
+            const denied = deniedPermission(resp.status, body?.data);
+            if (denied) {
+                reportPermissionDenied();
+                throw new PermissionDeniedError(deniedMessage(denied));
+            }
             throw new Error(`Failed to download file: ${resp.statusText}`);
         }
 

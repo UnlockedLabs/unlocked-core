@@ -101,7 +101,7 @@ export function BulkSessionFieldModal({
                 ? [...sessions, ...futureSessions]
                 : sessions;
 
-        const { ok, fail } = await bulkPatchEvents(
+        const { ok, fail, denied } = await bulkPatchEvents(
             classId,
             allSessions,
             (s) => ({
@@ -124,7 +124,8 @@ export function BulkSessionFieldModal({
         }
         if (fail) {
             toast.error(
-                `Failed to update ${fail} session${fail === 1 ? '' : 's'}`
+                denied ??
+                    `Failed to update ${fail} session${fail === 1 ? '' : 's'}`
             );
         }
         onClose();

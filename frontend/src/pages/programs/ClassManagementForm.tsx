@@ -207,6 +207,8 @@ export function ClassManagementFormInner({
                 setInstructors(
                     (resp.data as Instructor[]).filter((i) => i.id !== 0)
                 );
+            } else if (resp.status === 403) {
+                toast.error(resp.message, { id: resp.message });
             }
         }
         void fetchInstructors();
@@ -418,7 +420,9 @@ export function ClassManagementFormInner({
             setRoomSelectValue(String(created.id));
             toast.success('Room created');
         } else {
-            toast.error('Failed to create room');
+            toast.error(
+                resp.status === 403 ? resp.message : 'Failed to create room'
+            );
         }
         setNewRoomName('');
         setShowAddRoom(false);

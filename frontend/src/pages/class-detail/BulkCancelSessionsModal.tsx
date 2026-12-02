@@ -67,20 +67,25 @@ export function BulkCancelSessionsModal({
     const handleCancel = async (formData: BulkCancelSessionsInput) => {
         setIsSubmitting(true);
 
-        const { ok, fail } = await bulkPatchEvents(classId, sessions, (s) => ({
-            date: s.date,
-            start_time: s.classTime?.split('-')[0],
-            is_cancelled: true,
-            reason:
-                formData.reason === 'other'
-                    ? (formData.note?.trim() ?? '')
-                    : formData.reason
-        }));
+        const { ok, fail, denied } = await bulkPatchEvents(
+            classId,
+            sessions,
+            (s) => ({
+                date: s.date,
+                start_time: s.classTime?.split('-')[0],
+                is_cancelled: true,
+                reason:
+                    formData.reason === 'other'
+                        ? (formData.note?.trim() ?? '')
+                        : formData.reason
+            })
+        );
 
         if (ok) toast.success(`${ok} session${ok === 1 ? '' : 's'} cancelled`);
         if (fail)
             toast.error(
-                `Failed to cancel ${fail} session${fail === 1 ? '' : 's'}`
+                denied ??
+                    `Failed to cancel ${fail} session${fail === 1 ? '' : 's'}`
             );
 
         onOpenChange(false);

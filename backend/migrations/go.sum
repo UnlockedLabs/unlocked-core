@@ -1,5 +1,5 @@
-github.com/UnlockedLabs/unlocked-contracts v0.5.0 h1:Jwr3CGeD4xtr9AXV2FXqwehuUmFi9n3+5Py9HnEzPak=
-github.com/UnlockedLabs/unlocked-contracts v0.5.0/go.mod h1:RAEqqBigq/Gu5ARxWKsSjN34B2N3GlEyGX8DjHjKxK0=
+github.com/UnlockedLabs/unlocked-contracts v0.5.1-0.20261202032237-821dd8c81b8a h1:2u2X8R7JEUQ8T+PG6vQLoGjRQKZQsYl0YeQBPj1CqsM=
+github.com/UnlockedLabs/unlocked-contracts v0.5.1-0.20261202032237-821dd8c81b8a/go.mod h1:RAEqqBigq/Gu5ARxWKsSjN34B2N3GlEyGX8DjHjKxK0=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

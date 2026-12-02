@@ -19,7 +19,7 @@ import {
     TooltipTrigger
 } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
-import { ServerResponseMany } from '@/types';
+import { PermissionDeniedError, ServerResponseMany } from '@/types';
 import API from '@/api/api';
 import { ResidentProgramOverview } from '@/types';
 import { formatDate } from '@/lib/formatters';
@@ -109,8 +109,12 @@ export function DetailedAttendanceDialog({
             window.URL.revokeObjectURL(url);
             a.remove();
             toast.success('Attendance data exported to CSV');
-        } catch {
-            toast.error('Failed to export attendance data');
+        } catch (err) {
+            toast.error(
+                err instanceof PermissionDeniedError
+                    ? err.message
+                    : 'Failed to export attendance data'
+            );
         }
     };
 

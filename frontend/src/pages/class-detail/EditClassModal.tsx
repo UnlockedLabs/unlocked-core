@@ -324,7 +324,9 @@ export function EditClassModal({
             setShowAddRoom(false);
             toast.success('Room created');
         } else {
-            toast.error('Failed to create room');
+            toast.error(
+                resp.status === 403 ? resp.message : 'Failed to create room'
+            );
         }
     }
 

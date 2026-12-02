@@ -316,7 +316,11 @@ export default function ProgramOverviewFacilityAdmin() {
             void mutateClasses();
             void mutateProgram();
         } else {
-            toast.error('Failed to update class status');
+            toast.error(
+                resp.status === 403
+                    ? resp.message
+                    : 'Failed to update class status'
+            );
         }
     }
 

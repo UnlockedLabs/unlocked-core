@@ -221,6 +221,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
             );
             if (resp.success) {
                 toast.success('Future sessions restored');
+            } else {
+                toast.error(resp.message || 'Failed to restore sessions');
             }
             await refreshData();
             return;
@@ -242,6 +244,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
                         : 'Reschedule undone'
                     : 'Cancellation undone'
             );
+        } else {
+            toast.error(resp.message || 'Failed to undo the change');
         }
         await refreshData();
     };
@@ -256,6 +260,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
         );
         if (resp.success) {
             toast.success('Cancellation undone');
+        } else {
+            toast.error(resp.message || 'Failed to undo the cancellation');
         }
         await refreshData();
     };

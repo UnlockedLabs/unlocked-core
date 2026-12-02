@@ -225,7 +225,11 @@ export default function ClassEnrollmentDetails() {
             toast.success('Enrollment status updated');
             await refreshEnrollments();
         } else {
-            toast.error("Unable to update resident's enrollment status");
+            toast.error(
+                resp.status === 403
+                    ? resp.message
+                    : "Unable to update resident's enrollment status"
+            );
         }
         setShowConfirmDialog(false);
         setShowReasonModal(false);

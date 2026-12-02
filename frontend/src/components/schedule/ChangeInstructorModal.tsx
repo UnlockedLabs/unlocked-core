@@ -71,6 +71,8 @@ export function ChangeInstructorModal({
             );
             if (resp.success && resp.type === 'many') {
                 setInstructors(resp.data.filter((i) => i.id !== 0));
+            } else if (resp.status === 403) {
+                toast.error(resp.message, { id: resp.message });
             }
         }
         void fetchInstructors();

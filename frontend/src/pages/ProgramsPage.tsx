@@ -300,7 +300,11 @@ export default function ProgramsPage() {
             )) as ServerResponseOne<Program>;
 
             if (!resp.success) {
-                toast.error('Failed to create program');
+                toast.error(
+                    resp.status === 403
+                        ? resp.message
+                        : 'Failed to create program'
+                );
                 return;
             }
 

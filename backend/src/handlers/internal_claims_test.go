@@ -12,6 +12,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,6 +49,11 @@ func TestHandleInternalClaims(t *testing.T) {
 	srv := newTestingServer()
 	srv.registerInternalRoutes()
 	w := seedClaimsWorld(t, srv)
+	group := models.PermissionGroup{Name: "Editors"}
+	require.NoError(t, srv.Db.Create(&group).Error)
+	require.NoError(t, srv.Db.Create(&models.PermissionGroupScreen{GroupID: group.ID, ScreenName: permissions.Programs, CanEdit: true}).Error)
+	require.NoError(t, srv.Db.Create(&models.PermissionGroupUser{GroupID: group.ID, UserID: w.admin.ID}).Error)
+	require.NoError(t, srv.Db.Model(&models.PermissionScreen{}).Where("name = ?", permissions.Classes).Update("enforced", true).Error)
 
 	tests := []struct {
 		name       string
@@ -66,16 +72,19 @@ func TestHandleInternalClaims(t *testing.T) {
 				UserID: w.resident.ID, Username: "claimsresident", Role: models.Student,
 				FacilityID: w.facility, FacilityName: "Claims North", TimeZone: "America/Chicago",
 				FeatureAccess: []models.FeatureAccess{models.LearningRecordAccess, models.OpenContentAccess, models.HelpfulLinksAccess, models.ProgramAccess},
+				Permissions:   map[permissions.Screen]permissions.Grant{}, EnforcedScreens: []permissions.Screen{},
 			},
 		},
 		{
-			name:       "an admin gets their role",
+			name:       "an admin gets their role, permissions and enforced screens",
 			query:      "kratos_id=kratos-claimsadmin",
 			wantStatus: http.StatusOK,
 			want: &identity.Claims{
 				UserID: w.admin.ID, Username: "claimsadmin", Role: models.DepartmentAdmin,
 				FacilityID: w.facility, FacilityName: "Claims North", TimeZone: "America/Chicago",
-				FeatureAccess: []models.FeatureAccess{models.LearningRecordAccess, models.OpenContentAccess, models.HelpfulLinksAccess, models.ProgramAccess},
+				FeatureAccess:   []models.FeatureAccess{models.LearningRecordAccess, models.OpenContentAccess, models.HelpfulLinksAccess, models.ProgramAccess},
+				Permissions:     map[permissions.Screen]permissions.Grant{permissions.Programs: {Edit: true}},
+				EnforcedScreens: []permissions.Screen{permissions.Classes},
 			},
 		},
 		{
@@ -116,6 +125,31 @@ func TestHandleInternalClaims(t *testing.T) {
 			assert.ElementsMatch(t, tt.want.FeatureAccess, resp.Data.FeatureAccess)
 			resp.Data.FeatureAccess, tt.want.FeatureAccess = nil, nil
 			assert.Equal(t, *tt.want, resp.Data)
+		})
+	}
+}
+
+// Claims without an admin's permissions would enforce no screen and let them
+// through everywhere, so a failed lookup fails the request instead.
+func TestInternalClaimsFailWhenPermissionsCannotBeRead(t *testing.T) {
+	srv := newTestingServer()
+	srv.registerInternalRoutes()
+	w := seedClaimsWorld(t, srv)
+	require.NoError(t, srv.Db.Migrator().DropTable(&models.PermissionScreen{}))
+
+	tests := []struct {
+		name       string
+		user       *models.User
+		wantStatus int
+	}{
+		{"an admin is refused", w.admin, http.StatusInternalServerError},
+		{"a resident, who has no permissions to read, is not", w.resident, http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			srv.Mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/internal/v1/claims?kratos_id="+*tt.user.KratosID, nil))
+			require.Equal(t, tt.wantStatus, rec.Code, rec.Body.String())
 		})
 	}
 }

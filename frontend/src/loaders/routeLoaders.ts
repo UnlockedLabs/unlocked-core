@@ -314,9 +314,9 @@ export function resolveTitle<T>(
     data: T
 ): string {
     if (!handle) return '';
-    return typeof handle.title === 'function'
-        ? handle.title(data)
-        : handle.title;
+    if (typeof handle.title !== 'function') return handle.title;
+    // There's no data when the page's loader failed.
+    return data ? handle.title(data) : '';
 }
 
 async function redirectOnError<T>(resp: ServerResponse<T>, request: Request) {
@@ -328,7 +328,12 @@ async function redirectOnError<T>(resp: ServerResponse<T>, request: Request) {
         // router from showing anything before it leaves.
         return new Promise<never>(() => undefined);
     }
-    if (resp.status === 401 || resp.status === 403) {
+    if (resp.status === 403) {
+        // Shows the error page in place, so the menu and the URL stay.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw new Response(resp.message, { status: 403 });
+    }
+    if (resp.status === 401) {
         return redirect('/unauthorized');
     }
     if (resp.status === 404) {

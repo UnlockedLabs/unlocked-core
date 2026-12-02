@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/UnlockedLabs/unlocked-contracts/features"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	log "github.com/sirupsen/logrus"
@@ -37,6 +38,10 @@ type (
 		SessionID     string                 `json:"session_id"`
 		DocID         string                 `json:"doc_id"`
 		TimeZone      string                 `json:"timezone"`
+		// Permissions and EnforcedScreens are identity.Claims' fields of the
+		// same names.
+		Permissions     map[permissions.Screen]permissions.Grant `json:"permissions"`
+		EnforcedScreens []permissions.Screen                     `json:"enforced_screens"`
 	}
 )
 
@@ -258,6 +263,8 @@ func (srv *Server) handleCheckAuth(w http.ResponseWriter, r *http.Request, log s
 	traits["name_last"] = user.NameLast
 	traits["timezone"] = claims.TimeZone
 	traits["facility"] = fac
+	traits["permissions"] = claims.Permissions
+	traits["enforced_screens"] = claims.EnforcedScreens
 	if traits["feature_access"] == nil {
 		traits["feature_access"] = []models.FeatureAccess{}
 	}
@@ -370,17 +377,43 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 		log.WithFields(log.Fields{"handler": "claimsForKratosID", "user_id": user.ID}).Errorf("Error resolving facility feature access: %v", err)
 		featureAccess = []models.FeatureAccess{}
 	}
+	// Unlike features, permissions that can't be read fail the request: empty
+	// ones would mean no screen is enforced, letting everyone through.
+	grants, enforced, err := srv.userPermissions(&user)
+	if err != nil {
+		return nil, err
+	}
 	return &Claims{
-		Username:      user.Username,
-		Email:         user.Email,
-		UserID:        user.ID,
-		FacilityID:    user.FacilityID,
-		FacilityName:  user.Facility.Name,
-		KratosID:      kratosID,
-		Role:          user.Role,
-		FeatureAccess: featureAccess,
-		TimeZone:      user.Facility.Timezone,
+		Username:        user.Username,
+		Email:           user.Email,
+		UserID:          user.ID,
+		FacilityID:      user.FacilityID,
+		FacilityName:    user.Facility.Name,
+		KratosID:        kratosID,
+		Role:            user.Role,
+		FeatureAccess:   featureAccess,
+		TimeZone:        user.Facility.Timezone,
+		Permissions:     grants,
+		EnforcedScreens: enforced,
 	}, nil
+}
+
+// userPermissions is what the user's groups let them do and which screens'
+// permissions are switched on. Only the admins that permissions govern have
+// any: system admins and residents get none, and need none.
+func (srv *Server) userPermissions(user *models.User) (map[permissions.Screen]permissions.Grant, []permissions.Screen, error) {
+	if user.Role == models.SystemAdmin || !slices.Contains(models.AdminRoles, user.Role) {
+		return map[permissions.Screen]permissions.Grant{}, []permissions.Screen{}, nil
+	}
+	rows, err := srv.Db.UserGroupScreens(user.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	enforced, err := srv.Db.EnforcedScreens()
+	if err != nil {
+		return nil, nil, err
+	}
+	return models.EffectivePermissions(rows), enforced, nil
 }
 
 type ResetPasswordRequest struct {

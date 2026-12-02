@@ -138,7 +138,7 @@ export function RescheduleSessionModal({
                 instructor_id
             ].some((val) => (val ?? '').length > 0);
             if (hasFutureChange) {
-                const { ok, fail } = await bulkPatchEvents(
+                const { ok, fail, denied } = await bulkPatchEvents(
                     classId,
                     futureSessions,
                     (s) => {
@@ -158,7 +158,8 @@ export function RescheduleSessionModal({
                 );
                 if (fail) {
                     toast.error(
-                        `Failed to update ${fail} future session${fail === 1 ? '' : 's'}`
+                        denied ??
+                            `Failed to update ${fail} future session${fail === 1 ? '' : 's'}`
                     );
                 }
                 toast.success(

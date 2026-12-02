@@ -100,8 +100,7 @@ function generateCalendarGrid(
                 instance?.event_id ??
                 cls.events?.find((e) => !e.is_cancelled)?.id ??
                 null;
-            const hasAttendance =
-                (instance?.attendance_records?.length ?? 0) > 0;
+            const hasAttendance = instance?.has_attendance ?? false;
 
             weekDays.push({
                 date: new Date(current),
@@ -240,6 +239,8 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
                         : 'Reschedule undone'
                     : 'Cancellation undone'
             );
+        } else {
+            toast.error(resp.message || 'Failed to undo the change');
         }
         await refreshData();
     };
@@ -265,6 +266,7 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
             event_id: day.eventId ?? 0,
             date: day.dateStr,
             class_time: classTime,
+            has_attendance: day.hasAttendance,
             attendance_records: []
         };
         setSelectedSession({

@@ -139,11 +139,10 @@ export default function ProgramManagementForm() {
               )) as ServerResponseOne<Program>);
 
         if (!resp.success) {
-            toast.error(
-                isEditing
-                    ? 'Failed to update program'
-                    : 'Failed to create program'
-            );
+            const failed = isEditing
+                ? 'Failed to update program'
+                : 'Failed to create program';
+            toast.error(resp.status === 403 ? resp.message : failed);
             return;
         }
 

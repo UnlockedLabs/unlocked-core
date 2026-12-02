@@ -208,7 +208,11 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                         to="/admins"
                         icon={UserGroupIcon}
                         label="Admins"
-                        active={isActive(['/admins'])}
+                        active={isActive([
+                            '/admins',
+                            '/permission-groups',
+                            '/permission-screens'
+                        ])}
                         collapsed={collapsed}
                         onClick={onNavigate}
                     />

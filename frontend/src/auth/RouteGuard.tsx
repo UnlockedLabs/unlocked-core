@@ -1,8 +1,14 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AUTHCALLBACK, hasFeature, useAuth } from '@/auth/useAuth';
-import { FeatureAccess, User, UserRole } from '@/types';
+import {
+    AUTHCALLBACK,
+    hasFeature,
+    useAuth,
+    useMissingPermission
+} from '@/auth/useAuth';
+import Error from '@/pages/Error';
+import { deniedMessage, FeatureAccess, User, UserRole } from '@/types';
 
 const NO_ACCESS = "You don't have access to that page";
 
@@ -25,6 +31,7 @@ export default function RouteGuard({
     features?: FeatureAccess[];
 }) {
     const { user } = useAuth();
+    const missing = useMissingPermission();
     const denied = user !== undefined && !canOpen(user, allowedRoles, features);
 
     useEffect(() => {
@@ -41,6 +48,11 @@ export default function RouteGuard({
     }
     if (denied) {
         return <Navigate to={AUTHCALLBACK} replace />;
+    }
+    if (missing) {
+        return (
+            <Error type="unauthorized" message={deniedMessage(missing)} back />
+        );
     }
     return <Outlet />;
 }

@@ -95,6 +95,7 @@ func (srv *Server) RegisterRoutes() {
 		srv.registerOryRoutes,
 		srv.registerFacilitiesRoutes,
 		srv.registerFacilityFeatureAccessRoutes,
+		srv.registerPermissionRoutes,
 		srv.registerDemoSeedRoutes,
 		srv.registerClientErrorRoutes,
 	} {

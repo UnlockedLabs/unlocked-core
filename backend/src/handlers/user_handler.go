@@ -224,6 +224,21 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
+	// Only these fields can be sent. Others, such as kratos_id, choose whose
+	// login or record this is.
+	reqForm.User = models.User{
+		Username:   reqForm.User.Username,
+		NameFirst:  reqForm.User.NameFirst,
+		NameLast:   reqForm.User.NameLast,
+		Email:      reqForm.User.Email,
+		Role:       reqForm.User.Role,
+		FacilityID: reqForm.User.FacilityID,
+		DocID:      reqForm.User.DocID,
+	}
+	if !canCreateUser(claims, reqForm.User.Role) {
+		log.add("requested_role", reqForm.User.Role)
+		return NewServiceError(errors.New("not allowed to create this role"), http.StatusForbidden, "You can't create a user with this role")
+	}
 	if !claims.canSwitchFacility() {
 		// A facility admin can only create users in their own facility.
 		reqForm.User.FacilityID = claims.FacilityID
@@ -347,6 +362,10 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		log.error("Error getting user by ID:" + fmt.Sprintf("%d", id))
 		return newDatabaseServiceError(err)
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if !canUpdateUser(claims, toUpdate.Role) {
+		return NewServiceError(errors.New("not allowed to update this role"), http.StatusForbidden, "You can't update this user")
+	}
 	// Check if user is deactivated
 	if toUpdate.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot update deactivated user"), "User is deactivated")
@@ -355,6 +374,18 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		// usernames are immutable, but case-insensitively so (ID-849) — a
 		// same-username-different-case submission isn't actually a change.
 		return newBadRequestServiceError(errors.New("username cannot be updated"), "username")
+	}
+	// Only these fields can be changed. UpdateStruct below copies whatever is
+	// set, so others, such as role, id and kratos_id, would give more access.
+	user = models.User{
+		NameFirst:  user.NameFirst,
+		NameLast:   user.NameLast,
+		Email:      user.Email,
+		DocID:      user.DocID,
+		FacilityID: user.FacilityID,
+	}
+	if !claims.canSwitchFacility() {
+		user.FacilityID = toUpdate.FacilityID
 	}
 	// Casing is fixed at creation; even a same-identity resubmission must not
 	// silently re-case the stored value via UpdateStruct below.
@@ -454,6 +485,32 @@ func canResetUserPassword(currentUser *Claims, toUpdate models.UserRole) bool {
 	case models.SystemAdmin: // system admin can only reset password of other system admins
 		return currentUser.Role == toUpdate
 	default: // user is garaunteed to be admin already at this point, can reset facility + student passwords
+		return currentUser.isAdmin()
+	}
+}
+
+// canCreateUser reports whether currentUser may create a user with this role.
+// No one can create a user with more access than their own.
+func canCreateUser(currentUser *Claims, role models.UserRole) bool {
+	switch role {
+	case models.Student:
+		return currentUser.isAdmin()
+	case models.FacilityAdmin, models.DepartmentAdmin:
+		return currentUser.canSwitchFacility()
+	case models.SystemAdmin:
+		return currentUser.Role == models.SystemAdmin
+	default:
+		return false
+	}
+}
+
+func canUpdateUser(currentUser *Claims, toUpdate models.UserRole) bool {
+	switch toUpdate {
+	case models.DepartmentAdmin:
+		return currentUser.canSwitchFacility()
+	case models.SystemAdmin:
+		return currentUser.Role == toUpdate
+	default:
 		return currentUser.isAdmin()
 	}
 }

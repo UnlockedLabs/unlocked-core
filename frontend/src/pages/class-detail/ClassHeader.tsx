@@ -8,6 +8,7 @@ import {
     TooltipContent,
     TooltipTrigger
 } from '@/components/ui/tooltip';
+import { deniedMessage, ScreenName } from '@/types';
 import { Cohort } from '@/types/program';
 import { NoDataDash } from '@/components/shared';
 import { SelectedClassStatus } from '@/types/attendance';
@@ -115,6 +116,8 @@ interface StatCardsProps {
     attendanceRate: number | null;
     atRiskCount: number;
     isCanvasClass?: boolean;
+    canViewEnrollments: boolean;
+    canViewAttendance: boolean;
 }
 
 function getNextClassDate(cls: Cohort): { date: string; time: string } | null {
@@ -286,11 +289,21 @@ export function ClassHeader({ cls, onMutate }: ClassHeaderProps) {
     );
 }
 
+function HiddenStat({ screen }: { screen: ScreenName }) {
+    return (
+        <p className="text-sm text-gray-600">
+            {deniedMessage({ screen, action: 'view' })}
+        </p>
+    );
+}
+
 export function StatCards({
     cls,
     attendanceRate,
     atRiskCount,
-    isCanvasClass = false
+    isCanvasClass = false,
+    canViewEnrollments,
+    canViewAttendance
 }: StatCardsProps) {
     const avgRate = attendanceRate !== null ? Math.round(attendanceRate) : null;
     const capacityPct =
@@ -304,7 +317,9 @@ export function StatCards({
                     <Users className="size-5 text-brand shrink-0" />
                     <h3 className="text-brand-dark truncate">Enrollment</h3>
                 </div>
-                {isCanvasClass ? (
+                {!canViewEnrollments ? (
+                    <HiddenStat screen="program_enrollments" />
+                ) : isCanvasClass ? (
                     <div className="text-3xl text-brand-dark">
                         {cls.enrolled}
                     </div>
@@ -332,7 +347,9 @@ export function StatCards({
                         <Calendar className="size-5 text-brand shrink-0" />
                         <h3 className="text-brand-dark truncate">Attendance</h3>
                     </div>
-                    {avgRate !== null ? (
+                    {!canViewAttendance ? (
+                        <HiddenStat screen="program_attendance" />
+                    ) : avgRate !== null ? (
                         <>
                             <div className="text-3xl text-brand-dark mb-2">
                                 {avgRate}%
@@ -377,18 +394,26 @@ export function StatCards({
                         At-Risk Residents
                     </h3>
                 </div>
-                <div className="text-3xl text-brand-dark mb-2">
-                    {atRiskCount}
-                </div>
-                <div className="text-sm text-gray-600">
-                    {atRiskCount === 0 ? (
-                        <span className="text-brand">
-                            All residents engaged
-                        </span>
-                    ) : (
-                        <span>Low attendance or consecutive absences</span>
-                    )}
-                </div>
+                {canViewAttendance ? (
+                    <>
+                        <div className="text-3xl text-brand-dark mb-2">
+                            {atRiskCount}
+                        </div>
+                        <div className="text-sm text-gray-600">
+                            {atRiskCount === 0 ? (
+                                <span className="text-brand">
+                                    All residents engaged
+                                </span>
+                            ) : (
+                                <span>
+                                    Low attendance or consecutive absences
+                                </span>
+                            )}
+                        </div>
+                    </>
+                ) : (
+                    <HiddenStat screen="program_attendance" />
+                )}
             </div>
         </div>
     );
