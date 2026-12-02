@@ -193,14 +193,6 @@ func fuzzySearchUsers(tx *gorm.DB, ctx *models.QueryContext) *gorm.DB {
 	return tx
 }
 
-func (db *DB) GetUserRoleByID(ctx context.Context, id string) (models.UserRole, error) {
-	var role string
-	if err := db.WithContext(ctx).Model(&models.User{}).Select("role").Where("id = ?", id).First(&role).Error; err != nil {
-		return "", newNotFoundDBError(err, "users")
-	}
-	return models.UserRole(role), nil
-}
-
 func (db *DB) GetUserByID(id uint) (*models.User, error) {
 	user := models.User{}
 	if err := db.Preload("Facility").Preload("LoginMetrics").First(&user, id).Error; err != nil {

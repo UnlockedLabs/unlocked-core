@@ -221,6 +221,20 @@ func UserRoleResolver(routeId string) RouteResolver {
 	}
 }
 
+// ManagedUserResolver lets an admin act on the user in the path only if they
+// may manage that user. See canManage.
+func ManagedUserResolver(param string) RouteResolver {
+	return func(tx *database.DB, r *http.Request) bool {
+		claims := r.Context().Value(ClaimsKey).(*Claims)
+		id, err := strconv.Atoi(r.PathValue(param))
+		if err != nil {
+			return false
+		}
+		user, err := tx.GetUserByID(uint(id))
+		return err == nil && claims.canManage(user)
+	}
+}
+
 func ResidentFeatureResolver(feature models.FeatureAccess) RouteResolver {
 	return func(tx *database.DB, r *http.Request) bool {
 		claims, ok := r.Context().Value(ClaimsKey).(*Claims)
