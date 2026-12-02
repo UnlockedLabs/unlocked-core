@@ -1,0 +1,178 @@
+# Developer Guide: Adding a Permission Screen
+
+## How it works
+
+**A screen protects something only when the code checks it.** Adding a row to the database isn't enough. The screen's name is hardcoded, like `roles` in MOCIS, so admins can change who has access but not what the code protects. Add Screen only lists names from contracts that haven't been added yet.
+
+![How a request is checked](architecture/07-permission-check-flow.png)
+
+Programs gets the user's claims from core on every request, so changes take effect without logging in again. In Programs, the login, role, facility and feature checks run **before** this one. Permissions only ever narrow access.
+
+| Part                | Where                                                                                                            | What it does                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Names and rule      | `unlocked-contracts`: `permissions/permissions.go`, `identity/identity.go`                                       | Defines the screen names and `Claims.Can`                                       |
+| Groups and switches | `unlocked-core`: `backend/migrations`, `backend/src/database/permissions.go`, `backend/src/handlers/auth.go`     | Stores permissions and adds them to the claims                                  |
+| Server check        | The feature's service, such as `unlocked-programs`: `internal/handlers/handlers.go` and `middleware.go`          | Gives every route a screen and action, and refuses requests that aren't allowed |
+| Messages            | `unlocked-core`: `frontend/src/types/permissions.ts`, `frontend/src/routes/`, `frontend/src/auth/RouteGuard.tsx` | Shows Not Authorized, notices and error messages                                |
+
+`Claims.Can` returns true when the screen's switch is off, or when the user is a system admin or resident. **Because residents always pass, it can't protect one resident's information from another.** Check that separately.
+
+## Decide if you need a new screen
+
+**A new page doesn't always need a new screen.** A screen is something admins need to grant separately, and it can cover several pages.
+
+| Situation                                              | What to do                                     |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| A new page or request for something we already protect | Use the existing screen                        |
+| A new tab on an existing page                          | Use the screen for the information in that tab |
+| Something admins need to grant separately              | Add a screen                                   |
+| A form list that two screens need, such as rooms       | Keep one main screen and consider `OrScreen`   |
+
+For example, the Roster is on Class Details, but it uses **Enrollments**. That lets someone see a class without seeing who's enrolled.
+
+Then choose the action:
+
+| Action | Use it for                               |
+| ------ | ---------------------------------------- |
+| View   | Opening, listing, searching or exporting |
+| Add    | Creating something                       |
+| Edit   | Changing something, including its status |
+| Delete | Removing something                       |
+
+**Choose by what the request does, not its HTTP method.** Running a report is a `POST`, but it only needs **View**. Undoing a canceled session can be a `DELETE`, but it needs **Edit**.
+
+**A save that both adds and changes records needs both checks.** If one request creates new records and overwrites existing ones, give the route **View** and check each record in the handler: new records need **Add**, and existing ones need **Edit**. Refuse the whole save if any record is missing its permission. Saving attendance works this way (`attendanceSaveDenied` in `events_attendance_handler.go`). If the route only checks Add, people without Edit can change saved records.
+
+All four boxes show for every screen, even if one doesn't control anything. If yours has one like that, say so in its description.
+
+## Add a screen step by step
+
+This example adds a made-up **Certificates** screen to Program Tracking. Use the same name, `program_certificates`, everywhere.
+
+### 1. Contracts: add the name
+
+In `permissions/permissions.go`, add the constant, then add it to `All`. Add it to `TestScreens` in the same place in the list.
+
+```go
+Certificates Screen = "program_certificates"
+```
+
+**Never change or reuse a name after it's released**, because it's stored in the database. You can change its title and description at any time.
+
+After the new contracts version is released, update it in core's `backend`, `backend/migrations` and `backend/seeder`, and in the feature's service.
+
+### 2. Core: let admins add it
+
+**You don't need a migration to add the screen.** Once core is running the new contracts version, a system admin can add it:
+
+1. Go to **Admins > User Groups > Screens** and click **Add Screen**.
+2. Choose the screen. Its name fills in automatically, and you can change it.
+3. Add a description and save.
+
+The list comes from `permissions.All`, minus the screens that have already been added. The server checks the choice too, so no one can add a made-up name. If nothing is left to add, the button is disabled. Screens can't be deleted in the app.
+
+A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Department Administrator and Facility Administrator if their members should keep access. Otherwise, department and facility admins will lose that access.
+
+### 3. Feature service: protect every route
+
+In Programs, give each route a `Screen` and `Action` in `internal/handlers/handlers.go`:
+
+```go
+{Pattern: "GET /api/certificates", Handler: handle(srv.handleListCertificates), Access: admin,
+	Features: prog, Screen: permissions.Certificates, Action: permissions.View},
+{Pattern: "POST /api/certificates", Handler: handle(srv.handleCreateCertificate), Access: admin,
+	Features: prog, Screen: permissions.Certificates, Action: permissions.Add},
+```
+
+Keep the role, facility and resident checks too. Programs won't start if a route has a missing or unknown screen or action.
+
+**Right now, only Programs checks permissions on its routes.** To use them in core or another service, add the same kind of check there first, including the `403` response. Send the refused `screen` and `action`, because the frontend needs them for its message:
+
+```json
+{
+  "message": "You don't have permission to do this",
+  "data": { "screen": "program_certificates", "action": "add" }
+}
+```
+
+A new `/api` path also needs to be sent to the right service in `config/dev.nginx.conf` and in the site ingress in `unlocked-platform`.
+
+### 4. Frontend: explain what's refused
+
+Add the words used in messages to `SCREEN_LABELS` in `frontend/src/types/permissions.ts`. They should fit after "You don't have permission to view":
+
+```ts
+program_certificates: "certificates";
+```
+
+Add the page's permission to its route's `handle`. `RouteGuard` will show Not Authorized if the user doesn't have it:
+
+```tsx
+handle: {
+    title: 'Certificates',
+    permission: {
+        screen: 'program_certificates',
+        action: 'view'
+    } satisfies RoutePermission
+}
+```
+
+**Every admin page that shows a screen's data needs this**, even if its only API call is a button. Without it, people without access can still open the page and only find out when they click. Exports was missed this way at first.
+
+- **One page for adding and editing:** use a function of the URL's params. See `programs/detail/:program_id?` in `frontend/src/routes/program-routes.tsx`.
+- **A tab or card that needs another screen:** check it with `hasPermission`, and show `deniedMessage` instead of an empty list or zero. See `TabSection` in `frontend/src/pages/class-detail/index.tsx`.
+- **Loading data:** use the shared SWR fetcher or `API`. Both recognize a refusal and check for permission changes. The shared SWR fetcher also adds it to the notice at the top of the page.
+- **Saving:** show `resp.message` when the status is `403`. Don't replace it with a general error.
+
+## Keep information private
+
+**Hiding something on the page doesn't protect it.** Anyone can see the full response in their browser's developer tools. Check permissions on the server, and don't send information the user can't view.
+
+- **Check every field, not just the route.** One response can include information from several screens. For example, a class needs Classes, but its enrollment records also need Enrollments.
+- **Send only what's needed.** Sessions send `has_attendance`, and include the records only if the user can view attendance.
+- **Check filters too.** Filtering by one person can turn a yes/no answer into private information. That's why using `user_id` to filter sessions needs Attendance View.
+- **Protect residents separately.** `Claims.Can` always allows residents, so limit what they get to their own information.
+- **Use `OrScreen` only for shared lists or details**, never for changes. First, make sure the response is safe for people with **either** screen.
+- **If permissions can't be loaded, refuse the request.** An empty list of switched-on screens would let everyone through.
+- **Limit what can be sent in a request.** Copy only the fields a form can change, so a request can't change things like a role, login or record ID.
+- **Remove unused fields.** If nothing uses a field anymore, stop sending it.
+
+## Test and release it
+
+### Tests to write
+
+Make sure each security test **fails without your check**. `TestRoutePermissions`, `TestClassEnrollmentRecordsPermission`, `TestSessionAttendancePermission` and `TestSaveAttendancePermission` in Programs are good examples.
+
+| Case                                         | Expected result                                      |
+| -------------------------------------------- | ---------------------------------------------------- |
+| Switch off                                   | Works as before                                      |
+| Switch on, screen not in any of their groups | `403`                                                |
+| View only                                    | Viewing works, but changes are refused               |
+| Only Add, Edit or Delete ticked              | View and that action work; the other two are refused |
+| Permission on a different screen             | Refused, unless the route uses `OrScreen`            |
+| System admin                                 | Not limited by groups                                |
+| Resident                                     | Gets only their own information                      |
+| Private fields in a shared response          | Left out without permission                          |
+
+In the browser, also check messages, direct links, permission changes while someone is logged in, and phone size.
+
+### Release order
+
+1. Merge and release **contracts**.
+2. Update core and the feature's service to that version.
+3. Deploy the **service** before core's frontend if the frontend needs its new responses. If they can't go out in that order, make sure the frontend works with both versions of the service.
+4. Deploy **core**. The new screen will then show in **Add Screen**.
+5. At each site, **add the screen**, add it to the right groups and check everyone's groups. **Then turn it on.** If there's a problem, you can turn it off again. Turning it off removes the limits for that screen, so don't leave it off if it's protecting private information.
+
+### Pull request checklist
+
+- [ ] The name matches in contracts, the service and the frontend.
+- [ ] The screen shows in Add Screen, then starts switched off and isn't in any group.
+- [ ] Every route has the right screen and action, based on what it does.
+- [ ] Role, facility and resident checks are still there.
+- [ ] Every field and filter in the response has been checked for private information.
+- [ ] Pages, tabs, cards and saves show a clear message when they're refused.
+- [ ] Tests cover the cases above, including the switch being off.
+- [ ] Linters, tests and race checks pass.
+- [ ] The PR gives the release order and says which groups need the new screen.
+- [ ] The testing guide includes the new screen.
