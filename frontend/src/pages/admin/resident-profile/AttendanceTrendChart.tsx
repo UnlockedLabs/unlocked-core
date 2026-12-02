@@ -8,26 +8,36 @@ import {
     Tooltip
 } from 'recharts';
 import { BRAND } from '@/lib/brand';
+import { deniedMessage } from '@/types';
 
 interface AttendanceTrendChartProps {
     data: { week: string; rate: number }[];
+    canView: boolean;
 }
 
-export function AttendanceTrendChart({ data }: AttendanceTrendChartProps) {
+export function AttendanceTrendChart({
+    data,
+    canView
+}: AttendanceTrendChartProps) {
     const chartData = data.map((d, i) => ({
         ...d,
         week: `Week ${i + 1}`,
         rate: Math.round(d.rate)
     }));
 
-    if (data.length === 0) {
+    if (!canView || data.length === 0) {
         return (
             <div className="card-block p-5 mb-6">
                 <h3 className="text-base font-semibold text-brand-dark mb-2">
                     Attendance Trend
                 </h3>
                 <p className="text-sm text-gray-500">
-                    No attendance data available
+                    {canView
+                        ? 'No attendance data available'
+                        : deniedMessage({
+                              screen: 'program_attendance',
+                              action: 'view'
+                          })}
                 </p>
             </div>
         );
