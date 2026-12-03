@@ -11,7 +11,10 @@ import (
 	"gorm.io/gorm"
 )
 
-type UserRole = users.Role
+type (
+	UserRole     = users.Role
+	LocationType = users.LocationType
+)
 
 type contextKey string
 
@@ -21,6 +24,8 @@ const (
 	FacilityAdmin              = users.FacilityAdmin
 	DepartmentAdmin            = users.DepartmentAdmin
 	Student                    = users.Student
+	Institution                = users.Institution
+	OtherLocation              = users.Other
 )
 
 var AdminRoles = users.AdminRoles

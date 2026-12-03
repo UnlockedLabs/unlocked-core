@@ -42,11 +42,22 @@ type (
 		// same names.
 		Permissions     map[permissions.Screen]permissions.Grant `json:"permissions"`
 		EnforcedScreens []permissions.Screen                     `json:"enforced_screens"`
+		// LocationType is the type of the user's own facility.
+		LocationType models.LocationType `json:"location_type"`
 	}
 )
 
+// canSwitchFacility reports whether the user sees every facility: system
+// admins, and admins at an O location.
 func (c *Claims) canSwitchFacility() bool {
-	return slices.Contains([]models.UserRole{models.SystemAdmin, models.DepartmentAdmin}, c.Role)
+	return seesAllFacilities(c.Role, c.LocationType)
+}
+
+func seesAllFacilities(role models.UserRole, location models.LocationType) bool {
+	if role == models.SystemAdmin || role == models.DepartmentAdmin {
+		return true
+	}
+	return slices.Contains(models.AdminRoles, role) && location == models.OtherLocation
 }
 
 func (srv *Server) registerAuthRoutes() []routeDef {
@@ -68,6 +79,7 @@ func (claims *Claims) getTraits() map[string]any {
 		"feature_access": claims.FeatureAccess,
 		"doc_id":         claims.DocID,
 		"timezone":       claims.TimeZone,
+		"location_type":  claims.LocationType,
 	}
 }
 
@@ -237,7 +249,7 @@ func (srv *Server) handleCheckAuth(w http.ResponseWriter, r *http.Request, log s
 	if claims.canSwitchFacility() {
 		// if the user can see all the facilities, preload them in the claims so we
 		// aren't fetching them repeatedly in every other route loader.
-		if _, facilities, err := srv.Db.GetAllFacilities(1, 100); err == nil {
+		if _, facilities, err := srv.Db.GetInstitutions(1, 100); err == nil {
 			traits["facilities"] = facilities
 		}
 	} else if !claims.canSwitchFacility() && claims.FacilityID != user.FacilityID {
@@ -395,6 +407,7 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 		TimeZone:        user.Facility.Timezone,
 		Permissions:     grants,
 		EnforcedScreens: enforced,
+		LocationType:    user.Facility.LocationType,
 	}, nil
 }
 
