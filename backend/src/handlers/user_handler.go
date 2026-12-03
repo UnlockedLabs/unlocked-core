@@ -99,6 +99,9 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 		if claims.canSwitchFacility() && r.URL.Query().Get("facility_id") == "" {
 			args.FacilityID = 0
 		}
+		if slices.Contains(models.AdminRoles, models.UserRole(role)) {
+			role = string(claims.adminListRole())
+		}
 		users, err = srv.Db.GetCurrentUsers(&args, role)
 		if err != nil {
 			log.add("facility_id", args.FacilityID)
@@ -479,16 +482,32 @@ func (claims *Claims) canManage(user *models.User) bool {
 	switch {
 	case user.Role == models.SystemAdmin:
 		return claims.Role == models.SystemAdmin
-	case seesAllFacilities(user) && !claims.canSwitchFacility():
+	case userSeesAllFacilities(user) && !claims.canSwitchFacility():
 		return false
 	default:
 		return claims.canSwitchFacility() || user.FacilityID == claims.FacilityID
 	}
 }
 
-// seesAllFacilities reports whether the user can view every facility.
-func seesAllFacilities(user *models.User) bool {
-	return user.Role == models.SystemAdmin || user.Role == models.DepartmentAdmin
+// adminListRole is which admins the user's admin list shows, as
+// GetCurrentUsers names them: system admins see every admin, admins who see
+// every facility see every admin but system admins, and others the facility
+// admins at their facility.
+func (claims *Claims) adminListRole() models.UserRole {
+	switch {
+	case claims.Role == models.SystemAdmin:
+		return models.SystemAdmin
+	case claims.canSwitchFacility():
+		return models.DepartmentAdmin
+	default:
+		return models.FacilityAdmin
+	}
+}
+
+// userSeesAllFacilities reports whether the user can view every facility. The
+// user must come with their facility.
+func userSeesAllFacilities(user *models.User) bool {
+	return seesAllFacilities(user.Role, user.Facility.LocationType)
 }
 
 // canCreateUser reports whether currentUser may create a user with this role.

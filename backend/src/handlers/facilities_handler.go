@@ -29,7 +29,8 @@ func (srv *Server) registerFacilitiesRoutes() []routeDef {
 **/
 func (srv *Server) handleIndexFacilities(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
-	facilities, err := srv.Db.GetAllFacilitiesWithStats(&args)
+	allLocations := r.URL.Query().Get("all_locations") == "true"
+	facilities, err := srv.Db.GetAllFacilitiesWithStats(&args, allLocations)
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
@@ -101,12 +102,36 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
+	if facility.LocationType == models.OtherLocation {
+		if err := srv.checkCanBeOtherLocation(r.Context(), uint(id)); err != nil {
+			return err
+		}
+	}
 	err = srv.WithUserContext(r).UpdateFacility(&facility, uint(id))
 	if err != nil {
 		log.add("facilityName", facility.Name)
 		return newDatabaseServiceError(err)
 	}
 	return writeJsonResponse(w, http.StatusOK, "facility updated successfully")
+}
+
+// checkCanBeOtherLocation refuses making a facility an O location while
+// residents, programs or classes belong to it: they belong to institutions,
+// and every admin at an O location sees every facility.
+func (srv *Server) checkCanBeOtherLocation(ctx context.Context, id uint) error {
+	stats, err := srv.Db.GetUserStats(ctx, &id)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	progs, err := srv.programs.FacilityPrograms(ctx, []uint{id})
+	if err != nil {
+		return newDatabaseServiceError(database.NewDBError(err, "error getting facility programs"))
+	}
+	p := progs[id]
+	if stats.Total > 0 || p.Programs > 0 || p.Classes > 0 || p.Rooms > 0 {
+		return newBadRequestServiceError(nil, "A location with residents, programs, classes or rooms must be an institution")
+	}
+	return nil
 }
 
 /**

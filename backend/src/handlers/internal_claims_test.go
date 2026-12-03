@@ -73,6 +73,7 @@ func TestHandleInternalClaims(t *testing.T) {
 				FacilityID: w.facility, FacilityName: "Claims North", TimeZone: "America/Chicago",
 				FeatureAccess: []models.FeatureAccess{models.LearningRecordAccess, models.OpenContentAccess, models.HelpfulLinksAccess, models.ProgramAccess},
 				Permissions:   map[permissions.Screen]permissions.Grant{}, EnforcedScreens: []permissions.Screen{},
+				LocationType: models.Institution,
 			},
 		},
 		{
@@ -85,6 +86,7 @@ func TestHandleInternalClaims(t *testing.T) {
 				FeatureAccess:   []models.FeatureAccess{models.LearningRecordAccess, models.OpenContentAccess, models.HelpfulLinksAccess, models.ProgramAccess},
 				Permissions:     map[permissions.Screen]permissions.Grant{permissions.Programs: {Edit: true}},
 				EnforcedScreens: []permissions.Screen{permissions.Classes},
+				LocationType:    models.Institution,
 			},
 		},
 		{

@@ -98,6 +98,7 @@ func (c *Claims) identityClaims() *identity.Claims {
 		TimeZone:        c.TimeZone,
 		Permissions:     c.Permissions,
 		EnforcedScreens: c.EnforcedScreens,
+		LocationType:    c.LocationType,
 	}
 }
 
