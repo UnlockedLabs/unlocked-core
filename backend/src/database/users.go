@@ -127,7 +127,7 @@ func (db *DB) GetUserByDocIDAndID(ctx context.Context, docID string, userID int)
 
 func (db *DB) GetUsersByIDs(ctx context.Context, userIDs []uint, facID uint, roles ...models.UserRole) ([]models.User, error) {
 	users := make([]models.User, 0, len(userIDs))
-	tx := db.WithContext(ctx).Where("id IN ?", userIDs)
+	tx := db.WithContext(ctx).Preload("Facility").Where("id IN ?", userIDs)
 	if len(roles) > 0 {
 		tx = tx.Where("role IN ?", roles)
 	}

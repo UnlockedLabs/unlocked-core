@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -62,5 +63,114 @@ func TestSingleUserActionsStayWithinReach(t *testing.T) {
 				assert.Equal(t, allowed[name], userRouteAllows(t, srv, route, claims, target.ID))
 			})
 		}
+	}
+}
+
+// createOtherLocation adds an O location, such as a central office.
+func createOtherLocation(t *testing.T, srv *Server, name string) uint {
+	t.Helper()
+	id := createTestFacility(t, srv, name)
+	require.NoError(t, srv.Db.Model(&models.Facility{}).Where("id = ?", id).Update("location_type", models.OtherLocation).Error)
+	return id
+}
+
+func TestSeesAllFacilities(t *testing.T) {
+	tests := []struct {
+		role     models.UserRole
+		location models.LocationType
+		want     bool
+	}{
+		{models.SystemAdmin, models.Institution, true},
+		{models.SystemAdmin, models.OtherLocation, true},
+		{models.DepartmentAdmin, models.Institution, true},
+		{models.FacilityAdmin, models.Institution, false},
+		{models.FacilityAdmin, models.OtherLocation, true},
+		{models.Student, models.Institution, false},
+		{models.Student, models.OtherLocation, false},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.role)+"/"+string(tt.location), func(t *testing.T) {
+			claims := &Claims{Role: tt.role, LocationType: tt.location}
+			assert.Equal(t, tt.want, claims.canSwitchFacility())
+		})
+	}
+}
+
+// An admin at an O location reaches admins and residents at every facility,
+// but not system admins, and admins at an institution can't reach them.
+func TestOtherLocationAdminsReachEveryFacility(t *testing.T) {
+	srv := newTestingServer()
+	north := createTestFacility(t, srv, "North")
+	office := createOtherLocation(t, srv, "Central Office")
+	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
+	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
+	callers := map[string]*Claims{
+		"office admin": {UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.OtherLocation},
+		"north admin":  {UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution},
+	}
+	targets := map[string]*models.User{
+		"north resident":       createTestUser(t, srv, "northres", models.Student, north),
+		"north admin":          createTestUser(t, srv, "northadmin2", models.FacilityAdmin, north),
+		"another office admin": createTestUser(t, srv, "officeadmin2", models.FacilityAdmin, office),
+		"system admin":         createTestUser(t, srv, "root", models.SystemAdmin, north),
+	}
+	allowed := map[string]map[string]bool{
+		"office admin": {"north resident": true, "north admin": true, "another office admin": true},
+		"north admin":  {"north resident": true, "north admin": true},
+	}
+	for callerName, claims := range callers {
+		for name, target := range targets {
+			t.Run(callerName+"/"+name, func(t *testing.T) {
+				assert.Equal(t, allowed[callerName][name], userRouteAllows(t, srv, "PATCH /api/users/{id}", claims, target.ID))
+			})
+		}
+	}
+}
+
+// The server, not the role the page asks for, decides which admins a list
+// shows.
+func TestAdminListFollowsReach(t *testing.T) {
+	srv := newTestingServer()
+	srv.register(srv.registerUserRoutes)
+	north := createTestFacility(t, srv, "North")
+	south := createTestFacility(t, srv, "South")
+	office := createOtherLocation(t, srv, "Central Office")
+	root := createTestUser(t, srv, "root", models.SystemAdmin, north)
+	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
+	southAdmin := createTestUser(t, srv, "southadmin", models.FacilityAdmin, south)
+	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
+	// The testing database starts with its own system admin; only these count.
+	ours := map[uint]bool{root.ID: true, northAdmin.ID: true, southAdmin.ID: true, officeAdmin.ID: true}
+
+	tests := []struct {
+		name   string
+		claims Claims
+		role   models.UserRole
+		want   []uint
+	}{
+		{"a system admin sees every admin", Claims{UserID: root.ID, Role: models.SystemAdmin, FacilityID: north}, models.SystemAdmin,
+			[]uint{root.ID, northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
+		{"an office admin sees every admin but system admins", Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.OtherLocation}, models.FacilityAdmin,
+			[]uint{northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
+		{"a facility admin sees their facility's admins", Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}, models.FacilityAdmin,
+			[]uint{northAdmin.ID}},
+		{"a facility admin asking for system admins still sees only theirs", Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}, models.SystemAdmin,
+			[]uint{northAdmin.ID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			srv.Mux.ServeHTTP(rec, requestAs(t, "/api/users?per_page=50&role="+string(tt.role), tt.claims))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var resp models.PaginatedResource[models.User]
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			got := make([]uint, 0, len(resp.Data))
+			for _, u := range resp.Data {
+				if ours[u.ID] {
+					got = append(got, u.ID)
+				}
+			}
+			assert.ElementsMatch(t, tt.want, got)
+		})
 	}
 }
