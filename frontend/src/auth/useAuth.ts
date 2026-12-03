@@ -41,8 +41,19 @@ export const AdminRoles = [
 
 export const AllRoles = [UserRole.Student, ...AdminRoles];
 
+// System admins and admins at an O location see every facility.
 export function canSwitchFacility(user: User): boolean {
-    return isSysAdmin(user) || isDeptAdmin(user);
+    return (
+        isSysAdmin(user) ||
+        isDeptAdmin(user) ||
+        (isAdministrator(user) && user.location_type === 'O')
+    );
+}
+
+// The user's own facility when it's an institution. Admins at an O location
+// have none, and choose a facility instead.
+export function ownInstitutionId(user: User): number | undefined {
+    return user.location_type === 'O' ? undefined : user.facility_id;
 }
 
 export const isAdministrator = (user: User | undefined): boolean => {
