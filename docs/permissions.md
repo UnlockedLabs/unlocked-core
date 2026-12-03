@@ -73,6 +73,8 @@ The list comes from `permissions.All`, minus the screens that have already been 
 
 A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Department Administrator and Facility Administrator if their members should keep access. Otherwise, department and facility admins will lose that access.
 
+**New admins start in no group.** The migration put the admins that existed then in Department Administrator or Facility Administrator, but anyone added since has no groups until a system admin gives them some in **Edit Admin**. Only system admins see Groups in Add Admin. **Before turning a screen on, make sure every admin is in a group**, or they'll lose access to it.
+
 ### 3. Feature service: protect every route
 
 In Programs, give each route a `Screen` and `Action` in `internal/handlers/handlers.go`:
