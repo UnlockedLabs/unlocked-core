@@ -14,6 +14,15 @@ export const KnowledgeCenterAdminRoutes: RouteObject =
                         Component: m.KnowledgeCenterManagement
                     })),
                 handle: { title: 'Knowledge Center' }
+            },
+            {
+                path: 'knowledge-center-insights',
+                lazy: () =>
+                    import('@/pages/insights/KnowledgeCenterInsights').then(
+                        (m) => ({ Component: m.default })
+                    ),
+                errorElement: <Error />,
+                handle: { title: 'Knowledge Center Insights' }
             }
         ],
         AdminRoles,

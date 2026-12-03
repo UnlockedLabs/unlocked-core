@@ -66,6 +66,15 @@ export const DeptAdminProgramRoutes = declareAuthenticatedRoutes(
 export const AdminProgramRoutes = declareAuthenticatedRoutes(
     [
         {
+            path: 'program-insights',
+            lazy: () =>
+                import('@/pages/insights/ProgramInsights').then((m) => ({
+                    Component: m.default
+                })),
+            errorElement: <Error />,
+            handle: { title: 'Program Tracking Insights' }
+        },
+        {
             path: 'classes',
             lazy: () =>
                 import('@/features/programs/admin').then((m) => ({

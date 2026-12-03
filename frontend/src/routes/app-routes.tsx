@@ -20,7 +20,8 @@ import StudentManagement from '@/pages/admin/StudentManagement';
 import ResidentProfile from '@/pages/admin/ResidentProfile';
 import Schedule from '@/pages/Schedule';
 import Dashboard from '@/pages/Dashboard';
-import OperationalInsights from '@/pages/insights/OperationalInsights';
+import PlatformInsights from '@/pages/insights/PlatformInsights';
+import LegacyInsightsRedirect from '@/pages/insights/LegacyInsightsRedirect';
 import FAQs from '@/pages/FAQs';
 import HelpCenter from '@/pages/HelpCenter';
 import FeatureControl from '@/pages/admin/FeatureControl';
@@ -70,10 +71,15 @@ const adminRoutes = declareAuthenticatedRoutes(
             handle: { title: 'Dashboard' }
         },
         {
-            path: 'operational-insights',
-            element: <OperationalInsights />,
+            path: 'platform-insights',
+            element: <PlatformInsights />,
             errorElement: <Error />,
-            handle: { title: 'Insights' }
+            handle: { title: 'Platform Insights' }
+        },
+        {
+            // The old single Insights page (EN-349).
+            path: 'operational-insights',
+            element: <LegacyInsightsRedirect />
         },
         {
             path: 'residents',

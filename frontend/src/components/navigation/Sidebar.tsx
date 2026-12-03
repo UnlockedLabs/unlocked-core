@@ -10,7 +10,12 @@ import {
 } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
+import {
+    KNOWLEDGE_CENTER_INSIGHTS_PATH,
+    PLATFORM_INSIGHTS_PATH,
+    PROGRAM_INSIGHTS_PATH
+} from '@/pages/insights/insightsPaths';
+import { useEffect, useState } from 'react';
 import Brand from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { useTourContext } from '@/contexts/useTourContext';
@@ -233,10 +238,10 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 />
             )}
             <NavLink
-                to="/operational-insights"
+                to={PLATFORM_INSIGHTS_PATH}
                 icon={PresentationChartLineIcon}
-                label="Insights"
-                active={isActive(['/operational-insights'])}
+                label="Platform Insights"
+                active={isActive([PLATFORM_INSIGHTS_PATH])}
                 collapsed={collapsed}
                 onClick={onNavigate}
             />
@@ -262,7 +267,8 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                         '/programs',
                         '/program-classes',
                         '/classes',
-                        '/schedule'
+                        '/schedule',
+                        PROGRAM_INSIGHTS_PATH
                     ])}
                     onNavigate={onNavigate}
                     items={[
@@ -283,6 +289,12 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                             icon: CalendarIcon,
                             label: 'Schedule',
                             active: isActive(['/schedule'])
+                        },
+                        {
+                            to: PROGRAM_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([PROGRAM_INSIGHTS_PATH])
                         }
                     ]}
                 />
@@ -309,7 +321,10 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     label="Knowledge Center"
                     icon={BookOpenIcon}
                     collapsed={collapsed}
-                    isActive={isActive(['/knowledge-center-management'])}
+                    isActive={isActive([
+                        '/knowledge-center-management',
+                        KNOWLEDGE_CENTER_INSIGHTS_PATH
+                    ])}
                     onNavigate={onNavigate}
                     items={[
                         {
@@ -317,6 +332,12 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                             icon: BookOpenIcon,
                             label: 'Knowledge Center',
                             active: isActive(['/knowledge-center-management'])
+                        },
+                        {
+                            to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
                         }
                     ]}
                 />
@@ -544,6 +565,12 @@ function CollapsibleSection({
     onNavigate
 }: CollapsibleSectionProps) {
     const [expanded, setExpanded] = useState(isActive);
+
+    // Open the section when navigation lands on one of its pages, such as
+    // through a link on Platform Insights.
+    useEffect(() => {
+        if (isActive) setExpanded(true);
+    }, [isActive]);
 
     if (items.length === 0) return null;
 

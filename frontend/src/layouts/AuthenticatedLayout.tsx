@@ -15,6 +15,7 @@ import { useBreadcrumbsFromRoutes } from '@/hooks/useBreadcrumbsFromRoutes';
 import { resolveTitle } from '@/loaders/routeLoaders';
 
 import WebsocketSession from '@/session/websocket';
+import { INSIGHTS_PATHS } from '@/pages/insights/insightsPaths';
 
 export default function AuthenticatedLayout() {
     const { user } = useAuth();
@@ -47,7 +48,7 @@ export default function AuthenticatedLayout() {
     const isProgramsList = location.pathname === '/programs';
     const isFacilities = location.pathname === '/facilities';
     const isSchedule = location.pathname === '/schedule';
-    const isOperationalInsights = location.pathname === '/operational-insights';
+    const isInsightsPage = INSIGHTS_PATHS.includes(location.pathname);
     const isAiTutor = location.pathname === '/ai-tutor';
     const isAdmins = location.pathname === '/admins';
     const isKnowledgeCenter =
@@ -81,7 +82,7 @@ export default function AuthenticatedLayout() {
         isContentViewer ||
         isResidentPage ||
         isSchedule ||
-        isOperationalInsights ||
+        isInsightsPage ||
         isAiTutor;
     const fullBleedWrapperClass =
         isDashboard ||
@@ -97,7 +98,7 @@ export default function AuthenticatedLayout() {
         isContentViewer ||
         isResidentPage ||
         isSchedule ||
-        isOperationalInsights ||
+        isInsightsPage ||
         isAiTutor
             ? 'py-0'
             : 'py-4';
@@ -162,7 +163,7 @@ export default function AuthenticatedLayout() {
         isFacilities ||
         isAdmins ||
         isKnowledgeCenter ||
-        isOperationalInsights ||
+        isInsightsPage ||
         (isProgramDetail && canSwitchFacility(user));
     // Residents get no header bar at `md`+ (see the MobileNav branch below), so
     // pages that size to the viewport must not reserve 4rem for it there

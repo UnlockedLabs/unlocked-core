@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import useSWR, { SWRConfig } from 'swr';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
@@ -9,27 +9,49 @@ import {
     SelectTrigger,
     SelectValue
 } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useAuth, canSwitchFacility, hasFeature } from '@/auth/useAuth';
 import {
-    Facility,
-    FeatureAccess,
-    InsightsRangeKey,
-    ServerResponseMany
-} from '@/types';
-import OverviewTab from './OverviewTab';
-import KnowledgeCenterTab from './KnowledgeCenterTab';
-import ProgramsTab from './ProgramsTab';
-import { RANGE_OPTIONS, RANGE_LABELS, rangeToParams } from './insightsRange';
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger
+} from '@/components/ui/tooltip';
+import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { Facility, InsightsRangeKey, ServerResponseMany } from '@/types';
+import {
+    InsightsDateParams,
+    RANGE_OPTIONS,
+    RANGE_LABELS,
+    rangeToParams
+} from './insightsRange';
 
-const TAB_TRIGGER_CLASS =
-    'flex-none h-auto px-4 py-2.5 rounded-lg transition-all duration-200 data-[state=active]:bg-brand data-[state=active]:text-white data-[state=active]:shadow-sm data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:text-brand-dark data-[state=inactive]:hover:bg-muted';
+const EXPORT_COMING = 'Export is coming in a future release';
 
-export default function OperationalInsightsPage() {
+// What each Insights page's content gets from the shared filters.
+export interface InsightsScope {
+    dateParams: InsightsDateParams;
+    selectedFacility: string;
+    canSwitch: boolean;
+    rangeLabel: string;
+    scopeLabel: string;
+}
+
+interface InsightsShellProps {
+    title: string;
+    subtitle: string;
+    // Shown under the header, above the filters, so it's seen without scrolling.
+    links?: ReactNode;
+    children: (scope: InsightsScope) => ReactNode;
+}
+
+// The header, date range and facility filter shared by Platform, Program
+// Tracking and Knowledge Center Insights. Each page keeps its own filter state.
+export default function InsightsShell({
+    title,
+    subtitle,
+    links,
+    children
+}: InsightsShellProps) {
     const { user } = useAuth();
     const canSwitch = user ? canSwitchFacility(user) : false;
-    const programsEnabled =
-        !!user && hasFeature(user, FeatureAccess.ProgramAccess);
 
     const [activeRange, setActiveRange] = useState<InsightsRangeKey>('30D');
     const [customFrom, setCustomFrom] = useState('');
@@ -63,21 +85,42 @@ export default function OperationalInsightsPage() {
                     <div className="flex items-center justify-between">
                         <div>
                             <h1 className="text-brand-dark dark:text-white">
-                                Insights
+                                {title}
                             </h1>
                             <p className="text-gray-600 dark:text-gray-400 mt-1">
-                                Cross-facility activity, engagement & outcomes
+                                {subtitle}
                             </p>
                         </div>
-                        <Button
-                            disabled
-                            className="gap-2 bg-brand hover:bg-brand-dark"
-                            title="Export is coming in a future release"
-                        >
-                            <ArrowDownTrayIcon className="size-4" />
-                            Export Report
-                        </Button>
+                        {/* A disabled button gets no pointer events (the
+                            shared Button sets disabled:pointer-events-none),
+                            so the tooltip hangs off a focusable wrapper. */}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span
+                                    tabIndex={0}
+                                    aria-label={`Export Report: ${EXPORT_COMING}`}
+                                    className="inline-flex cursor-not-allowed rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                >
+                                    <Button
+                                        disabled
+                                        tabIndex={-1}
+                                        className="gap-2 bg-brand hover:bg-brand-dark"
+                                    >
+                                        <ArrowDownTrayIcon className="size-4" />
+                                        Export Report
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent className="bg-gray-900 text-white">
+                                {EXPORT_COMING}
+                            </TooltipContent>
+                        </Tooltip>
                     </div>
+                    {links && (
+                        <div className="mt-4 space-y-1 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-border dark:bg-muted">
+                            {links}
+                        </div>
+                    )}
                 </div>
 
                 <div className="bg-card rounded-lg border border-gray-200 dark:border-border p-4 mb-6">
@@ -149,55 +192,13 @@ export default function OperationalInsightsPage() {
                 </div>
 
                 <SWRConfig value={{ keepPreviousData: true }}>
-                    <Tabs defaultValue="overview" className="space-y-6">
-                        <TabsList className="bg-card border border-gray-200 dark:border-border p-1 h-auto gap-1">
-                            <TabsTrigger
-                                value="overview"
-                                className={TAB_TRIGGER_CLASS}
-                            >
-                                Overview
-                            </TabsTrigger>
-                            <TabsTrigger
-                                value="knowledge-center"
-                                className={TAB_TRIGGER_CLASS}
-                            >
-                                Knowledge Center
-                            </TabsTrigger>
-                            {programsEnabled && (
-                                <TabsTrigger
-                                    value="programs"
-                                    className={TAB_TRIGGER_CLASS}
-                                >
-                                    Programs
-                                </TabsTrigger>
-                            )}
-                        </TabsList>
-                        <TabsContent value="overview" className="mt-0">
-                            <OverviewTab
-                                dateParams={dateParams}
-                                selectedFacility={selectedFacility}
-                                canSwitch={canSwitch}
-                                rangeLabel={rangeLabel}
-                            />
-                        </TabsContent>
-                        <TabsContent value="knowledge-center" className="mt-0">
-                            <KnowledgeCenterTab
-                                dateParams={dateParams}
-                                selectedFacility={selectedFacility}
-                                rangeLabel={rangeLabel}
-                            />
-                        </TabsContent>
-                        {programsEnabled && (
-                            <TabsContent value="programs" className="mt-0">
-                                <ProgramsTab
-                                    dateParams={dateParams}
-                                    selectedFacility={selectedFacility}
-                                    rangeLabel={rangeLabel}
-                                    scopeLabel={scopeLabel}
-                                />
-                            </TabsContent>
-                        )}
-                    </Tabs>
+                    {children({
+                        dateParams,
+                        selectedFacility,
+                        canSwitch,
+                        rangeLabel,
+                        scopeLabel
+                    })}
                 </SWRConfig>
             </div>
         </div>
