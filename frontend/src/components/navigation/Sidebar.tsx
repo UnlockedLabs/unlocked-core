@@ -14,7 +14,7 @@ import {
     PLATFORM_INSIGHTS_PATH,
     PROGRAM_INSIGHTS_PATH
 } from '@/pages/insights/insightsPaths';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Brand from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { useTourContext } from '@/contexts/useTourContext';
@@ -564,6 +564,12 @@ function CollapsibleSection({
     onNavigate
 }: CollapsibleSectionProps) {
     const [expanded, setExpanded] = useState(isActive);
+
+    // Open the section when navigation lands on one of its pages, such as
+    // through a link on Platform Insights.
+    useEffect(() => {
+        if (isActive) setExpanded(true);
+    }, [isActive]);
 
     if (items.length === 0) return null;
 
