@@ -1,3 +1,7 @@
+// I is an institution; admins at an O location, such as a central office,
+// see every facility.
+export type LocationType = 'I' | 'O';
+
 export interface Facility {
     [key: string]: string | number;
     id: number;
@@ -5,6 +9,7 @@ export interface Facility {
     created_at: string;
     updated_at: string;
     timezone: string;
+    location_type: LocationType;
 }
 
 export interface Room {
@@ -30,6 +35,7 @@ export interface FacilityWithStats {
     created_at: string;
     updated_at: string;
     timezone: string;
+    location_type: LocationType;
     active_programs: number;
     active_classes: number;
     total_residents: number;

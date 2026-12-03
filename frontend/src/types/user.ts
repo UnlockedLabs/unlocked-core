@@ -1,4 +1,4 @@
-import { Facility } from './facility';
+import { Facility, LocationType } from './facility';
 import { PermissionGrant, ScreenName } from './permissions';
 
 export enum UserRole {
@@ -48,6 +48,8 @@ export interface User {
     /** The screens whose permissions are on; the others aren't checked. */
     enforced_screens?: ScreenName[];
     timezone: string;
+    /** The type of the user's own facility. */
+    location_type?: LocationType;
     facilities?: Facility[];
     login_metrics: LoginMetrics;
     deactivated_at?: string | null;

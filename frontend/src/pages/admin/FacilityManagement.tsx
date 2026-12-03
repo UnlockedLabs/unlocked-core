@@ -15,6 +15,7 @@ import {
 import API from '@/api/api';
 import { useAuth, canSwitchFacility } from '@/auth/useAuth';
 import type { ServerResponseMany } from '../../types/server';
+import type { LocationType } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
     Tooltip,
@@ -53,6 +54,7 @@ import { Input } from '@/components/ui/input';
 import {
     Form,
     FormControl,
+    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -89,6 +91,21 @@ function getTimezoneLabel(tz: string): string {
 
 const DEFAULT_TIMEZONE = 'America/New_York';
 
+const LOCATION_TYPES: { value: LocationType; label: string }[] = [
+    { value: 'I', label: 'Institution' },
+    { value: 'O', label: 'Other' }
+];
+
+function getLocationTypeLabel(type: LocationType): string {
+    return LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
+}
+
+const EMPTY_FACILITY: FacilityInput = {
+    name: '',
+    timezone: DEFAULT_TIMEZONE,
+    location_type: 'I'
+};
+
 /** Shown on the disabled delete control and on a 409 from the delete endpoint. */
 const DELETE_BLOCKED_MESSAGE = 'Cannot delete facility with existing records';
 
@@ -111,15 +128,15 @@ export default function FacilityManagement() {
 
     const addForm = useForm<FacilityInput>({
         resolver: zodResolver(facilitySchema),
-        defaultValues: { name: '', timezone: DEFAULT_TIMEZONE }
+        defaultValues: EMPTY_FACILITY
     });
     const editForm = useForm<FacilityInput>({
         resolver: zodResolver(facilitySchema),
-        defaultValues: { name: '', timezone: DEFAULT_TIMEZONE }
+        defaultValues: EMPTY_FACILITY
     });
 
     const { data, mutate } = useSWR<ServerResponseMany<FacilityWithStats>>(
-        '/api/facilities?per_page=1000'
+        '/api/facilities?per_page=1000&all_locations=true'
     );
     const allFacilities: FacilityWithStats[] = data?.data ?? [];
 
@@ -175,7 +192,7 @@ export default function FacilityManagement() {
         if (resp.success) {
             toast.success(`Facility "${data.name}" added successfully`);
             setShowAddFacility(false);
-            addForm.reset({ name: '', timezone: DEFAULT_TIMEZONE });
+            addForm.reset(EMPTY_FACILITY);
             void mutate();
         } else {
             toast.error(resp.message || 'Failed to create facility');
@@ -202,7 +219,8 @@ export default function FacilityManagement() {
         setSelectedFacility(facility);
         editForm.reset({
             name: facility.name,
-            timezone: facility.timezone
+            timezone: facility.timezone,
+            location_type: facility.location_type
         });
         setShowEditFacility(true);
     }
@@ -246,10 +264,7 @@ export default function FacilityManagement() {
                         </div>
                         <Button
                             onClick={() => {
-                                addForm.reset({
-                                    name: '',
-                                    timezone: DEFAULT_TIMEZONE
-                                });
+                                addForm.reset(EMPTY_FACILITY);
                                 setShowAddFacility(true);
                             }}
                             className="gap-2 bg-brand hover:bg-brand-dark text-white"
@@ -290,6 +305,7 @@ export default function FacilityManagement() {
                                         <ArrowUpDown className="size-4" />
                                     </div>
                                 </TableHead>
+                                <TableHead>Type</TableHead>
                                 <TableHead
                                     className="cursor-pointer"
                                     onClick={() => toggleSort('timezone')}
@@ -334,7 +350,7 @@ export default function FacilityManagement() {
                         <TableBody>
                             {paginated.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={6} className="h-32">
+                                    <TableCell colSpan={7} className="h-32">
                                         <div className="flex flex-col items-center gap-2">
                                             <Building2 className="size-12 text-gray-300" />
                                             <p className="text-gray-500">
@@ -351,6 +367,11 @@ export default function FacilityManagement() {
                                     >
                                         <TableCell className="font-medium text-brand-dark">
                                             {facility.name}
+                                        </TableCell>
+                                        <TableCell className="text-sm text-gray-600">
+                                            {getLocationTypeLabel(
+                                                facility.location_type
+                                            )}
                                         </TableCell>
                                         <TableCell className="text-sm text-gray-600">
                                             {getTimezoneLabel(
@@ -490,6 +511,41 @@ export default function FacilityManagement() {
                                 />
                                 <FormField
                                     control={addForm.control}
+                                    name="location_type"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Location Type</FormLabel>
+                                            <Select
+                                                value={field.value}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {LOCATION_TYPES.map((t) => (
+                                                        <SelectItem
+                                                            key={t.value}
+                                                            value={t.value}
+                                                        >
+                                                            {t.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormDescription>
+                                                Admins at an Other location,
+                                                such as a central office, see
+                                                every facility.
+                                            </FormDescription>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={addForm.control}
                                     name="timezone"
                                     render={({ field }) => (
                                         <FormItem>
@@ -568,6 +624,41 @@ export default function FacilityManagement() {
                                             <FormControl>
                                                 <Input {...field} />
                                             </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={editForm.control}
+                                    name="location_type"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Location Type</FormLabel>
+                                            <Select
+                                                value={field.value}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {LOCATION_TYPES.map((t) => (
+                                                        <SelectItem
+                                                            key={t.value}
+                                                            value={t.value}
+                                                        >
+                                                            {t.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormDescription>
+                                                Admins at an Other location,
+                                                such as a central office, see
+                                                every facility.
+                                            </FormDescription>
                                             <FormMessage />
                                         </FormItem>
                                     )}

@@ -2,7 +2,7 @@ import { useState, useEffect, startTransition } from 'react';
 import useSWR from 'swr';
 import { useNavigate } from 'react-router-dom';
 import { useUrlPagination } from '@/hooks/useUrlPagination';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, ownInstitutionId } from '@/auth/useAuth';
 import { User, Facility, ServerResponseMany, ServerResponseOne } from '@/types';
 import { formatLastActive } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
@@ -584,7 +584,9 @@ export default function StudentManagement() {
                 facilities={facilities}
                 showFacilityColumn={showFacilityColumn}
                 defaultFacilityId={
-                    showFacilityColumn && user ? user.facility_id : undefined
+                    showFacilityColumn && user
+                        ? ownInstitutionId(user)
+                        : undefined
                 }
                 onSuccess={handleMutate}
             />
@@ -654,7 +656,9 @@ export default function StudentManagement() {
                 facilities={facilities}
                 showFacilitySelect={showFacilityColumn}
                 defaultFacilityId={
-                    showFacilityColumn && user ? user.facility_id : undefined
+                    showFacilityColumn && user
+                        ? ownInstitutionId(user)
+                        : undefined
                 }
             />
 

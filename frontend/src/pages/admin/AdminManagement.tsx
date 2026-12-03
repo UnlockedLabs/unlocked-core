@@ -317,7 +317,7 @@ export default function AdminManagement() {
     ).length;
 
     const { data: facilitiesResp } = useSWR<ServerResponseMany<Facility>>(
-        canSwitchFac ? '/api/facilities' : null
+        canSwitchFac ? '/api/facilities?all_locations=true' : null
     );
     const facilities = useMemo(
         () => facilitiesResp?.data ?? [],
