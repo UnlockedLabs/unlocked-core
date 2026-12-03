@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useUrlPagination } from '@/hooks/useUrlPagination';
-import useSWR from 'swr';
+import useSWR, { mutate as mutateKey } from 'swr';
 import {
     Search,
     Plus,
@@ -21,8 +21,12 @@ import {
     Facility,
     ServerResponseMany,
     ServerResponseOne,
-    NewUserResponse
+    NewUserResponse,
+    PermissionGroup,
+    UserPermissionGroup
 } from '@/types';
+import UserGroupsField from '@/pages/admin/UserGroupsField';
+import AdminTabs from '@/pages/admin/AdminTabs';
 import {
     BulkResetPasswordDialog,
     BulkDeleteDialog
@@ -205,6 +209,47 @@ export default function AdminManagement() {
         defaultValues: { name_first: '', name_last: '', facility_id: '' }
     });
 
+    // System admins tick an admin's groups when adding or editing them. No one
+    // changes their own, and system admins aren't in groups.
+    const [addGroupIds, setAddGroupIds] = useState<number[]>([]);
+    const [editGroupIds, setEditGroupIds] = useState<number[] | null>(null);
+    const showEditGroups =
+        canManageDeptAdmins &&
+        !!selectedAdmin &&
+        selectedAdmin.id !== user?.id &&
+        selectedAdmin.role !== UserRole.SystemAdmin;
+    const { data: allGroupsResp, isLoading: allGroupsLoading } = useSWR<
+        ServerResponseMany<PermissionGroup>
+    >(canManageDeptAdmins && showAddAdmin ? '/api/permission-groups' : null);
+    const { data: userGroupsResp, isLoading: userGroupsLoading } = useSWR<
+        ServerResponseMany<UserPermissionGroup>
+    >(
+        showEditGroups && showEditAdmin
+            ? `/api/users/${selectedAdmin.id}/permission-groups`
+            : null
+    );
+    const savedGroupIds = useMemo(
+        () =>
+            (userGroupsResp?.data ?? [])
+                .filter((g) => g.member)
+                .map((g) => g.id),
+        [userGroupsResp]
+    );
+
+    const saveGroups = async (userId: number, groupIds: number[]) => {
+        const resp = await API.put<string, object>(
+            `users/${userId}/permission-groups`,
+            { group_ids: groupIds }
+        );
+        if (!resp.success) {
+            toast.error(resp.message || 'Failed to save groups');
+            return false;
+        }
+        // Reopening this admin shows what was just saved, not the old groups.
+        await mutateKey(`/api/users/${userId}/permission-groups`);
+        return true;
+    };
+
     const deleteConfirm = useTypeToConfirm({
         open: showDeleteDialog,
         expected: selectedAdmin?.username ?? ''
@@ -330,6 +375,7 @@ export default function AdminManagement() {
                 : UserRole.FacilityAdmin,
             facility_id: user?.facility_id ? String(user.facility_id) : ''
         });
+        setAddGroupIds([]);
         setShowAddAdmin(true);
     };
 
@@ -340,6 +386,7 @@ export default function AdminManagement() {
             name_last: admin.name_last,
             facility_id: admin.facility_id ? String(admin.facility_id) : ''
         });
+        setEditGroupIds(null);
         setShowEditAdmin(true);
     };
 
@@ -360,9 +407,19 @@ export default function AdminManagement() {
             payload
         )) as ServerResponseOne<NewUserResponse>;
         if (response.success) {
-            toast.success(
-                `Admin ${data.name_first} ${data.name_last} added successfully`
-            );
+            const groupsSaved =
+                !canManageDeptAdmins ||
+                addGroupIds.length === 0 ||
+                (await saveGroups(response.data.user.id, addGroupIds));
+            if (groupsSaved) {
+                toast.success(
+                    `Admin ${data.name_first} ${data.name_last} added successfully`
+                );
+            } else {
+                toast.warning(
+                    `Admin ${data.name_first} ${data.name_last} was added, but their groups weren't saved. Edit the admin to add them.`
+                );
+            }
             setShowAddAdmin(false);
             setTempPassword(response.data.temp_password);
             setKratosRegistered(response.data.kratos_registered);
@@ -394,6 +451,17 @@ export default function AdminManagement() {
             payload
         );
         if (response.success) {
+            const groupsChanged =
+                showEditGroups &&
+                editGroupIds !== null &&
+                (editGroupIds.length !== savedGroupIds.length ||
+                    editGroupIds.some((id) => !savedGroupIds.includes(id)));
+            if (
+                groupsChanged &&
+                !(await saveGroups(selectedAdmin.id, editGroupIds))
+            ) {
+                return;
+            }
             toast.success(
                 `${selectedAdmin.name_first} ${selectedAdmin.name_last}'s profile updated`
             );
@@ -441,6 +509,9 @@ export default function AdminManagement() {
 
     return (
         <div className="max-w-7xl mx-auto px-6 py-8">
+            <div className="mb-6 empty:hidden">
+                <AdminTabs />
+            </div>
             {/* Header */}
             <div className="mb-8">
                 <div className="flex items-center justify-between">
@@ -780,6 +851,7 @@ export default function AdminManagement() {
                 onOpenChange={setShowAddAdmin}
                 title="Add New Admin"
                 description="Create a new administrator account"
+                className="max-h-[90vh] overflow-y-auto"
                 titleClassName="text-foreground"
             >
                 <Form {...addForm}>
@@ -790,7 +862,7 @@ export default function AdminManagement() {
                         }}
                     >
                         <div className="space-y-4 py-4">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField
                                     control={addForm.control}
                                     name="name_first"
@@ -924,6 +996,14 @@ export default function AdminManagement() {
                                     </FormItem>
                                 )}
                             />
+                            {canManageDeptAdmins && (
+                                <UserGroupsField
+                                    groups={allGroupsResp?.data ?? []}
+                                    selected={addGroupIds}
+                                    onChange={setAddGroupIds}
+                                    isLoading={allGroupsLoading}
+                                />
+                            )}
                         </div>
                         <DialogFooter>
                             <Button
@@ -947,6 +1027,7 @@ export default function AdminManagement() {
                 onOpenChange={setShowEditAdmin}
                 title="Edit Admin"
                 description="Update administrator information"
+                className="max-h-[90vh] overflow-y-auto"
                 titleClassName="text-foreground"
             >
                 <Form {...editForm}>
@@ -957,7 +1038,7 @@ export default function AdminManagement() {
                         }}
                     >
                         <div className="space-y-4 py-4">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField
                                     control={editForm.control}
                                     name="name_first"
@@ -1062,6 +1143,14 @@ export default function AdminManagement() {
                                             )}
                                         </FormItem>
                                     )}
+                                />
+                            )}
+                            {showEditGroups && (
+                                <UserGroupsField
+                                    groups={userGroupsResp?.data ?? []}
+                                    selected={editGroupIds ?? savedGroupIds}
+                                    onChange={setEditGroupIds}
+                                    isLoading={userGroupsLoading}
                                 />
                             )}
                         </div>

@@ -53,6 +53,7 @@ interface RosterTabProps {
     flaggedUserIds: Set<number>;
     onClassMutate: () => void;
     isCanvasClass?: boolean;
+    canViewAttendance: boolean;
 }
 
 function getAllowedStatuses(
@@ -79,7 +80,8 @@ export function RosterTab({
     enrolled,
     flaggedUserIds,
     onClassMutate,
-    isCanvasClass = false
+    isCanvasClass = false,
+    canViewAttendance
 }: RosterTabProps) {
     const [search, setSearch] = useState('');
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -100,7 +102,9 @@ export function RosterTab({
     );
 
     const { data: eventsResp } = useSWR<ServerResponseMany<ClassEventInstance>>(
-        `/api/program-classes/${classId}/events?all=true`
+        canViewAttendance
+            ? `/api/program-classes/${classId}/events?all=true`
+            : null
     );
 
     const enrolledRows = useMemo(
@@ -310,32 +314,34 @@ export function RosterTab({
                                                     {enrollment.name_full}
                                                 </div>
                                             </div>
-                                            {!isCanvasClass && (
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center gap-3 mb-2">
-                                                        <span className="text-sm text-gray-600">
-                                                            Attendance:
-                                                        </span>
-                                                        <span className="text-sm text-brand-dark font-medium">
-                                                            {stats.rate}%
-                                                        </span>
-                                                        <span className="text-xs text-gray-500">
-                                                            ({stats.attended}/
-                                                            {stats.total}{' '}
-                                                            sessions)
-                                                        </span>
+                                            {!isCanvasClass &&
+                                                canViewAttendance && (
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-3 mb-2">
+                                                            <span className="text-sm text-gray-600">
+                                                                Attendance:
+                                                            </span>
+                                                            <span className="text-sm text-brand-dark font-medium">
+                                                                {stats.rate}%
+                                                            </span>
+                                                            <span className="text-xs text-gray-500">
+                                                                (
+                                                                {stats.attended}
+                                                                /{stats.total}{' '}
+                                                                sessions)
+                                                            </span>
+                                                        </div>
+                                                        <Progress
+                                                            value={stats.rate}
+                                                            className="h-2 w-full max-w-[16rem]"
+                                                            indicatorClassName={
+                                                                needsSupport
+                                                                    ? 'bg-brand-gold'
+                                                                    : 'bg-brand'
+                                                            }
+                                                        />
                                                     </div>
-                                                    <Progress
-                                                        value={stats.rate}
-                                                        className="h-2 w-full max-w-[16rem]"
-                                                        indicatorClassName={
-                                                            needsSupport
-                                                                ? 'bg-brand-gold'
-                                                                : 'bg-brand'
-                                                        }
-                                                    />
-                                                </div>
-                                            )}
+                                                )}
                                         </div>
                                         <div className="flex items-center gap-3 flex-wrap justify-end">
                                             <span className="text-sm text-gray-600 inline-flex items-center gap-1">

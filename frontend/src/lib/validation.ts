@@ -211,6 +211,35 @@ export const facilitySchema = z.object({
 export type FacilityInput = z.infer<typeof facilitySchema>;
 
 /* ------------------------------------------------------------------ *
+ * Permissions — group / screen
+ * ------------------------------------------------------------------ */
+
+/** Add/Edit Group. */
+export const permissionGroupSchema = z.object({
+    name: requiredString('Group name'),
+    description: optionalString('Description', 1000)
+});
+
+export type PermissionGroupInput = z.infer<typeof permissionGroupSchema>;
+
+/** Edit Screen. */
+export const permissionScreenSchema = z.object({
+    title: requiredString('Title'),
+    description: optionalString('Description', 1000)
+});
+
+export type PermissionScreenInput = z.infer<typeof permissionScreenSchema>;
+
+/** Add Screen. `name` is one of the screens the server says can be added. */
+export const addPermissionScreenSchema = permissionScreenSchema.extend({
+    name: requiredString('Screen')
+});
+
+export type AddPermissionScreenInput = z.infer<
+    typeof addPermissionScreenSchema
+>;
+
+/* ------------------------------------------------------------------ *
  * Residents — add / edit / bulk / transfer / note
  * ------------------------------------------------------------------ */
 

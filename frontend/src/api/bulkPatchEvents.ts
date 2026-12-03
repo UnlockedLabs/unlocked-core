@@ -7,6 +7,8 @@ export interface BulkPatchSession {
 export interface BulkPatchResult {
     ok: number;
     fail: number;
+    /** Why, when the user isn't allowed to make the change. */
+    denied?: string;
 }
 
 export async function bulkPatchEvents<T extends BulkPatchSession>(
@@ -25,5 +27,13 @@ export async function bulkPatchEvents<T extends BulkPatchSession>(
     const ok = results.filter(
         (r) => r.status === 'fulfilled' && r.value.success
     ).length;
-    return { ok, fail: results.length - ok };
+    const denied = results.find(
+        (r) => r.status === 'fulfilled' && r.value.status === 403
+    );
+    return {
+        ok,
+        fail: results.length - ok,
+        denied:
+            denied?.status === 'fulfilled' ? denied.value.message : undefined
+    };
 }

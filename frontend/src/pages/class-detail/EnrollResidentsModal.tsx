@@ -44,6 +44,8 @@ export function EnrollResidentsModal({
     const [searchQuery] = useDebounceValue(searchTerm, 300);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
+    // The conflict check's own refusal, cleared when a later check succeeds.
+    const [conflictError, setConflictError] = useState('');
     const selectionFiredRef = useRef(false);
     const wasOpenRef = useRef(false);
 
@@ -86,6 +88,9 @@ export function EnrollResidentsModal({
                     map.set(c.user_id, c);
                 }
                 setConflictMap(map);
+                setConflictError('');
+            } else if (resp.status === 403) {
+                setConflictError(resp.message);
             }
         });
     }, [open, users, classId]);
@@ -117,6 +122,7 @@ export function EnrollResidentsModal({
         setConflictMap(new Map());
         setSearchTerm('');
         setError('');
+        setConflictError('');
         setIsSubmitting(false);
         onOpenChange(false);
     };
@@ -280,6 +286,9 @@ export function EnrollResidentsModal({
                     </div>
                 </div>
 
+                {conflictError && (
+                    <p className="text-sm text-red-600 mb-3">{conflictError}</p>
+                )}
                 {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
 
                 <div className="flex gap-3 justify-end">

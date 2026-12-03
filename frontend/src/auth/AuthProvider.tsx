@@ -1,13 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { User } from '@/types';
 import { AuthContext, checkSession, signInAgain } from '@/auth/useAuth';
-import { onSessionExpired } from '@/auth/sessionExpiry';
+import { onPermissionDenied, onSessionExpired } from '@/auth/sessionExpiry';
 import { useNavigate } from 'react-router-dom';
 import { tabSessionManager } from '@/session/tabSession';
 import { analyticsDistinctId, identifyUser } from '@/lib/events';
 import { setDigitalTranscriptStorageOwner } from '@/types/digital-transcript';
 
 const RECHECK_ON_VISIBLE_MS = 60 * 1000;
+
+// user with latest's permissions, or user itself if they haven't changed, so
+// nothing re-renders for them.
+function withPermissions(user: User | undefined, latest: User) {
+    const { permissions, enforced_screens } = latest;
+    if (
+        !user ||
+        JSON.stringify([user.permissions, user.enforced_screens]) ===
+            JSON.stringify([permissions, enforced_screens])
+    ) {
+        return user;
+    }
+    return { ...user, permissions, enforced_screens };
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     children
@@ -56,14 +70,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     // A session can end mid-use (expired, revoked, signed out in another tab).
     // Recheck on any 401 and when the tab comes back into view. Core also sends
     // 401 for "not an admin" and "feature not enabled", so only a check that
-    // says signed-out sends the resident to login.
+    // says signed-out sends the resident to login. The check also picks up
+    // permission changes, so it runs when the user is refused something too.
     const signedIn = user !== undefined;
     useEffect(() => {
         if (!signedIn) return;
         let checking = false;
+        // A refusal during a check may come from a change that check's reply
+        // predates, so it runs one more check afterwards.
+        let checkAgain = false;
         let lastCheck = Date.now();
         const recheck = () => {
-            if (checking) return;
+            if (checking) {
+                checkAgain = true;
+                return;
+            }
             checking = true;
             lastCheck = Date.now();
             void checkSession().then(async (session) => {
@@ -74,6 +95,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     return;
                 }
                 checking = false;
+                if (session !== 'unavailable') {
+                    setUser((prev) => withPermissions(prev, session));
+                }
+                if (checkAgain) {
+                    checkAgain = false;
+                    recheck();
+                }
             });
         };
         const onVisible = () => {
@@ -85,9 +113,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             }
         };
         const unsubscribe = onSessionExpired(recheck);
+        const unsubscribeDenied = onPermissionDenied(recheck);
         document.addEventListener('visibilitychange', onVisible);
         return () => {
             unsubscribe();
+            unsubscribeDenied();
             document.removeEventListener('visibilitychange', onVisible);
         };
     }, [signedIn]);

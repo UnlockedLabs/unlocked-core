@@ -1,4 +1,5 @@
 import { Facility } from './facility';
+import { PermissionGrant, ScreenName } from './permissions';
 
 export enum UserRole {
     SystemAdmin = 'system_admin',
@@ -42,6 +43,10 @@ export interface User {
     facility_id: number;
     facility: Facility;
     feature_access: FeatureAccess[];
+    /** What the user's groups let them do. A screen that isn't here can't be viewed. */
+    permissions?: Partial<Record<ScreenName, PermissionGrant>>;
+    /** The screens whose permissions are on; the others aren't checked. */
+    enforced_screens?: ScreenName[];
     timezone: string;
     facilities?: Facility[];
     login_metrics: LoginMetrics;
@@ -58,7 +63,9 @@ export interface User {
         | FeatureAccess[]
         | Facility[]
         | Facility
-        | LoginMetrics;
+        | LoginMetrics
+        | Partial<Record<ScreenName, PermissionGrant>>
+        | ScreenName[];
 }
 
 export interface LoginMetrics {

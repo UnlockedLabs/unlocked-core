@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link, useRouteError } from 'react-router-dom';
+import { isRouteErrorResponse, Link, useRouteError } from 'react-router-dom';
 import { ErrorType } from '@/types';
 import { describeError, reportClientError } from '@/api/reportClientError';
 
@@ -16,9 +16,11 @@ import { describeError, reportClientError } from '@/api/reportClientError';
  */
 export default function Error({
     type,
+    message,
     back
 }: {
     type?: ErrorType;
+    message?: string;
     back?: boolean;
 }) {
     // Safe for the prop-driven uses too: every <Error /> in this app is a route
@@ -31,24 +33,33 @@ export default function Error({
     // crashes, and a truthiness test would drop them on the floor, which is the
     // exact failure this page was changed to stop doing.
     const routeError: unknown = useRouteError();
+    // A loader throws a 403 when the user may not see its page. That's an answer,
+    // not a crash, so it isn't reported.
+    const refused =
+        isRouteErrorResponse(routeError) && routeError.status === 403;
+    // With a type, the page was asked for, so nothing crashed. The router can
+    // still hand it null there, not undefined.
+    const crashed = type === undefined && routeError !== undefined && !refused;
     // An errorElement can re-render; the report itself is also deduped, but this
     // keeps the effect honest about firing once per mount.
     const reportedRef = useRef(false);
 
     useEffect(() => {
-        if (routeError === undefined || reportedRef.current) return;
+        if (!crashed || reportedRef.current) return;
         reportedRef.current = true;
         reportClientError(routeError, 'errorElement');
-    }, [routeError]);
+    }, [crashed, routeError]);
 
     const getMessage = () => {
-        switch (type) {
+        switch (refused ? 'unauthorized' : type) {
             case 'not-found':
                 return { title: '404', description: 'Page not found' };
             case 'unauthorized':
                 return {
-                    title: '403',
-                    description: 'You are not authorized to view this page'
+                    title: 'Not Authorized',
+                    description:
+                        (refused ? (routeError.data as string) : message) ??
+                        "You don't have permission to view this page"
                 };
             default:
                 return {
@@ -61,10 +72,9 @@ export default function Error({
     const { title, description } = getMessage();
     // Shown only for a real crash, and only enough for staff to match the page a
     // resident saw to a log line. The message itself stays out of the UI.
-    const reference =
-        routeError !== undefined
-            ? new Date().toISOString().replace(/\.\d+Z$/, 'Z')
-            : null;
+    const reference = crashed
+        ? new Date().toISOString().replace(/\.\d+Z$/, 'Z')
+        : null;
 
     return (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
@@ -78,13 +88,13 @@ export default function Error({
                     Reference: {reference}
                 </p>
             ) : null}
-            {import.meta.env.DEV && routeError !== undefined ? (
+            {import.meta.env.DEV && crashed ? (
                 <pre className="max-w-2xl overflow-x-auto whitespace-pre-wrap text-xs text-destructive">
                     {describeError(routeError).name}:{' '}
                     {describeError(routeError).message}
                 </pre>
             ) : null}
-            {back ? (
+            {back || refused ? (
                 <button
                     onClick={() => window.history.back()}
                     className="text-primary underline"

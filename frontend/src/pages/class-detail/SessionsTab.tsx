@@ -34,12 +34,17 @@ import {
 
 interface SessionsTabProps {
     cls: Cohort;
+    canViewAttendance: boolean;
     onClassMutate: () => void;
 }
 
 export type { SessionDisplay } from './session-utils';
 
-export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
+export function SessionsTab({
+    cls,
+    canViewAttendance,
+    onClassMutate
+}: SessionsTabProps) {
     const navigate = useNavigate();
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
@@ -92,13 +97,20 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
         return buildSessionDisplays(
             instancesResp.data,
             cls.enrolled,
+            canViewAttendance,
             rescheduleMaps.fromTo,
             rescheduleMaps.toFrom,
             rescheduleMaps.appliedFutureDates,
             rescheduleMaps.intermediateDates,
             cancellationReasons
         );
-    }, [instancesResp, cls.enrolled, rescheduleMaps, cancellationReasons]);
+    }, [
+        instancesResp,
+        cls.enrolled,
+        canViewAttendance,
+        rescheduleMaps,
+        cancellationReasons
+    ]);
 
     const stats = useMemo(() => {
         const completed = allSessions.filter(
@@ -221,6 +233,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
             );
             if (resp.success) {
                 toast.success('Future sessions restored');
+            } else {
+                toast.error(resp.message || 'Failed to restore sessions');
             }
             await refreshData();
             return;
@@ -242,6 +256,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
                         : 'Reschedule undone'
                     : 'Cancellation undone'
             );
+        } else {
+            toast.error(resp.message || 'Failed to undo the change');
         }
         await refreshData();
     };
@@ -256,6 +272,8 @@ export function SessionsTab({ cls, onClassMutate }: SessionsTabProps) {
         );
         if (resp.success) {
             toast.success('Cancellation undone');
+        } else {
+            toast.error(resp.message || 'Failed to undo the cancellation');
         }
         await refreshData();
     };

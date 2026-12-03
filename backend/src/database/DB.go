@@ -312,6 +312,11 @@ func MigrateTesting(db *gorm.DB) {
 		&models.FeatureFlags{},
 		&models.PageFeatureFlags{},
 		&models.FacilityFeatureFlag{},
+		&models.PermissionScreen{},
+		&models.PermissionGroup{},
+		&models.PermissionGroupScreen{},
+		&models.PermissionGroupUser{},
+		&models.PermissionChangeLog{},
 	}
 	logrus.Println("Running up migrations...")
 	for _, table := range append(TableList, moduleTestModels(registry.All())...) {
@@ -366,6 +371,7 @@ func (db *DB) SeedDefaultData(isTesting bool) {
 				}
 			}
 			db.seedTestFeatureFlags()
+			db.seedTestPermissionScreens()
 		}
 
 		// Get system_batch user for audit field references

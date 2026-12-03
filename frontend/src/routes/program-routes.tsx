@@ -1,6 +1,6 @@
 import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
 import { AdminRoles } from '@/auth/useAuth';
-import { FeatureAccess, TitleHandler } from '@/types';
+import { FeatureAccess, RoutePermission, TitleHandler } from '@/types';
 import { UserRole } from '@/types/user';
 import {
     getClassTitle,
@@ -54,6 +54,10 @@ export const DeptAdminProgramRoutes = declareAuthenticatedRoutes(
                     Component: m.ProgramManagementForm
                 })),
             handle: {
+                permission: (({ program_id }) => ({
+                    screen: 'programs',
+                    action: program_id ? 'edit' : 'add'
+                })) satisfies RoutePermission,
                 title: 'Program Details',
                 path: ['programs', 'detail']
             }
@@ -81,6 +85,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                     Component: m.ClassesPage
                 })),
             handle: {
+                permission: {
+                    screen: 'program_classes',
+                    action: 'view'
+                } satisfies RoutePermission,
                 title: 'Classes',
                 path: ['classes']
             }
@@ -94,6 +102,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                 })),
             loader: getFilterDropdowns,
             handle: {
+                permission: {
+                    screen: 'programs',
+                    action: 'view'
+                } satisfies RoutePermission,
                 title: 'Programs',
                 path: ['programs']
             }
@@ -105,7 +117,13 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                 import('@/features/programs/admin').then((m) => ({
                     Component: m.ProgramOverviewDashboard
                 })),
-            handle: { title: 'Program Details' }
+            handle: {
+                permission: {
+                    screen: 'programs',
+                    action: 'view'
+                } satisfies RoutePermission,
+                title: 'Program Details'
+            }
         },
         {
             path: 'programs/:id/classes/:class_id?',
@@ -115,6 +133,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                     Component: m.ClassManagementForm
                 })),
             handle: {
+                permission: (({ class_id }) => ({
+                    screen: 'program_classes',
+                    action: class_id && class_id !== 'new' ? 'edit' : 'add'
+                })) satisfies RoutePermission,
                 title: (data: TitleHandler) => data.title
             }
         },
@@ -125,6 +147,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                     Component: m.ClassDetailPage
                 })),
             handle: {
+                permission: {
+                    screen: 'program_classes',
+                    action: 'view'
+                } satisfies RoutePermission,
                 title: 'Class Details',
                 path: ['classes']
             }
@@ -135,7 +161,13 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                 import('@/features/programs/admin').then((m) => ({
                     Component: m.ProgramClassManagement
                 })),
-            handle: { title: 'Class Management' },
+            handle: {
+                permission: {
+                    screen: 'program_classes',
+                    action: 'view'
+                } satisfies RoutePermission,
+                title: 'Class Management'
+            },
             children: [
                 {
                     path: ':class_id/enrollments',
@@ -146,6 +178,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                         })),
                     errorElement: <Error />,
                     handle: {
+                        permission: {
+                            screen: 'program_enrollments',
+                            action: 'view'
+                        } satisfies RoutePermission,
                         title: (data: TitleHandler) => data.title
                     }
                 },
@@ -158,6 +194,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                         })),
                     errorElement: <Error />,
                     handle: {
+                        permission: {
+                            screen: 'program_attendance',
+                            action: 'view'
+                        } satisfies RoutePermission,
                         title: (data: TitleHandler) => data.title
                     }
                 },
@@ -173,6 +213,10 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                     // warns on exactly this at build time).
                     element: <Schedule />,
                     handle: {
+                        permission: {
+                            screen: 'program_schedule',
+                            action: 'view'
+                        } satisfies RoutePermission,
                         title: (data: TitleHandler) => data.title
                     }
                 }
@@ -185,7 +229,13 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                 import('@/features/programs/admin').then((m) => ({
                     Component: m.AddClassEnrollments
                 })),
-            handle: { title: 'Add Resident' }
+            handle: {
+                permission: {
+                    screen: 'program_enrollments',
+                    action: 'add'
+                } satisfies RoutePermission,
+                title: 'Add Resident'
+            }
         },
         {
             path: 'program-classes/:class_id/events/:event_id/attendance/:date',
@@ -194,7 +244,13 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                 import('@/features/programs/admin').then((m) => ({
                     Component: m.EventAttendance
                 })),
-            handle: { title: 'Take Attendance' }
+            handle: {
+                permission: {
+                    screen: 'program_attendance',
+                    action: 'view'
+                } satisfies RoutePermission,
+                title: 'Take Attendance'
+            }
         }
     ],
     AdminRoles,

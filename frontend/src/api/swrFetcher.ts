@@ -1,5 +1,9 @@
 import { ANALYTICS_EVENTS, analyticsUrl, captureEvent } from '@/lib/events';
-import { reportUnauthorized } from '@/auth/sessionExpiry';
+import {
+    reportPermissionDenied,
+    reportUnauthorized
+} from '@/auth/sessionExpiry';
+import { deniedPermission } from '@/types/permissions';
 
 /**
  * Global SWR fetcher.
@@ -14,6 +18,8 @@ import { reportUnauthorized } from '@/auth/sessionExpiry';
  * behaves exactly as it did.
  */
 export const swrFetcher = async (url: string): Promise<unknown> => {
+    // The user may have moved to another page by the time it answers.
+    const page = window.location.pathname;
     let res: Response;
     try {
         res = await fetch(url, {
@@ -37,6 +43,13 @@ export const swrFetcher = async (url: string): Promise<unknown> => {
     }
     if (!res.ok) {
         if (res.status === 401) reportUnauthorized();
+        if (res.status === 403) {
+            const body = (await res.json().catch(() => null)) as {
+                data?: unknown;
+            } | null;
+            const denied = deniedPermission(res.status, body?.data);
+            if (denied) reportPermissionDenied({ screen: denied.screen, page });
+        }
         captureEvent(ANALYTICS_EVENTS.ApiError, {
             status: res.status,
             method: 'GET',

@@ -121,6 +121,7 @@ function facilityEventToSessionDisplay(
             event_id: event.id,
             date: toDateString(start),
             class_time: toClassTimeRange(start, end),
+            has_attendance: hasAttendance,
             attendance_records: [],
             override_id: event.override_id || undefined
         },

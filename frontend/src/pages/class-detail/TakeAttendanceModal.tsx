@@ -7,14 +7,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ClassEventInstance } from '@/types/events';
-import { Attendance } from '@/types/attendance';
 import { ServerResponseMany } from '@/types/server';
+import { attendedIn } from './session-utils';
 
 interface TakeAttendanceModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     classId: number;
     className: string;
+    canViewAttendance: boolean;
 }
 
 interface SessionItem {
@@ -22,12 +23,15 @@ interface SessionItem {
     dateObj: Date;
     eventId: number;
     hasAttendance: boolean;
-    attendedCount: number;
+    attendedCount?: number;
     totalRecords: number;
     isCancelled: boolean;
 }
 
-function buildRecentSessions(instances: ClassEventInstance[]): SessionItem[] {
+function buildRecentSessions(
+    instances: ClassEventInstance[],
+    canViewAttendance: boolean
+): SessionItem[] {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -44,21 +48,13 @@ function buildRecentSessions(instances: ClassEventInstance[]): SessionItem[] {
 
         if (dateObj > today || dateObj < cutoff) continue;
 
-        const records = inst.attendance_records ?? [];
-        const hasAttendance = records.length > 0;
-        const attendedCount = records.filter(
-            (r) =>
-                r.attendance_status === Attendance.Present ||
-                r.attendance_status === Attendance.Partial
-        ).length;
-
         sessions.push({
             date: inst.date,
             dateObj,
             eventId: inst.event_id ?? inst.id,
-            hasAttendance,
-            attendedCount,
-            totalRecords: records.length,
+            hasAttendance: inst.has_attendance,
+            attendedCount: attendedIn(inst, canViewAttendance),
+            totalRecords: inst.attendance_records?.length ?? 0,
             isCancelled: false
         });
     }
@@ -71,7 +67,8 @@ export function TakeAttendanceModal({
     open,
     onOpenChange,
     classId,
-    className
+    className,
+    canViewAttendance
 }: TakeAttendanceModalProps) {
     const navigate = useNavigate();
 
@@ -80,8 +77,8 @@ export function TakeAttendanceModal({
     );
 
     const sessions = useMemo(() => {
-        return buildRecentSessions(eventsResp?.data ?? []);
-    }, [eventsResp]);
+        return buildRecentSessions(eventsResp?.data ?? [], canViewAttendance);
+    }, [eventsResp, canViewAttendance]);
 
     const todaySession = useMemo(() => {
         const today = new Date();
@@ -159,7 +156,7 @@ export function TakeAttendanceModal({
                             className="w-full"
                         >
                             {todaySession.hasAttendance
-                                ? `Edit Today's Attendance (${todaySession.attendedCount}/${todaySession.totalRecords})`
+                                ? `Edit Today's Attendance${todaySession.attendedCount === undefined ? '' : ` (${todaySession.attendedCount}/${todaySession.totalRecords})`}`
                                 : 'Take Attendance for Today'}
                         </Button>
                     </div>
@@ -214,7 +211,10 @@ export function TakeAttendanceModal({
                                                 </div>
                                                 <div className="text-xs text-gray-600 mt-0.5">
                                                     {session.hasAttendance
-                                                        ? `${session.attendedCount} / ${session.totalRecords} attended`
+                                                        ? session.attendedCount ===
+                                                          undefined
+                                                            ? 'Attendance taken'
+                                                            : `${session.attendedCount} / ${session.totalRecords} attended`
                                                         : 'Missing attendance'}
                                                 </div>
                                             </div>

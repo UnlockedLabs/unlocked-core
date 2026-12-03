@@ -1,7 +1,7 @@
-import { useState, useRef, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { ReactNode, useEffect, useState, useRef, useMemo } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import useSWR, { useSWRConfig } from 'swr';
-import { BookOpen, Edit, MoreVertical, Trash2 } from 'lucide-react';
+import { BookOpen, Edit, Lock, MoreVertical, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -16,10 +16,18 @@ import {
     TooltipTrigger
 } from '@/components/ui/tooltip';
 import Breadcrumbs from '@/components/navigation/Breadcrumbs';
+import { EmptyState } from '@/components/shared';
+import { reportPermissionDenied } from '@/auth/sessionExpiry';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import { Cohort } from '@/types/program';
 import { SelectedClassStatus, AttendanceFlag } from '@/types/attendance';
 import { ServerResponseOne, ServerResponseMany } from '@/types/server';
-import { BreadcrumbItem, externalSourceLabel } from '@/types';
+import {
+    BreadcrumbItem,
+    deniedMessage,
+    externalSourceLabel,
+    ScreenName
+} from '@/types';
 import { ClassHeader, StatCards } from './ClassHeader';
 import { RosterTab } from './RosterTab';
 import { EnrollmentHistoryTab } from './EnrollmentHistoryTab';
@@ -54,8 +62,43 @@ function getDeleteBlockerReason(blockers: DeleteBlockers | undefined): string {
     return 'Cannot delete class';
 }
 
+// A tab's content, or a message when the user can't view its screen. Without
+// it, the tab would look empty.
+function TabSection({
+    screen,
+    children
+}: {
+    screen: ScreenName;
+    children: ReactNode;
+}) {
+    const { user } = useAuth();
+    const { pathname } = useLocation();
+    const denied =
+        user !== undefined && !hasPermission(user, { screen, action: 'view' });
+
+    // The content makes no requests while it's hidden, so nothing else would
+    // add it to the page's notice or check whether access has been given.
+    useEffect(() => {
+        if (denied) reportPermissionDenied({ screen, page: pathname });
+    }, [denied, screen, pathname]);
+
+    return denied ? (
+        <EmptyState
+            icon={<Lock className="size-6 text-muted-foreground" />}
+            title={deniedMessage({ screen, action: 'view' })}
+        />
+    ) : (
+        children
+    );
+}
+
 export default function ClassDetailPage() {
     const { class_id } = useParams<{ class_id: string }>();
+    const { user } = useAuth();
+    const canView = (screen: ScreenName) =>
+        user !== undefined && hasPermission(user, { screen, action: 'view' });
+    const canViewEnrollments = canView('program_enrollments');
+    const canViewAttendance = canView('program_attendance');
     const navigate = useNavigate();
     const { mutate: globalMutate } = useSWRConfig();
     const [showAttendanceModal, setShowAttendanceModal] = useState(false);
@@ -232,6 +275,8 @@ export default function ClassDetailPage() {
                     attendanceRate={attendanceRate}
                     atRiskCount={atRiskCount}
                     isCanvasClass={isCanvasClass}
+                    canViewEnrollments={canViewEnrollments}
+                    canViewAttendance={canViewAttendance}
                 />
 
                 <Tabs defaultValue="roster" className="space-y-6">
@@ -240,13 +285,13 @@ export default function ClassDetailPage() {
                             value="roster"
                             className="tab-trigger-brand"
                         >
-                            Roster ({cls.enrolled})
+                            Roster{canViewEnrollments && ` (${cls.enrolled})`}
                         </TabsTrigger>
                         <TabsTrigger
                             value="support"
                             className="tab-trigger-brand"
                         >
-                            At-Risk ({atRiskCount})
+                            At-Risk{canViewAttendance && ` (${atRiskCount})`}
                         </TabsTrigger>
                         <TabsTrigger
                             value="sessions"
@@ -275,64 +320,78 @@ export default function ClassDetailPage() {
                     </TabsList>
 
                     <TabsContent value="roster" className="space-y-4">
-                        <RosterTab
-                            classId={cls.id}
-                            classFacilityId={cls.facility_id}
-                            classStatus={cls.status}
-                            classStartDt={cls.start_dt}
-                            className={cls.class_name}
-                            capacity={cls.capacity}
-                            enrolled={cls.enrolled}
-                            flaggedUserIds={flaggedUserIds}
-                            isCanvasClass={isCanvasClass}
-                            onClassMutate={() => {
-                                void mutate();
-                                void mutateDeleteCheck();
-                            }}
-                        />
+                        <TabSection screen="program_enrollments">
+                            <RosterTab
+                                classId={cls.id}
+                                classFacilityId={cls.facility_id}
+                                classStatus={cls.status}
+                                classStartDt={cls.start_dt}
+                                className={cls.class_name}
+                                capacity={cls.capacity}
+                                enrolled={cls.enrolled}
+                                flaggedUserIds={flaggedUserIds}
+                                canViewAttendance={canViewAttendance}
+                                isCanvasClass={isCanvasClass}
+                                onClassMutate={() => {
+                                    void mutate();
+                                    void mutateDeleteCheck();
+                                }}
+                            />
+                        </TabSection>
                     </TabsContent>
 
                     <TabsContent
                         value="enrollment-history"
                         className="space-y-4"
                     >
-                        {isCanvasClass ? (
-                            <div className="bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500">
-                                Enrollment history is managed in {sourceLabel}.
-                            </div>
-                        ) : (
-                            <EnrollmentHistoryTab classId={cls.id} />
-                        )}
+                        <TabSection screen="program_enrollments">
+                            {isCanvasClass ? (
+                                <div className="bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500">
+                                    Enrollment history is managed in{' '}
+                                    {sourceLabel}.
+                                </div>
+                            ) : (
+                                <EnrollmentHistoryTab classId={cls.id} />
+                            )}
+                        </TabSection>
                     </TabsContent>
 
                     <TabsContent value="sessions" className="space-y-4">
-                        {isCanvasClass ? (
-                            <CanvasSessionsTab classId={cls.id} />
-                        ) : (
-                            <SessionsTab
-                                cls={cls}
-                                onClassMutate={() => void mutate()}
-                            />
-                        )}
+                        <TabSection screen="program_schedule">
+                            {isCanvasClass ? (
+                                <CanvasSessionsTab classId={cls.id} />
+                            ) : (
+                                <SessionsTab
+                                    cls={cls}
+                                    canViewAttendance={canViewAttendance}
+                                    onClassMutate={() => void mutate()}
+                                />
+                            )}
+                        </TabSection>
                     </TabsContent>
 
                     <TabsContent value="schedule" className="space-y-4">
-                        {isCanvasClass ? (
-                            <CanvasScheduleTab classId={cls.id} />
-                        ) : (
-                            <ScheduleTab
-                                cls={cls}
-                                onClassMutate={() => void mutate()}
-                            />
-                        )}
+                        <TabSection screen="program_schedule">
+                            {isCanvasClass ? (
+                                <CanvasScheduleTab classId={cls.id} />
+                            ) : (
+                                <ScheduleTab
+                                    cls={cls}
+                                    canViewAttendance={canViewAttendance}
+                                    onClassMutate={() => void mutate()}
+                                />
+                            )}
+                        </TabSection>
                     </TabsContent>
 
                     <TabsContent value="support" className="space-y-4">
-                        <SupportTab
-                            classId={cls.id}
-                            isCanvasClass={isCanvasClass}
-                            sourceLabel={sourceLabel}
-                        />
+                        <TabSection screen="program_attendance">
+                            <SupportTab
+                                classId={cls.id}
+                                isCanvasClass={isCanvasClass}
+                                sourceLabel={sourceLabel}
+                            />
+                        </TabSection>
                     </TabsContent>
 
                     <TabsContent value="audit" className="space-y-4">
@@ -353,6 +412,7 @@ export default function ClassDetailPage() {
                 onOpenChange={setShowAttendanceModal}
                 classId={cls.id}
                 className={cls.class_name}
+                canViewAttendance={canViewAttendance}
             />
 
             <DeleteClassModal

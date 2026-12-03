@@ -1,7 +1,19 @@
 import { Outlet, useLocation, useMatches } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { RouteTitleHandler, TitleHandler } from '@/types';
-import { useAuth, isAdministrator, canSwitchFacility } from '@/auth/useAuth';
+import { Lock } from 'lucide-react';
+import { hiddenScreensMessage, RouteTitleHandler, TitleHandler } from '@/types';
+import {
+    useAuth,
+    isAdministrator,
+    canSwitchFacility,
+    hasPermission,
+    useMissingPermission
+} from '@/auth/useAuth';
+import {
+    HiddenData,
+    onPermissionDenied,
+    reportPermissionDenied
+} from '@/auth/sessionExpiry';
 import TopNav from '@/components/navigation/TopNav';
 import Sidebar from '@/components/navigation/Sidebar';
 import MobileNav from '@/components/navigation/MobileNav';
@@ -16,6 +28,54 @@ import { resolveTitle } from '@/loaders/routeLoaders';
 
 import WebsocketSession from '@/session/websocket';
 import { INSIGHTS_PATHS } from '@/pages/insights/insightsPaths';
+
+// Says which of the page's data the user isn't allowed to view, since it would
+// otherwise look empty.
+function HiddenDataNotice() {
+    const { user } = useAuth();
+    const { pathname, key } = useLocation();
+    const pageRefused = useMissingPermission() !== undefined;
+    const [hidden, setHidden] = useState<HiddenData[]>([]);
+
+    useEffect(
+        () =>
+            onPermissionDenied((h) => {
+                if (!h) return;
+                setHidden((prev) =>
+                    prev.some((p) => p.screen === h.screen && p.page === h.page)
+                        ? prev
+                        : [...prev, h]
+                );
+            }),
+        []
+    );
+
+    const screens = hidden
+        .filter(
+            ({ screen, page }) =>
+                page === pathname &&
+                user &&
+                !hasPermission(user, { screen, action: 'view' })
+        )
+        .map(({ screen }) => screen);
+
+    // Access may have been given since, so check again on each visit.
+    const refused = pageRefused || screens.length > 0;
+    useEffect(() => {
+        if (refused) reportPermissionDenied();
+    }, [refused, key]);
+
+    if (pageRefused || screens.length === 0) return null;
+    return (
+        <div
+            role="status"
+            className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-6 py-3 text-sm text-amber-900"
+        >
+            <Lock className="size-4 shrink-0" />
+            {hiddenScreensMessage(screens)}
+        </div>
+    );
+}
 
 export default function AuthenticatedLayout() {
     const { user } = useAuth();
@@ -209,6 +269,7 @@ export default function AuthenticatedLayout() {
 
                 <TitleManager />
                 <UnlockEdTour />
+                <HiddenDataNotice />
 
                 <div
                     ref={scrollContainerRef}

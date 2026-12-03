@@ -6,6 +6,8 @@ export interface ClassEventInstance extends ProgramClassEvent {
     event_id: number;
     date: string;
     class_time: string;
+    /** Whether attendance was taken, even if the user can't view the records. */
+    has_attendance: boolean;
     attendance_records: ProgramClassEventAttendance[];
     is_rescheduled?: boolean;
     rescheduled_to_date?: string;
@@ -67,7 +69,6 @@ export interface FacilityProgramClassEvent extends ProgramClassEvent {
     program_name: string;
     title: string;
     is_override: boolean;
-    enrolled_users: string;
     start: Date;
     end: Date;
     frequency: string;

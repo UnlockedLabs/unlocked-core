@@ -6,6 +6,25 @@ import {
 } from '@/types/events';
 import { Attendance, SelectedClassStatus } from '@/types/attendance';
 
+/**
+ * How many attended, or undefined when the user can't view the records. The
+ * permission is checked too, because records loaded before it was removed may
+ * still be cached.
+ */
+export function attendedIn(
+    inst: ClassEventInstance,
+    canViewAttendance: boolean
+): number | undefined {
+    if (!canViewAttendance) return undefined;
+    const records = inst.attendance_records ?? [];
+    if (inst.has_attendance && records.length === 0) return undefined;
+    return records.filter(
+        (r) =>
+            r.attendance_status === Attendance.Present ||
+            r.attendance_status === Attendance.Partial
+    ).length;
+}
+
 export interface SessionDisplay {
     instance: ClassEventInstance;
     dateObj: Date;
@@ -22,7 +41,8 @@ export interface SessionDisplay {
     rescheduledClassTime?: string;
     rescheduleOverrideId?: number;
     cancellationReason?: string;
-    attendedCount: number;
+    /** Undefined when attendance was taken but the user can't view it. */
+    attendedCount?: number;
     totalEnrolled: number;
 }
 
@@ -358,6 +378,7 @@ export function findCancelOverrideId(
 export function buildSessionDisplays(
     instances: ClassEventInstance[],
     enrolled: number,
+    canViewAttendance: boolean,
     fromTo: Map<string, RescheduleLink>,
     toFrom: Map<string, RescheduleLink[]>,
     appliedFutureDates: Set<string>,
@@ -420,14 +441,8 @@ export function buildSessionDisplays(
                       )
                     : dateOnly;
 
-            const attendedCount =
-                inst.attendance_records?.filter(
-                    (r) =>
-                        r.attendance_status === Attendance.Present ||
-                        r.attendance_status === Attendance.Partial
-                ).length ?? 0;
-
-            const hasAttendance = (inst.attendance_records?.length ?? 0) > 0;
+            const hasAttendance = inst.has_attendance;
+            const attendedCount = attendedIn(inst, canViewAttendance);
 
             const rescheduleFrom = fromTo.get(inst.date);
             // Pick the target matching this instance's override, then fall back to time.
@@ -603,7 +618,6 @@ export function buildFacilityEvent(
         program_id: 0,
         program_name: '',
         title: '',
-        enrolled_users: '',
         frequency: '',
         credit_types: '',
         class_status: SelectedClassStatus.Scheduled

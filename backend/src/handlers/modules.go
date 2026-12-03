@@ -88,14 +88,16 @@ func allowResolver(allow func(*http.Request, *identity.Claims) bool) RouteResolv
 // the Kratos and password-reset details.
 func (c *Claims) identityClaims() *identity.Claims {
 	return &identity.Claims{
-		UserID:        c.UserID,
-		Username:      c.Username,
-		Role:          c.Role,
-		FacilityID:    c.FacilityID,
-		FacilityName:  c.FacilityName,
-		FeatureAccess: c.FeatureAccess,
-		SessionID:     c.SessionID,
-		TimeZone:      c.TimeZone,
+		UserID:          c.UserID,
+		Username:        c.Username,
+		Role:            c.Role,
+		FacilityID:      c.FacilityID,
+		FacilityName:    c.FacilityName,
+		FeatureAccess:   c.FeatureAccess,
+		SessionID:       c.SessionID,
+		TimeZone:        c.TimeZone,
+		Permissions:     c.Permissions,
+		EnforcedScreens: c.EnforcedScreens,
 	}
 }
 

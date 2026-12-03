@@ -193,16 +193,22 @@ export function SessionRow({
             >
                 {hasAttendance && !treatAsFrom && (
                     <div className="text-sm text-gray-600 whitespace-nowrap">
-                        {session.attendedCount} / {session.totalEnrolled}{' '}
-                        attended (
-                        {session.totalEnrolled > 0
-                            ? Math.round(
-                                  (session.attendedCount /
-                                      session.totalEnrolled) *
-                                      100
-                              )
-                            : 0}
-                        %)
+                        {session.attendedCount === undefined ? (
+                            'Attendance taken'
+                        ) : (
+                            <>
+                                {session.attendedCount} /{' '}
+                                {session.totalEnrolled} attended (
+                                {session.totalEnrolled > 0
+                                    ? Math.round(
+                                          (session.attendedCount /
+                                              session.totalEnrolled) *
+                                              100
+                                      )
+                                    : 0}
+                                %)
+                            </>
+                        )}
                     </div>
                 )}
                 {isPast && !hasAttendance && !isCancelled && !treatAsFrom && (

@@ -1,5 +1,9 @@
 import { ReportGenerateRequest } from '@/types/reports';
-import { reportUnauthorized } from '@/auth/sessionExpiry';
+import {
+    reportPermissionDenied,
+    reportUnauthorized
+} from '@/auth/sessionExpiry';
+import { deniedMessage, deniedPermission } from '@/types/permissions';
 
 export async function generateReport(
     params: ReportGenerateRequest
@@ -23,8 +27,15 @@ export async function generateReport(
         const errorText = await resp.text();
         let errorMessage = 'Failed to generate report';
         try {
-            const errorJson = JSON.parse(errorText) as { message?: string };
-            errorMessage = errorJson.message ?? errorMessage;
+            const errorJson = JSON.parse(errorText) as {
+                message?: string;
+                data?: unknown;
+            };
+            const denied = deniedPermission(resp.status, errorJson.data);
+            if (denied) reportPermissionDenied();
+            errorMessage = denied
+                ? deniedMessage(denied)
+                : (errorJson.message ?? errorMessage);
         } catch {
             errorMessage = errorText || errorMessage;
         }

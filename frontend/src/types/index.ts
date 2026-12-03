@@ -12,6 +12,7 @@ export * from './reports';
 export * from './navigation';
 export * from './websocket';
 export * from './ui';
+export * from './permissions';
 
 export type Page =
     | { name: 'dashboard' }

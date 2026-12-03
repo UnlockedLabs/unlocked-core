@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction, createContext, useContext } from 'react';
-import { LoaderFunction, json, redirect } from 'react-router-dom';
+import { LoaderFunction, json, redirect, useMatches } from 'react-router-dom';
 import {
     AuthFlow,
     AuthResponse,
@@ -10,7 +10,9 @@ import {
     User,
     UserRole,
     FeatureAccess,
-    Facility
+    Facility,
+    Permission,
+    RoutePermission
 } from '@/types';
 import API from '@/api/api';
 import { tabSessionManager } from '@/session/tabSession';
@@ -203,6 +205,44 @@ export function retryLoginFlow(): void {
 export const hasFeature = (user: User, ...axx: FeatureAccess[]): boolean => {
     return axx.every((ax) => user.feature_access?.includes(ax) ?? false);
 };
+
+/**
+ * Whether the user's groups let them do this. It mirrors unlocked-contracts'
+ * Claims.Can, which is what decides; this only explains a refusal early.
+ */
+export const hasPermission = (
+    user: User,
+    { screen, action }: Permission
+): boolean => {
+    if (
+        isSysAdmin(user) ||
+        !isAdministrator(user) ||
+        !user.enforced_screens?.includes(screen)
+    ) {
+        return true;
+    }
+    const grant = user.permissions?.[screen];
+    return grant !== undefined && (action === 'view' || grant[action]);
+};
+
+/** The permission the current page needs and the user doesn't have, if any. */
+export function useMissingPermission(): Permission | undefined {
+    const { user } = useAuth();
+    const match = [...useMatches()]
+        .reverse()
+        .find(
+            (m) =>
+                (m.handle as { permission?: RoutePermission } | undefined)
+                    ?.permission
+        );
+    if (!user || !match) return undefined;
+    const { permission } = match.handle as { permission: RoutePermission };
+    const needed =
+        typeof permission === 'function'
+            ? permission(match.params)
+            : permission;
+    return hasPermission(user, needed) ? undefined : needed;
+}
 
 // Top-level features other than Knowledge Center. Its page features
 // (request content, helpful links, upload video) don't count.

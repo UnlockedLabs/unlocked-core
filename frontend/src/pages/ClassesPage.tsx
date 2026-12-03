@@ -3,7 +3,7 @@ import { useUrlPagination } from '@/hooks/useUrlPagination';
 import { useCanvasLoadingPoll } from '@/hooks/useCanvasLoadingPoll';
 import { useNavigate, Link } from 'react-router-dom';
 import useSWR from 'swr';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import {
     Cohort,
     Facility,
@@ -641,6 +641,13 @@ export default function ClassesPage() {
                     }}
                     classId={attendanceClass.id}
                     className={attendanceClass.class_name}
+                    canViewAttendance={
+                        user !== undefined &&
+                        hasPermission(user, {
+                            screen: 'program_attendance',
+                            action: 'view'
+                        })
+                    }
                 />
             )}
 

@@ -278,20 +278,20 @@ export default function EventAttendance() {
     function handleStatusChange(userId: number, status: Attendance) {
         const isPresentLike =
             status === Attendance.Present || status === Attendance.Partial;
+        const current = rows.find((r) => r.user_id === userId);
+        // Present hides the times but needs a clock-in, so a blank one, as on
+        // a record that was absent, falls back to the scheduled start.
         const defaults =
             status === Attendance.Present
                 ? {
                       check_in_at:
-                          rows.find((r) => r.user_id === userId)?.check_in_at ??
-                          scheduledTimes.check_in_at ??
+                          (current?.check_in_at ?? '') ||
+                          scheduledTimes.check_in_at ||
                           formatTimeHM(new Date()),
-                      check_out_at:
-                          rows.find((r) => r.user_id === userId)
-                              ?.check_out_at ?? ''
+                      check_out_at: current?.check_out_at ?? ''
                   }
                 : {};
 
-        const current = rows.find((r) => r.user_id === userId);
         updateRow(userId, {
             status,
             ...(status !== Attendance.Partial && {
@@ -358,7 +358,11 @@ export default function EventAttendance() {
                 payload
             );
             if (!resp.success) {
-                toast.error('Failed to save attendance');
+                toast.error(
+                    resp.status === 403
+                        ? resp.message
+                        : 'Failed to save attendance'
+                );
                 return;
             }
             toast.success('Attendance saved successfully');

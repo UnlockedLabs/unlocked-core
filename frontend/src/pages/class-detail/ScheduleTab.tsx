@@ -27,6 +27,7 @@ import { getInstructorName } from '@/lib/formatters';
 
 interface ScheduleTabProps {
     cls: Cohort;
+    canViewAttendance: boolean;
     onClassMutate: () => void;
 }
 
@@ -100,8 +101,7 @@ function generateCalendarGrid(
                 instance?.event_id ??
                 cls.events?.find((e) => !e.is_cancelled)?.id ??
                 null;
-            const hasAttendance =
-                (instance?.attendance_records?.length ?? 0) > 0;
+            const hasAttendance = instance?.has_attendance ?? false;
 
             weekDays.push({
                 date: new Date(current),
@@ -124,7 +124,11 @@ function generateCalendarGrid(
 
 const DAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
+export function ScheduleTab({
+    cls,
+    canViewAttendance,
+    onClassMutate
+}: ScheduleTabProps) {
     const schedule = useMemo(() => getClassSchedule(cls), [cls]);
     const [viewDate] = useState(() => new Date());
     const [selectedSession, setSelectedSession] =
@@ -165,13 +169,20 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
         return buildSessionDisplays(
             instancesResp.data,
             cls.enrolled,
+            canViewAttendance,
             rescheduleMaps.fromTo,
             rescheduleMaps.toFrom,
             rescheduleMaps.appliedFutureDates,
             rescheduleMaps.intermediateDates,
             cancellationReasons
         );
-    }, [instancesResp, cls.enrolled, rescheduleMaps, cancellationReasons]);
+    }, [
+        instancesResp,
+        cls.enrolled,
+        canViewAttendance,
+        rescheduleMaps,
+        cancellationReasons
+    ]);
 
     const sessionsByDate = useMemo(() => {
         const map = new Map<string, SessionDisplay>();
@@ -240,6 +251,8 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
                         : 'Reschedule undone'
                     : 'Cancellation undone'
             );
+        } else {
+            toast.error(resp.message || 'Failed to undo the change');
         }
         await refreshData();
     };
@@ -265,6 +278,7 @@ export function ScheduleTab({ cls, onClassMutate }: ScheduleTabProps) {
             event_id: day.eventId ?? 0,
             date: day.dateStr,
             class_time: classTime,
+            has_attendance: day.hasAttendance,
             attendance_records: []
         };
         setSelectedSession({
