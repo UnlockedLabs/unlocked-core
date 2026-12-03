@@ -71,11 +71,11 @@ INSERT INTO public.permission_screens (name, title, description) VALUES
     ('program_attendance', 'Attendance', 'Taking and correcting attendance'),
     ('program_reports', 'Reports', 'Program reports and exports');
 
--- Two groups that give department and facility admins what they can do today,
--- with every existing one of them as a member.
+-- One group that gives department and facility admins what they can do today.
+-- Its members are the existing ones whose facility has Program Tracking on:
+-- the facility's own setting, or the statewide default when it has none.
 INSERT INTO public.permission_groups (name, description) VALUES
-    ('Department Administrator', 'Full access to Program Tracking, as department admins had before groups'),
-    ('Facility Administrator', 'Full access to Program Tracking, as facility admins had before groups');
+    ('Program Coordinators', 'Full access to Program Tracking, as department and facility admins had before groups');
 
 INSERT INTO public.permission_group_screens (group_id, screen_name, can_add, can_edit, can_delete)
 SELECT g.id, s.name, true, true, true
@@ -84,11 +84,13 @@ FROM public.permission_groups g CROSS JOIN public.permission_screens s;
 INSERT INTO public.permission_group_users (group_id, user_id)
 SELECT g.id, u.id
 FROM public.users u
-JOIN public.permission_groups g ON g.name = CASE u.role
-    WHEN 'department_admin' THEN 'Department Administrator'
-    WHEN 'facility_admin' THEN 'Facility Administrator'
-END
-WHERE u.deleted_at IS NULL;
+JOIN public.permission_groups g ON g.name = 'Program Coordinators'
+JOIN public.feature_flags f ON f.name = 'program_management'
+LEFT JOIN public.facility_feature_flags ff
+    ON ff.facility_id = u.facility_id AND ff.feature_flag_id = f.id
+WHERE u.role IN ('department_admin', 'facility_admin')
+  AND u.deleted_at IS NULL
+  AND COALESCE(ff.enabled, f.default_enabled);
 
 -- +goose Down
 DROP TABLE public.permission_change_log;

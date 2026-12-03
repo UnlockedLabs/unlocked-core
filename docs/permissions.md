@@ -71,9 +71,9 @@ After the new contracts version is released, update it in core's `backend`, `bac
 
 The list comes from `permissions.All`, minus the screens that have already been added. The server checks the choice too, so no one can add a made-up name. If nothing is left to add, the button is disabled. Screens can't be deleted in the app.
 
-A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Department Administrator and Facility Administrator if their members should keep access. Otherwise, department and facility admins will lose that access.
+A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, department and facility admins will lose that access.
 
-**New admins start in no group.** The migration put the admins that existed then in Department Administrator or Facility Administrator, but anyone added since has no groups until a system admin gives them some in **Edit Admin**. Only system admins see Groups in Add Admin. **Before turning a screen on, make sure every admin is in a group**, or they'll lose access to it.
+**New admins start in no group.** The migration put the department and facility admins that existed then in Program Coordinators, if Program Tracking was on at their facility. Anyone it left out, and anyone added since, has no groups until a system admin gives them some in **Edit Admin**. Only system admins see Groups in Add Admin. **Before turning a screen on, make sure every admin is in a group**, or they'll lose access to it.
 
 ### 3. Feature service: protect every route
 
