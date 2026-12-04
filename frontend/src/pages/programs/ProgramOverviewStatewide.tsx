@@ -8,6 +8,7 @@ import {
     BookOpen,
     ChevronDown,
     ChevronUp,
+    DollarSign,
     Edit,
     Loader2,
     MoreVertical,
@@ -43,6 +44,7 @@ import {
     DeleteProgramDialog
 } from '@/components/programs/ProgramDialogs';
 import EditProgramDialog from '@/pages/program-detail/EditProgramDialog';
+import { ProgramCostFormModal } from '@/components/programs/ProgramCostFormModal';
 import {
     Tooltip,
     TooltipContent,
@@ -149,6 +151,7 @@ export default function ProgramOverviewStatewide() {
     const [showReactivateDialog, setShowReactivateDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
+    const [showCostDialog, setShowCostDialog] = useState(false);
     const [archiveCheckLoading, setArchiveCheckLoading] = useState(false);
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
@@ -602,6 +605,16 @@ export default function ProgramOverviewStatewide() {
                             >
                                 <Edit className="size-4" />
                                 Edit Program
+                            </Button>
+                        )}
+                        {!isCanvasProgram && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setShowCostDialog(true)}
+                                className="gap-2 border-gray-300 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                            >
+                                <DollarSign className="size-4" />
+                                Add cost
                             </Button>
                         )}
                         {!isCanvasProgram && (
@@ -1245,6 +1258,23 @@ export default function ProgramOverviewStatewide() {
                     onOpenChange={setShowEditDialog}
                     program={program}
                 />
+
+                {!isCanvasProgram && (
+                    <ProgramCostFormModal
+                        open={showCostDialog}
+                        onOpenChange={setShowCostDialog}
+                        program={{
+                            id: program.id,
+                            name: program.name,
+                            facilities: facilityList
+                        }}
+                        fundingTypeLabel={
+                            program.funding_type
+                                ? formatEnum(program.funding_type)
+                                : ''
+                        }
+                    />
+                )}
             </div>
         </div>
     );
