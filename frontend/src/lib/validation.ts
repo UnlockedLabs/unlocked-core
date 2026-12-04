@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { UserRole } from '@/types/user';
 import {
     Attendance,
     AttendanceReason,
@@ -148,8 +147,8 @@ export const buildAdminAddSchema = (canSelectFacility: boolean) =>
             name_first: requiredString('First name'),
             name_last: requiredString('Last name'),
             username: requiredString('Username'),
-            role: z.enum(UserRole),
-            facility_id: z.string().optional()
+            facility_id: z.string().optional(),
+            group_ids: z.array(z.number()).min(1, 'Choose at least one group')
         })
         .superRefine((data, ctx) => {
             if (canSelectFacility && !data.facility_id) {
@@ -188,12 +187,13 @@ export type AdminEditInput = z.infer<ReturnType<typeof buildAdminEditSchema>>;
 
 /**
  * Add Instructor, from the class forms. The same fields as Add Admin, without
- * role and facility: an instructor is a facility admin at the class's facility.
+ * facility: an instructor is a facility admin at the class's facility.
  */
 export const addInstructorSchema = z.object({
     name_first: requiredString('First name'),
     name_last: requiredString('Last name'),
-    username: requiredString('Username')
+    username: requiredString('Username'),
+    group_ids: z.array(z.number()).min(1, 'Choose at least one group')
 });
 
 export type AddInstructorInput = z.infer<typeof addInstructorSchema>;

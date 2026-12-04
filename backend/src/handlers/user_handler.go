@@ -19,6 +19,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/jasper"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 )
 
@@ -100,6 +101,9 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 			args.FacilityID = 0
 		}
 		if slices.Contains(models.AdminRoles, models.UserRole(role)) {
+			if !claims.can(permissions.SecurityUsers, permissions.View) {
+				return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+			}
 			role = string(claims.adminListRole())
 		}
 		users, err = srv.Db.GetCurrentUsers(&args, role)
@@ -192,6 +196,10 @@ func (srv *Server) handleShowUser(w http.ResponseWriter, r *http.Request, log sL
 		log.add("userId", id)
 		return newDatabaseServiceError(err)
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if user.ID != claims.UserID && user.Role != models.Student && !claims.can(permissions.SecurityUsers, permissions.View) {
+		return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+	}
 
 	resp := UserResponse{
 		ID:            user.ID,
@@ -219,6 +227,7 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	reqForm := struct {
 		User      models.User `json:"user"`
 		Providers []int       `json:"provider_platforms"`
+		GroupIDs  []uint      `json:"group_ids"`
 	}{}
 	err := json.NewDecoder(r.Body).Decode(&reqForm)
 	if err != nil {
@@ -238,6 +247,18 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	if !canCreateUser(claims, reqForm.User.Role) {
 		log.add("requested_role", reqForm.User.Role)
 		return NewServiceError(errors.New("not allowed to create this role"), http.StatusForbidden, "You can't create a user with this role")
+	}
+	inGroups := reqForm.User.Role != models.Student && reqForm.User.Role != models.SystemAdmin
+	if inGroups {
+		if !claims.can(permissions.SecurityUsers, permissions.Add) {
+			return newPermissionDeniedError(permissions.SecurityUsers, permissions.Add)
+		}
+		if len(reqForm.GroupIDs) == 0 {
+			return newBadRequestServiceError(errors.New("no groups"), "Choose at least one group")
+		}
+		if err := srv.checkCanGiveGroups(claims, reqForm.GroupIDs); err != nil {
+			return err
+		}
 	}
 	if !claims.canSwitchFacility() {
 		// A facility admin can only create users in their own facility.
@@ -271,6 +292,12 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	err = srv.WithUserContext(r).CreateUser(&reqForm.User)
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	if inGroups {
+		log.add("group_ids", reqForm.GroupIDs)
+		if err := srv.Db.SetUserPermissionGroups(claims.UserID, reqForm.User.ID, reqForm.GroupIDs); err != nil {
+			return permissionServiceError(err)
+		}
 	}
 	if len(reqForm.Providers) > 0 {
 		providerIDs := make([]uint, len(reqForm.Providers))
@@ -336,6 +363,10 @@ func (srv *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request, log 
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if err := srv.checkManageAdmin(claims, user, permissions.Delete); err != nil {
+		return err
+	}
 	log.add("deleted_username", user.Username)
 	if err := srv.deleteIdentityInKratos(r.Context(), user.KratosID); err != nil {
 		log.add("deleted_kratos_id", user.KratosID)
@@ -368,6 +399,12 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		return newDatabaseServiceError(err)
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
+	// Everyone can change their own name and email.
+	if toUpdate.ID != claims.UserID {
+		if err := srv.checkManageAdmin(claims, toUpdate, permissions.Edit); err != nil {
+			return err
+		}
+	}
 	// Check if user is deactivated
 	if toUpdate.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot update deactivated user"), "User is deactivated")
@@ -448,6 +485,9 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 		return resetFailed(err)
 	}
 	log.add("student.user_id", user.ID)
+	if err := srv.checkManageAdmin(claims, user, permissions.Edit); err != nil {
+		return err
+	}
 	lockedStatus, err := srv.Db.IsAccountLocked(user.ID)
 	if err != nil {
 		return resetFailed(err)
@@ -521,18 +561,52 @@ func userSeesAllFacilities(user *models.User) bool {
 }
 
 // canCreateUser reports whether currentUser may create a user with this role.
-// No one can create a user with more access than their own.
+// No one can create a user with more access than their own. Admins are added
+// as facility admins; where they work and their groups set what they can do.
 func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 	switch role {
-	case models.Student:
+	case models.Student, models.FacilityAdmin:
 		return currentUser.isAdmin()
-	case models.FacilityAdmin, models.DepartmentAdmin:
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
+	case models.DepartmentAdmin, models.SystemAdmin:
 		return currentUser.Role == models.SystemAdmin
 	default:
 		return false
 	}
+}
+
+// checkManageAdmin refuses action on an admin account unless the Admins
+// screen allows it and the account has no access the caller doesn't hold:
+// resetting its password would let the caller act as it. Residents aren't on
+// the Admins screen.
+func (srv *Server) checkManageAdmin(claims *Claims, user *models.User, action permissions.Action) error {
+	if user.Role == models.Student || claims.Role == models.SystemAdmin {
+		return nil
+	}
+	if !claims.can(permissions.SecurityUsers, action) {
+		return newPermissionDeniedError(permissions.SecurityUsers, action)
+	}
+	grants, _, err := srv.userPermissions(user)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if !models.HoldsAll(claims.Permissions, grants) {
+		return NewServiceError(errors.New("admin has more access than the caller"), http.StatusForbidden, "You can't manage an admin with more access than your own")
+	}
+	return nil
+}
+
+// checkCanGiveGroups refuses unknown groups, and groups that allow something
+// the caller's own groups don't, so no one can give more access than they
+// have.
+func (srv *Server) checkCanGiveGroups(claims *Claims, groupIDs []uint) error {
+	rows, err := srv.Db.GroupsScreens(groupIDs)
+	if err != nil {
+		return permissionServiceError(err)
+	}
+	if claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(rows)) {
+		return nil
+	}
+	return NewServiceError(errors.New("group allows more than the admin holds"), http.StatusForbidden, "You can only give groups whose access you have yourself")
 }
 
 func stripNonAlphaChars(str string, keepCharacter func(char rune) bool) string {
@@ -938,6 +1012,13 @@ func (srv *Server) handleDeactivateUser(w http.ResponseWriter, r *http.Request, 
 	}
 
 	claims := r.Context().Value(ClaimsKey).(*Claims)
+	user, err := srv.Db.GetUserByID(uint(id))
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if err := srv.checkManageAdmin(claims, user, permissions.Delete); err != nil {
+		return err
+	}
 	if err := srv.deactivateUser(r.Context(), uint(id), claims.UserID); err != nil {
 		return err
 	}
@@ -1023,7 +1104,7 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 	var failures []failedEntry
 	for i := range users {
 		user := &users[i]
-		if !claims.canManage(user) {
+		if !claims.canManage(user) || srv.checkManageAdmin(claims, user, permissions.Edit) != nil {
 			log.add("user_id", user.ID)
 			log.warn("bulk reset: caller not authorized for target role")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})
@@ -1176,7 +1257,7 @@ func (srv *Server) handleBulkDeleteUsers(w http.ResponseWriter, r *http.Request,
 	var successCount int
 	failures := reportMissingUserIDs(req.UserIDs, users)
 	for _, user := range users {
-		if !claims.canManage(&user) {
+		if !claims.canManage(&user) || srv.checkManageAdmin(claims, &user, permissions.Delete) != nil {
 			log.add("user_id", user.ID)
 			log.warn("bulk delete: caller not authorized for target role")
 			failures = append(failures, bulkUserFailure{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to delete this user"})

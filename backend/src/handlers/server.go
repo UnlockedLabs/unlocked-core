@@ -18,6 +18,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/tasks"
 
 	ocapi "github.com/UnlockedLabs/unlocked-contracts/opencontent"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 	"github.com/nats-io/nats.go"
 	ory "github.com/ory/kratos-client-go"
@@ -53,6 +54,22 @@ type routeDef struct {
 	admin       bool
 	features    []models.FeatureAccess
 	resolver    RouteResolver
+	permission  *routePermission
+}
+
+// routePermission is what an admin route needs the caller's groups to allow:
+// action on any one of screens.
+type routePermission struct {
+	screens []permissions.Screen
+	action  permissions.Action
+}
+
+// withPermission makes route need the caller's groups to allow action on one
+// of screens. Like Programs' routes, it only narrows: the route's other checks
+// still run.
+func withPermission(route routeDef, action permissions.Action, screens ...permissions.Screen) routeDef {
+	route.permission = &routePermission{screens: screens, action: action}
+	return route
 }
 
 func (srv *Server) register(routes func() []routeDef) {
@@ -60,7 +77,7 @@ func (srv *Server) register(routes func() []routeDef) {
 		h := route.handler
 		if route.admin {
 			srv.Mux.Handle(route.routeMethod,
-				srv.applyAdminMiddleware(h, route.resolver, route.features...),
+				srv.applyAdminMiddleware(h, route.resolver, route.permission, route.features...),
 			)
 		} else {
 			srv.Mux.Handle(route.routeMethod,
@@ -450,7 +467,7 @@ func (svr *Server) handleError(handler HttpFunc) http.Handler {
 		}
 		if err := handler(w, r, log); err != nil {
 			if svcErr, ok := err.(serviceError); ok {
-				svr.errorResponse(w, svcErr.Status, svcErr.Message)
+				writeErrorResponse(w, svcErr.Status, svcErr.Message, svcErr.Data)
 				log.error("Error occurred is ", svcErr.Err)
 			} else { //capture all other error types
 				svr.errorResponse(w, http.StatusInternalServerError, err.Error())
@@ -535,9 +552,13 @@ func writeFacilityDeleteConflictResponse(w http.ResponseWriter, message string, 
 }
 
 func (srv *Server) errorResponse(w http.ResponseWriter, status int, message string) {
+	writeErrorResponse(w, status, message, nil)
+}
+
+func writeErrorResponse(w http.ResponseWriter, status int, message string, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	resource := models.Resource[any]{Message: message}
+	resource := models.Resource[any]{Message: message, Data: data}
 	err := json.NewEncoder(w).Encode(resource)
 	if err != nil {
 		log.Error("error writing error response: ", err)

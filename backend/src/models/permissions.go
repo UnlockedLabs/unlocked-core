@@ -133,3 +133,14 @@ func EffectivePermissions(rows []PermissionGroupScreen) map[permissions.Screen]p
 	}
 	return effective
 }
+
+// HoldsAll reports whether have allows everything want does, screen by screen.
+func HoldsAll(have, want map[permissions.Screen]permissions.Grant) bool {
+	for screen, w := range want {
+		h, ok := have[screen]
+		if !ok || (w.Add && !h.Add) || (w.Edit && !h.Edit) || (w.Delete && !h.Delete) {
+			return false
+		}
+	}
+	return true
+}

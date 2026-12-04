@@ -1,6 +1,4 @@
-import useSWR from 'swr';
-import { useAuth } from '@/auth/useAuth';
-import { User, UserRole, ServerResponseMany } from '@/types';
+import { useInstructors } from '@/hooks/useInstructors';
 import {
     BulkSessionFieldModal,
     BulkSessionFieldSession
@@ -31,17 +29,8 @@ const INSTRUCTOR_REASON_OPTIONS = [
 
 export function ChangeInstructorModal(props: ChangeInstructorModalProps) {
     const { classFacilityId, ...rest } = props;
-    const { user } = useAuth();
-    const roleParam =
-        user?.role === UserRole.FacilityAdmin
-            ? 'facility_admin'
-            : 'department_admin';
-    const { data: instructorsResp } = useSWR<ServerResponseMany<User>>(
-        props.open && user
-            ? `/api/users?role=${roleParam}&facility_id=${classFacilityId}&per_page=100`
-            : null
-    );
-    const options = (instructorsResp?.data ?? []).map((inst) => ({
+    const instructors = useInstructors(classFacilityId, props.open);
+    const options = instructors.map((inst) => ({
         id: inst.id,
         label: `${inst.name_first} ${inst.name_last}`
     }));

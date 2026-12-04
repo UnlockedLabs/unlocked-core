@@ -6,6 +6,7 @@ interface UserGroupsFieldProps {
     selected: number[];
     onChange: (ids: number[]) => void;
     isLoading?: boolean;
+    disabled?: boolean;
 }
 
 // The groups an admin belongs to, as a Group Name / Member checklist.
@@ -13,7 +14,8 @@ export default function UserGroupsField({
     groups,
     selected,
     onChange,
-    isLoading
+    isLoading,
+    disabled
 }: UserGroupsFieldProps) {
     const toggle = (id: number) =>
         onChange(
@@ -55,6 +57,7 @@ export default function UserGroupsField({
                                     id={`group-${group.id}`}
                                     checked={selected.includes(group.id)}
                                     onCheckedChange={() => toggle(group.id)}
+                                    disabled={disabled}
                                 />
                             </div>
                         </div>

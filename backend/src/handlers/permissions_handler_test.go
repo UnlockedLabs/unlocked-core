@@ -80,7 +80,10 @@ func (w permissionWorld) changeLog(t *testing.T) []models.PermissionChangeLog {
 
 // Only system admins manage permissions: every other admin is turned away by
 // every route.
-func TestPermissionRoutesAreSystemAdminOnly(t *testing.T) {
+// Each route needs its security screen's permission, so an admin in no group
+// is refused with a 403 naming it, and residents get no further than the
+// admin check.
+func TestPermissionRoutesNeedTheirScreen(t *testing.T) {
 	w := seedPermissionWorld(t)
 	group := w.createGroup(t, "Coordinators")
 	routes := []struct{ method, path string }{
@@ -103,8 +106,13 @@ func TestPermissionRoutesAreSystemAdminOnly(t *testing.T) {
 	for _, rt := range routes {
 		for _, user := range []*models.User{w.deptAdmin, w.facAdmin, w.resident} {
 			t.Run(fmt.Sprintf("%s %s as %s", rt.method, rt.path, user.Role), func(t *testing.T) {
-				rec := w.call(t, user, rt.method, rt.path, map[string]any{})
-				assert.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
+				rec := httptest.NewRecorder()
+				w.srv.Mux.ServeHTTP(rec, featureControlRequest(t, rt.method, rt.path, "{}", enforcedClaims(t, w.srv, user)))
+				want := http.StatusForbidden
+				if user == w.resident {
+					want = http.StatusUnauthorized
+				}
+				assert.Equal(t, want, rec.Code, rec.Body.String())
 			})
 		}
 	}
@@ -271,8 +279,9 @@ func TestSetUserPermissionGroups(t *testing.T) {
 		fmt.Sprintf("group_user_removed %d", coordinators),
 	}, changes)
 
+	// Like every route for one user, a missing user is out of reach.
 	missing := w.call(t, w.sysAdmin, http.MethodGet, "/api/users/9999/permission-groups", nil)
-	assert.Equal(t, http.StatusBadRequest, missing.Code)
+	assert.Equal(t, http.StatusUnauthorized, missing.Code)
 }
 
 // A screen's changes are saved and logged, saving it unchanged isn't logged,
@@ -426,16 +435,18 @@ func seedUserWorld(t *testing.T) permissionWorld {
 }
 
 // No one can create a user with more access than their own, since a system
-// admin isn't limited by permissions. Facility admins create only residents.
+// admin isn't limited by permissions. Other admins add residents and facility
+// admins; where those work and their groups set what they can do.
 func TestCreateUserRoles(t *testing.T) {
 	w := seedUserWorld(t)
+	staff := w.createGroup(t, "Staff")
 	tests := []struct {
 		creator *models.User
 		allowed []models.UserRole
 	}{
 		{w.sysAdmin, []models.UserRole{models.Student, models.FacilityAdmin, models.DepartmentAdmin, models.SystemAdmin}},
-		{w.deptAdmin, []models.UserRole{models.Student, models.FacilityAdmin, models.DepartmentAdmin}},
-		{w.facAdmin, []models.UserRole{models.Student}},
+		{w.deptAdmin, []models.UserRole{models.Student, models.FacilityAdmin}},
+		{w.facAdmin, []models.UserRole{models.Student, models.FacilityAdmin}},
 	}
 	n := 0
 	for _, tt := range tests {
@@ -446,7 +457,7 @@ func TestCreateUserRoles(t *testing.T) {
 				rec := w.call(t, tt.creator, http.MethodPost, "/api/users", map[string]any{"user": map[string]any{
 					"username": username, "name_first": "New", "name_last": "User", "role": role,
 					"facility_id": tt.creator.FacilityID, "doc_id": fmt.Sprintf("D%d", n),
-				}})
+				}, "group_ids": []uint{staff}})
 				var count int64
 				require.NoError(t, w.srv.Db.Model(&models.User{}).Where("username = ?", username).Count(&count).Error)
 				if slices.Contains(tt.allowed, role) {
@@ -560,6 +571,52 @@ func TestUpdateUserAboveRole(t *testing.T) {
 			var got models.User
 			require.NoError(t, w.srv.Db.First(&got, tt.target.ID).Error)
 			assert.Equal(t, "Test", got.NameFirst)
+		})
+	}
+}
+
+// Admins with the other security screens manage groups and screens, but give
+// a group only access they hold themselves, change only what they hold, and
+// can't switch a screen's permissions on or off: switching one off opens it
+// to every admin.
+func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
+	w := seedAdminsWorld(t)
+	full := permissions.Grant{Add: true, Edit: true, Delete: true}
+	keeper := createTestUser(t, w.srv, "groupkeeper", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Group Keepers", map[permissions.Screen]permissions.Grant{
+		permissions.SecurityGroups: full, permissions.SecurityGroupPermissions: full,
+		permissions.SecurityScreens: full, permissions.Programs: {},
+	}, keeper)
+	empty := createGroupWith(t, w.srv, w.root, "Empty", nil, w.target)
+	screens := func(group uint) string { return fmt.Sprintf("/api/permission-groups/%d/screens", group) }
+	row := func(screen permissions.Screen, g permissions.Grant) groupScreenRequest {
+		return groupScreenRequest{ScreenName: screen, CanAdd: g.Add, CanEdit: g.Edit, CanDelete: g.Delete}
+	}
+	tests := []struct {
+		name   string
+		by     *models.User
+		method string
+		path   string
+		body   any
+		want   int
+	}{
+		{"Admins View lists groups", w.viewer, http.MethodGet, "/api/permission-groups", nil, http.StatusOK},
+		{"Admins View can't add a group", w.viewer, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Mine"}, http.StatusForbidden},
+		{"User Groups Add adds a group", w.root, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Theirs"}, http.StatusCreated},
+		{"a held screen is given", keeper, http.MethodPost, screens(empty), row(permissions.Programs, permissions.Grant{}), http.StatusCreated},
+		{"an unheld screen isn't", keeper, http.MethodPost, screens(empty), row(permissions.Classes, permissions.Grant{}), http.StatusForbidden},
+		{"more than held isn't", keeper, http.MethodPatch, screens(empty), []groupScreenRequest{row(permissions.Programs, full)}, http.StatusForbidden},
+		{"what another group has beyond the caller can't be changed", keeper, http.MethodPatch, screens(w.coordsGroup), []groupScreenRequest{row(permissions.Programs, permissions.Grant{})}, http.StatusForbidden},
+		{"or taken away", keeper, http.MethodDelete, screens(w.coordsGroup) + "/programs", nil, http.StatusForbidden},
+		{"a held screen is taken away", keeper, http.MethodDelete, screens(empty) + "/programs", nil, http.StatusOK},
+		{"a screen's title is changed", keeper, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": false}, http.StatusOK},
+		{"its switch isn't", keeper, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusForbidden},
+		{"a system admin switches it", w.root, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := w.send(t, tt.by, tt.method, tt.path, tt.body)
+			require.Equal(t, tt.want, rec.Code, rec.Body.String())
 		})
 	}
 }

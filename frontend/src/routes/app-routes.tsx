@@ -36,13 +36,6 @@ import { getStudentLevel1Data } from '@/loaders/routeLoaders';
 const deptAdminRoutes = declareAuthenticatedRoutes(
     [
         {
-            path: 'admins',
-            element: <AdminManagement />,
-            loader: getProviderPlatforms,
-            errorElement: <Error />,
-            handle: { title: 'Admins' }
-        },
-        {
             path: 'facilities',
             handle: { title: 'Facilities' },
             element: <FacilityManagement />,
@@ -61,24 +54,6 @@ const systemAdminRoutes = declareAuthenticatedRoutes(
             element: <FeatureControl />,
             errorElement: <Error />,
             handle: { title: 'Feature Control' }
-        },
-        {
-            path: 'permission-groups',
-            element: <PermissionGroups />,
-            errorElement: <Error />,
-            handle: { title: 'User Groups' }
-        },
-        {
-            path: 'permission-groups/:id',
-            element: <PermissionGroupScreens />,
-            errorElement: <Error />,
-            handle: { title: 'Group Permissions', path: ['permission-groups'] }
-        },
-        {
-            path: 'permission-screens',
-            element: <PermissionScreens />,
-            errorElement: <Error />,
-            handle: { title: 'Screens', path: ['permission-groups'] }
         }
     ],
     [UserRole.SystemAdmin]
@@ -116,6 +91,58 @@ const adminRoutes = declareAuthenticatedRoutes(
             handle: {
                 title: 'Resident Profile',
                 path: ['residents']
+            }
+        },
+        // User management, as in MOCIS: each page needs its screen's grant.
+        {
+            path: 'admins',
+            element: <AdminManagement />,
+            loader: getProviderPlatforms,
+            errorElement: <Error />,
+            handle: {
+                title: 'Admins',
+                permission: {
+                    screen: 'security_users',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-groups',
+            element: <PermissionGroups />,
+            errorElement: <Error />,
+            handle: {
+                title: 'User Groups',
+                permission: {
+                    screen: 'security_groups',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-groups/:id',
+            element: <PermissionGroupScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Group Permissions',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_group_permissions',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-screens',
+            element: <PermissionScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Screens',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_screens',
+                    action: 'view'
+                } satisfies RoutePermission
             }
         },
         {

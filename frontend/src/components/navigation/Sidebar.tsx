@@ -6,7 +6,8 @@ import {
     canSwitchFacility,
     isSysAdmin,
     handleLogout,
-    isKnowledgeCenterOnly
+    isKnowledgeCenterOnly,
+    userManagementPages
 } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import { cn } from '@/lib/utils';
@@ -183,6 +184,7 @@ function AiTutorNavItem({
 function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
+    const adminPage = userManagementPages(user)[0];
 
     return (
         <>
@@ -207,29 +209,29 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 collapsed={collapsed}
                 onClick={onNavigate}
             />
+            {adminPage && (
+                <NavLink
+                    to={adminPage.to}
+                    icon={UserGroupIcon}
+                    label="Admins"
+                    active={isActive([
+                        '/admins',
+                        '/permission-groups',
+                        '/permission-screens'
+                    ])}
+                    collapsed={collapsed}
+                    onClick={onNavigate}
+                />
+            )}
             {canSwitchFacility(user) && (
-                <>
-                    <NavLink
-                        to="/admins"
-                        icon={UserGroupIcon}
-                        label="Admins"
-                        active={isActive([
-                            '/admins',
-                            '/permission-groups',
-                            '/permission-screens'
-                        ])}
-                        collapsed={collapsed}
-                        onClick={onNavigate}
-                    />
-                    <NavLink
-                        to="/facilities"
-                        icon={BuildingOfficeIcon}
-                        label="Facilities"
-                        active={isActive(['/facilities'])}
-                        collapsed={collapsed}
-                        onClick={onNavigate}
-                    />
-                </>
+                <NavLink
+                    to="/facilities"
+                    icon={BuildingOfficeIcon}
+                    label="Facilities"
+                    active={isActive(['/facilities'])}
+                    collapsed={collapsed}
+                    onClick={onNavigate}
+                />
             )}
             {isSysAdmin(user) && (
                 <NavLink

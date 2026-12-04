@@ -251,3 +251,45 @@ func csrfCookie(t *testing.T, rec *httptest.ResponseRecorder) http.Cookie {
 	t.Fatal("no csrf_token cookie was set")
 	return http.Cookie{}
 }
+
+// Admins who see every facility get the features on at any institution, since
+// they work at all of them; their own location's settings don't count, and
+// Feature Control doesn't list an A location. Everyone else gets their own
+// facility's.
+func TestClaimsFeaturesForWhoSeesEveryFacility(t *testing.T) {
+	srv := newTestingServer()
+	srv.registerInternalRoutes()
+	setStatewideDefaults(t, srv)
+	args := models.QueryContext{Ctx: context.Background()}
+	north, south := createTestFacility(t, srv, "North"), createTestFacility(t, srv, "South")
+	office := createAdminLocation(t, srv, "Central Office")
+	require.NoError(t, srv.Db.UpsertFacilityFeatureFlag(&args, north, models.ProgramAccess, true))
+	require.NoError(t, srv.Db.UpsertFacilityFeatureFlag(&args, south, models.OpenContentAccess, true))
+	require.NoError(t, srv.Db.UpsertFacilityFeatureFlag(&args, office, models.LearningRecordAccess, true))
+	newUser := func(username string, role models.UserRole, facility uint) *models.User {
+		u := createTestUser(t, srv, username, role, facility)
+		require.NoError(t, srv.Db.Model(u).Update("kratos_id", "kratos-"+username).Error)
+		return u
+	}
+	both := []models.FeatureAccess{models.ProgramAccess, models.OpenContentAccess}
+	tests := []struct {
+		name string
+		user *models.User
+		want []models.FeatureAccess
+	}{
+		{"an admin at an institution", newUser("northadmin", models.FacilityAdmin, north), []models.FeatureAccess{models.ProgramAccess}},
+		{"a resident", newUser("southres", models.Student, south), []models.FeatureAccess{models.OpenContentAccess}},
+		{"an admin at an A location", newUser("officeadmin", models.FacilityAdmin, office), both},
+		{"a system admin", newUser("rootadmin", models.SystemAdmin, north), both},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			srv.Mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/internal/v1/claims?kratos_id=kratos-"+tt.user.Username, nil))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var resp models.Resource[identity.Claims]
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			assert.ElementsMatch(t, tt.want, resp.Data.FeatureAccess)
+		})
+	}
+}

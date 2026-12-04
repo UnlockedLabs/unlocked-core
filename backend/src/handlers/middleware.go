@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/database"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
@@ -36,11 +37,33 @@ func (srv *Server) applyMiddleware(h HttpFunc, resolver RouteResolver, accessLev
 			srv.handleError(h), accessLevel...), resolver)
 }
 
-func (srv *Server) applyAdminMiddleware(h HttpFunc, resolver RouteResolver, accessLevel ...models.FeatureAccess) http.Handler {
+func (srv *Server) applyAdminMiddleware(h HttpFunc, resolver RouteResolver, permission *routePermission, accessLevel ...models.FeatureAccess) http.Handler {
 	return srv.applyStandardMiddleware(
 		srv.adminMiddleware(
-			srv.checkFeatureAccessMiddleware(
-				srv.handleError(h), accessLevel...)), resolver)
+			permissionMiddleware(
+				srv.checkFeatureAccessMiddleware(
+					srv.handleError(h), accessLevel...), permission)), resolver)
+}
+
+// permissionMiddleware refuses an admin whose groups don't allow what the route
+// needs, with a 403 naming the permission.
+func permissionMiddleware(next http.Handler, permission *routePermission) http.Handler {
+	if permission == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims := r.Context().Value(ClaimsKey).(*Claims)
+		if !slices.ContainsFunc(permission.screens, func(s permissions.Screen) bool { return claims.can(s, permission.action) }) {
+			log.WithFields(log.Fields{
+				"handler": "permissionMiddleware", "method": r.Method, "path": r.URL.Path,
+				"screens": permission.screens, "action": permission.action, "user_id": claims.UserID,
+			}).Warn("permission denied")
+			writeErrorResponse(w, http.StatusForbidden, "You don't have permission to do this",
+				permissionDenied{Screen: permission.screens[0], Action: permission.action})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (srv *Server) applyStandardMiddleware(next http.Handler, resolver RouteResolver) http.Handler {
