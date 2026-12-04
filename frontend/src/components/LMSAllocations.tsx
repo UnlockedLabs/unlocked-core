@@ -190,11 +190,24 @@ export default function LMSAllocations({
             }
         }
     }
+    // Every facility, page by page: a deployment can have more than one
+    // page of them.
+    async function loadAllFacilities(): Promise<Choice[] | undefined> {
+        const all: Choice[] = [];
+        for (let page = 1; ; page++) {
+            const r = await API.get<Choice>(
+                `facilities?per_page=100&page=${page}`
+            );
+            if (!r.success || r.type !== 'many') return undefined;
+            all.push(...r.data);
+            if (!r.meta || page >= r.meta.last_page) return all;
+        }
+    }
     useEffect(() => {
         void Promise.all([
             refresh(),
-            API.get<Choice>('facilities?per_page=100').then((r) => {
-                if (r.success && r.type === 'many') setFacilities(r.data);
+            loadAllFacilities().then((all) => {
+                if (all) setFacilities(all);
                 else setSubscriptionMessage('Unable to load facilities.');
             })
         ]).finally(() => setLoading(false));

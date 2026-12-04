@@ -32,10 +32,15 @@ export default function LMSResidentRestrictions({
     const [saved, setSaved] = useState<Policy>();
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);
+    // loaded stays false after a failed read, so the defaults shown are never
+    // applied over a policy that couldn't be read.
+    const [loaded, setLoaded] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [message, setMessage] = useState('');
     useEffect(() => {
         let current = true;
         setLoading(true);
+        setLoaded(false);
         setMessage('');
         setSaved(undefined);
         setForm(defaults(allocationId));
@@ -46,13 +51,14 @@ export default function LMSResidentRestrictions({
             if (r.success && r.type === 'one') {
                 setForm(r.data);
                 if (r.data.revision) setSaved(r.data);
+                setLoaded(true);
             } else setMessage('Unable to load resident restrictions.');
             setLoading(false);
         });
         return () => {
             current = false;
         };
-    }, [allocationId]);
+    }, [allocationId, attempt]);
     const edit = (patch: Partial<Policy>) => {
         setForm({ ...form, ...patch });
         setMessage('Changes not yet applied.');
@@ -90,7 +96,7 @@ export default function LMSResidentRestrictions({
                 settings are separate from purchased seats and license rules.
             </p>
             <fieldset
-                disabled={busy || loading}
+                disabled={busy || loading || !loaded}
                 className="grid gap-3 sm:grid-cols-2"
             >
                 <label className="grid gap-1">
@@ -133,12 +139,20 @@ export default function LMSResidentRestrictions({
                 communication channels.
             </p>
             <Button
-                disabled={busy || loading}
+                disabled={busy || loading || !loaded}
                 variant="brand"
                 onClick={() => void apply()}
             >
                 {busy ? 'Applying…' : 'Apply resident restrictions'}
             </Button>
+            {!loading && !loaded && (
+                <Button
+                    variant="outline"
+                    onClick={() => setAttempt(attempt + 1)}
+                >
+                    Try loading again
+                </Button>
+            )}
             <div role="status">
                 {message ||
                     (saved

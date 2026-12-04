@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 import { useUrlPagination } from '@/hooks/useUrlPagination';
@@ -220,6 +220,7 @@ function AddProviderModal({
         : accessKey;
     const profile = profileFor(type || ProviderPlatformType.CANVAS_CLOUD);
 
+    const lookupSeq = useRef(0);
     const resetForm = () => {
         setName('');
         setType('');
@@ -229,12 +230,15 @@ function AddProviderModal({
         setKolibriPassword('');
         setAccounts(null);
         setAccountId('');
+        lookupSeq.current++;
     };
 
-    // A different type, address or token may administer different accounts.
+    // A different type, address or token may administer different accounts,
+    // so a lookup still running for the old entries is discarded.
     const clearAccounts = () => {
         setAccounts(null);
         setAccountId('');
+        lookupSeq.current++;
     };
 
     const create = async (account: string) => {
@@ -275,12 +279,14 @@ function AddProviderModal({
                 return;
             }
             if (accounts === null) {
+                const seq = ++lookupSeq.current;
                 const resp = await API.post<CanvasAccount, object>(
                     'platform-provider/platforms/accounts',
                     { type, base_url: baseUrl, access_key: credential },
                     undefined,
                     CANVAS_REQUEST_TIMEOUT_MS
                 );
+                if (seq !== lookupSeq.current) return;
                 if (!resp.success) {
                     toast.error(
                         resp.message || `Unable to look up the ${accountNoun}.`
@@ -369,14 +375,12 @@ function AddProviderModal({
                                 | '';
                             setType(next);
                             clearAccounts();
-                            // Back to no type: the form returns to its
-                            // starting state, keeping only the name.
-                            if (!next) {
-                                setBaseUrl('');
-                                setAccessKey('');
-                                setKolibriUser('');
-                                setKolibriPassword('');
-                            }
+                            // Another type's address and credentials never
+                            // carry over; only the name is kept.
+                            setBaseUrl('');
+                            setAccessKey('');
+                            setKolibriUser('');
+                            setKolibriPassword('');
                         }}
                         required
                         className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
