@@ -14,6 +14,8 @@ export interface PermissionGroup {
     description: string | null;
     screen_count: number;
     member_count: number;
+    /** Whether the logged-in admin holds all the group allows, so may give it. */
+    can_give: boolean;
 }
 
 // One screen in a group: having it means view, plus the flags below.
@@ -32,6 +34,8 @@ export interface UserPermissionGroup {
     name: string;
     description: string | null;
     member: boolean;
+    /** Whether the logged-in admin holds all the group allows, so may change it. */
+    can_give: boolean;
 }
 
 // The screens, as unlocked-contracts names them, and what messages call them.

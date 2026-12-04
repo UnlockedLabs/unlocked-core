@@ -189,6 +189,48 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     // Links to pages the user's groups don't let them open are left out.
     const canView = (screen: ScreenName) =>
         hasPermission(user, { screen, action: 'view' });
+    const programItems = (
+        [
+            {
+                screen: 'programs',
+                item: {
+                    to: '/programs',
+                    icon: RectangleStackIcon,
+                    label: 'Programs',
+                    active: isActive(['/programs'])
+                }
+            },
+            {
+                screen: 'program_classes',
+                item: {
+                    to: '/classes',
+                    icon: AcademicCapIcon,
+                    label: 'Classes',
+                    active: isActive(['/classes', '/program-classes'])
+                }
+            },
+            {
+                screen: 'program_schedule',
+                item: {
+                    to: '/schedule',
+                    icon: CalendarIcon,
+                    label: 'Schedule',
+                    active: isActive(['/schedule'])
+                }
+            },
+            {
+                screen: 'program_reports',
+                item: {
+                    to: PROGRAM_INSIGHTS_PATH,
+                    icon: PresentationChartLineIcon,
+                    label: 'Insights',
+                    active: isActive([PROGRAM_INSIGHTS_PATH])
+                }
+            }
+        ] satisfies { screen: ScreenName; item: CollapsibleItem }[]
+    )
+        .filter(({ screen }) => canView(screen))
+        .map(({ item }) => item);
 
     return (
         <>
@@ -268,63 +310,24 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     />
                 )}
 
-            {hasFeature(user, FeatureAccess.ProgramAccess) && (
-                <CollapsibleSection
-                    id="program-management"
-                    label="Program Tracking"
-                    icon={AcademicCapIcon}
-                    collapsed={collapsed}
-                    isActive={isActive([
-                        '/programs',
-                        '/program-classes',
-                        '/classes',
-                        '/schedule',
-                        PROGRAM_INSIGHTS_PATH
-                    ])}
-                    onNavigate={onNavigate}
-                    items={[
-                        ...(canView('programs')
-                            ? [
-                                  {
-                                      to: '/programs',
-                                      icon: RectangleStackIcon,
-                                      label: 'Programs',
-                                      active: isActive(['/programs'])
-                                  }
-                              ]
-                            : []),
-                        ...(canView('program_classes')
-                            ? [
-                                  {
-                                      to: '/classes',
-                                      icon: AcademicCapIcon,
-                                      label: 'Classes',
-                                      active: isActive([
-                                          '/classes',
-                                          '/program-classes'
-                                      ])
-                                  }
-                              ]
-                            : []),
-                        ...(canView('program_schedule')
-                            ? [
-                                  {
-                                      to: '/schedule',
-                                      icon: CalendarIcon,
-                                      label: 'Schedule',
-                                      active: isActive(['/schedule'])
-                                  }
-                              ]
-                            : []),
-                        {
-                            to: PROGRAM_INSIGHTS_PATH,
-                            icon: PresentationChartLineIcon,
-                            label: 'Insights',
-                            active: isActive([PROGRAM_INSIGHTS_PATH])
-                        }
-                    ]}
-                />
-            )}
+            {hasFeature(user, FeatureAccess.ProgramAccess) &&
+                programItems.length > 0 && (
+                    <CollapsibleSection
+                        id="program-management"
+                        label="Program Tracking"
+                        icon={AcademicCapIcon}
+                        collapsed={collapsed}
+                        isActive={isActive([
+                            '/programs',
+                            '/program-classes',
+                            '/classes',
+                            '/schedule',
+                            PROGRAM_INSIGHTS_PATH
+                        ])}
+                        onNavigate={onNavigate}
+                        items={programItems}
+                    />
+                )}
 
             {isAdministrator(user) &&
                 hasFeature(user, FeatureAccess.ProviderAccess) && (

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useAuth, hasFeature } from '@/auth/useAuth';
+import { useAuth, hasFeature, hasPermission } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import InsightsShell from './InsightsShell';
 import OverviewTab from './OverviewTab';
@@ -34,7 +34,10 @@ function ToolLink({
 // own tools' pages; each link shows only to users who can open that page.
 export default function PlatformInsightsPage() {
     const { user } = useAuth();
-    const hasPrograms = !!user && hasFeature(user, FeatureAccess.ProgramAccess);
+    const hasPrograms =
+        !!user &&
+        hasFeature(user, FeatureAccess.ProgramAccess) &&
+        hasPermission(user, { screen: 'program_reports', action: 'view' });
     const hasKnowledgeCenter =
         !!user && hasFeature(user, FeatureAccess.OpenContentAccess);
 

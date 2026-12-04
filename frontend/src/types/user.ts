@@ -47,6 +47,11 @@ export interface User {
     permissions?: Partial<Record<ScreenName, PermissionGrant>>;
     /** The screens whose permissions are on; the others aren't checked. */
     enforced_screens?: ScreenName[];
+    /**
+     * In the admin list: whether the logged-in admin can change this admin,
+     * who must be within their reach and have no access they lack.
+     */
+    can_manage?: boolean;
     timezone: string;
     /** The type of the user's own facility. */
     location_type?: LocationType;
