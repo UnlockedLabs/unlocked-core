@@ -1,0 +1,139 @@
+name: govulncheck
+
+# Checks the code, its dependencies and the Go version it builds with against
+# the Go vulnerability database on every PR, every push to main and every
+# Monday, so vulnerabilities are fixed before they reach main and one published
+# while main is quiet still shows up. Vulnerabilities fail the check and, when
+# the repository can see a SLACK_WEBHOOK_URL secret, post to #unlockedv2-alerts.
+# A run that couldn't check fails without posting.
+#
+# This file is the same in every Go repo. Only GO_MOD_FILE, MODULES and
+# CACHE_DEPENDENCY_PATH below differ.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The file the Go version is read from.
+  GO_MOD_FILE: backend/go.mod
+  # The module directories to scan, separated by spaces.
+  MODULES: backend backend/migrations backend/seeder
+  # Empty uses setup-go's default, the go.sum next to the root go.mod. A repo
+  # without a root go.mod lists its go.sum files here, one per line.
+  CACHE_DEPENDENCY_PATH: |
+    go.work.sum
+    backend/go.sum
+    backend/migrations/go.sum
+    backend/seeder/go.sum
+  # Scan each module the way it is built, without a go.work that can resolve
+  # dependencies to different versions than the build uses.
+  GOWORK: "off"
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ env.GO_MOD_FILE }}
+          cache-dependency-path: ${{ env.CACHE_DEPENDENCY_PATH }}
+          # Scan with the Go version go.mod names, the one the services build
+          # with. check-latest skips an older copy cached on the runner, and
+          # picks the newest patch when go.mod leaves the patch out.
+          check-latest: true
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+
+      # govulncheck exits 3 when it finds vulnerabilities, and with another
+      # non-zero code when it couldn't check, such as a module download error.
+      # Only the first is reported as vulnerabilities, and only it goes to Slack.
+      # With several modules, a vulnerability in any of them wins over an error.
+      - name: Run govulncheck
+        id: scan
+        run: |
+          set +e
+          : > govulncheck.txt
+          code=0
+          for module in $MODULES; do
+            echo "== $module" >> govulncheck.txt
+            (cd "$module" && "$(go env GOPATH)/bin/govulncheck" ./...) >> govulncheck.txt 2>&1
+            module_code=$?
+            if [[ $module_code -eq 3 ]]; then
+              code=3
+            elif [[ $module_code -ne 0 && $code -ne 3 ]]; then
+              code=$module_code
+            fi
+          done
+          cat govulncheck.txt
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          case $code in
+            0) ;;
+            3) echo "::error::govulncheck found vulnerabilities"; exit 1 ;;
+            *) echo "::error::govulncheck couldn't finish (exit $code), so the scan is incomplete. Re-run the job."; exit 1 ;;
+          esac
+
+      - name: Tell Slack
+        if: failure() && steps.scan.outputs.exit_code == '3'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [[ -z "$SLACK_WEBHOOK_URL" ]]; then
+            echo "::notice::SLACK_WEBHOOK_URL isn't set, so nothing was posted to Slack"
+            exit 0
+          fi
+          details=$(head -c 2000 govulncheck.txt)
+          if [[ $(wc -c < govulncheck.txt) -gt 2000 ]]; then
+            details+="... (truncated, see full output in workflow logs)"
+          fi
+          if [[ "$EVENT" == "pull_request" ]]; then
+            where="PR: #$PR_NUMBER - $PR_TITLE
+          Author: $PR_AUTHOR
+          Branch: $PR_BRANCH"
+            summary="This PR contains Go security vulnerabilities and has been blocked from merging until fixed."
+            link="*PR Link:* $PR_URL"
+          else
+            where="Branch: $REF_NAME"
+            summary="Go security vulnerabilities were found on $REF_NAME."
+            link="*Run:* $RUN_URL"
+          fi
+          text=$(cat <<EOF
+          :rotating_light: *SECURITY VULNERABILITIES DETECTED* :rotating_light:
+
+          Repository: $REPO
+          $where
+
+          $summary
+
+          *Vulnerability Details:*
+          $details
+
+          :wrench: *Actions needed:*
+          1. Bump the go line in go.mod if the fix is in the standard library, or update the module: \`go get <module>@<safe-version>\`
+          2. Push the fix
+
+          $link
+          EOF
+          )
+          jq -n --arg text "$text" \
+            '{channel: "#unlockedv2-alerts", username: "Security Bot", icon_emoji: ":warning:", text: $text}' \
+            | curl --fail --silent --show-error --max-time 10 \
+                -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" \
+            || echo "::warning::Failed to send the Slack notification"
