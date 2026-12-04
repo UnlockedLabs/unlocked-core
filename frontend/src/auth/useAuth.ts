@@ -12,7 +12,8 @@ import {
     FeatureAccess,
     Facility,
     Permission,
-    RoutePermission
+    RoutePermission,
+    ScreenName
 } from '@/types';
 import API from '@/api/api';
 import { tabSessionManager } from '@/session/tabSession';
@@ -235,6 +236,27 @@ export const hasPermission = (
     const grant = user.permissions?.[screen];
     return grant !== undefined && (action === 'view' || grant[action]);
 };
+
+// The user management pages, as the sidebar and the Admins page's tabs offer
+// them: each shows to those whose groups let them view it.
+const USER_MANAGEMENT_PAGES: {
+    to: string;
+    label: string;
+    screen: ScreenName;
+}[] = [
+    { to: '/admins', label: 'Admins', screen: 'security_users' },
+    {
+        to: '/permission-groups',
+        label: 'User Groups',
+        screen: 'security_groups'
+    }
+];
+
+export function userManagementPages(user: User) {
+    return USER_MANAGEMENT_PAGES.filter(({ screen }) =>
+        hasPermission(user, { screen, action: 'view' })
+    );
+}
 
 /** The permission the current page needs and the user doesn't have, if any. */
 export function useMissingPermission(): Permission | undefined {

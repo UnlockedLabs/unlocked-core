@@ -55,6 +55,24 @@ func (db *DB) UserGroupScreens(userID uint) ([]models.PermissionGroupScreen, err
 	return rows, nil
 }
 
+// GroupsScreens returns the screens of these groups, or
+// ErrUnknownPermissionGroup when one of them doesn't exist.
+func (db *DB) GroupsScreens(groupIDs []uint) ([]models.PermissionGroupScreen, error) {
+	groupIDs = slices.Compact(slices.Sorted(slices.Values(groupIDs)))
+	var found int64
+	if err := db.Model(&models.PermissionGroup{}).Where("id IN ?", groupIDs).Count(&found).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_groups")
+	}
+	if found != int64(len(groupIDs)) {
+		return nil, ErrUnknownPermissionGroup
+	}
+	var rows []models.PermissionGroupScreen
+	if err := db.Where("group_id IN ?", groupIDs).Find(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_group_screens")
+	}
+	return rows, nil
+}
+
 // CreatePermissionScreen adds a screen, switched off and in no group.
 func (db *DB) CreatePermissionScreen(adminID uint, name permissions.Screen, title string, description *string) (*models.PermissionScreen, error) {
 	screen := models.PermissionScreen{Name: name, Title: title, Description: description, UpdateUserID: &adminID}

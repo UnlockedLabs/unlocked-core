@@ -10,9 +10,10 @@ import {
     MoreVertical,
     Users,
     ArrowUpDown,
-    KeyRound
+    KeyRound,
+    Eye
 } from 'lucide-react';
-import { useAuth, isSysAdmin, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { UserRole } from '@/types/user';
@@ -150,10 +151,23 @@ function getRoleLabel(role: UserRole) {
     }
 }
 
+// An A location's name says that admins there see every facility.
+function locationLabel(facility: Facility) {
+    return facility.location_type === 'A'
+        ? `${facility.name} (sees every facility)`
+        : facility.name;
+}
+
 export default function AdminManagement() {
     const { user } = useAuth();
-    const canManageDeptAdmins = !!user && isSysAdmin(user);
     const canSwitchFac = !!user && canSwitchFacility(user);
+    // As in MOCIS's user maintenance, the Admins screen's grant decides what
+    // this page offers. Without Edit an admin's record opens read-only.
+    const can = (action: 'add' | 'edit' | 'delete') =>
+        !!user && hasPermission(user, { screen: 'security_users', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
+    const canDelete = can('delete');
 
     const [searchQuery, setSearchQuery] = useState('');
     const [sortColumn, setSortColumn] = useState<SortColumn>('name');
@@ -194,8 +208,8 @@ export default function AdminManagement() {
             name_first: '',
             name_last: '',
             username: '',
-            role: UserRole.FacilityAdmin,
-            facility_id: ''
+            facility_id: '',
+            group_ids: []
         }
     });
     const editRequireFacility =
@@ -209,18 +223,17 @@ export default function AdminManagement() {
         defaultValues: { name_first: '', name_last: '', facility_id: '' }
     });
 
-    // System admins tick an admin's groups when adding or editing them. No one
-    // changes their own, and system admins aren't in groups.
-    const [addGroupIds, setAddGroupIds] = useState<number[]>([]);
+    // An admin's groups are ticked when adding or editing them. No one changes
+    // their own, and system admins aren't in groups.
     const [editGroupIds, setEditGroupIds] = useState<number[] | null>(null);
     const showEditGroups =
-        canManageDeptAdmins &&
         !!selectedAdmin &&
         selectedAdmin.id !== user?.id &&
         selectedAdmin.role !== UserRole.SystemAdmin;
+    const readOnly = !canEdit && selectedAdmin?.id !== user?.id;
     const { data: allGroupsResp, isLoading: allGroupsLoading } = useSWR<
         ServerResponseMany<PermissionGroup>
-    >(canManageDeptAdmins && showAddAdmin ? '/api/permission-groups' : null);
+    >(canAdd && showAddAdmin ? '/api/permission-groups' : null);
     const { data: userGroupsResp, isLoading: userGroupsLoading } = useSWR<
         ServerResponseMany<UserPermissionGroup>
     >(
@@ -309,12 +322,6 @@ export default function AdminManagement() {
     >(statsUrl);
     const allAdmins = statsResp?.data ?? [];
     const totalAdmins = statsResp?.meta?.total ?? allAdmins.length;
-    const deptAdminCount = allAdmins.filter(
-        (a) => a.role === UserRole.DepartmentAdmin
-    ).length;
-    const facilityAdminCount = allAdmins.filter(
-        (a) => a.role === UserRole.FacilityAdmin
-    ).length;
 
     const { data: facilitiesResp } = useSWR<ServerResponseMany<Facility>>(
         canSwitchFac ? '/api/facilities?all_locations=true' : null
@@ -330,6 +337,11 @@ export default function AdminManagement() {
         if (user?.facility) map.set(user.facility.id, user.facility);
         return map;
     }, [facilities, user]);
+    const adminLocationCount = allAdmins.filter(
+        (a) =>
+            (a.facility ?? facilityById.get(a.facility_id))?.location_type ===
+            'A'
+    ).length;
 
     const toggleSort = (column: SortColumn) => {
         if (sortColumn === column) {
@@ -340,6 +352,9 @@ export default function AdminManagement() {
         }
         setPage(1);
     };
+
+    const canBulk = canEdit || canDelete;
+    const columnCount = canBulk ? 7 : 6;
 
     const allOnPageSelected =
         admins.length > 0 && admins.every((a) => selectedAdmins.has(a.id));
@@ -370,12 +385,9 @@ export default function AdminManagement() {
             name_first: '',
             name_last: '',
             username: '',
-            role: canManageDeptAdmins
-                ? UserRole.DepartmentAdmin
-                : UserRole.FacilityAdmin,
-            facility_id: user?.facility_id ? String(user.facility_id) : ''
+            facility_id: user?.facility_id ? String(user.facility_id) : '',
+            group_ids: []
         });
-        setAddGroupIds([]);
         setShowAddAdmin(true);
     };
 
@@ -397,29 +409,21 @@ export default function AdminManagement() {
                 name_last: data.name_last,
                 username: data.username,
                 email: '',
-                role: data.role,
+                // Where an admin works and their groups set what they can do.
+                role: UserRole.FacilityAdmin,
                 facility_id: data.facility_id ? Number(data.facility_id) : 0
             },
-            provider_platforms: []
+            provider_platforms: [],
+            group_ids: data.group_ids
         };
         const response = (await API.post<NewUserResponse, object>(
             'users',
             payload
         )) as ServerResponseOne<NewUserResponse>;
         if (response.success) {
-            const groupsSaved =
-                !canManageDeptAdmins ||
-                addGroupIds.length === 0 ||
-                (await saveGroups(response.data.user.id, addGroupIds));
-            if (groupsSaved) {
-                toast.success(
-                    `Admin ${data.name_first} ${data.name_last} added successfully`
-                );
-            } else {
-                toast.warning(
-                    `Admin ${data.name_first} ${data.name_last} was added, but their groups weren't saved. Edit the admin to add them.`
-                );
-            }
+            toast.success(
+                `Admin ${data.name_first} ${data.name_last} added successfully`
+            );
             setShowAddAdmin(false);
             setTempPassword(response.data.temp_password);
             setKratosRegistered(response.data.kratos_registered);
@@ -521,13 +525,15 @@ export default function AdminManagement() {
                             Manage administrator accounts and permissions
                         </p>
                     </div>
-                    <Button
-                        onClick={openAddDialog}
-                        className="gap-2 bg-brand hover:bg-brand-dark text-white"
-                    >
-                        <Plus className="size-4" />
-                        Add Admin
-                    </Button>
+                    {canAdd && (
+                        <Button
+                            onClick={openAddDialog}
+                            className="gap-2 bg-brand hover:bg-brand-dark text-white"
+                        >
+                            <Plus className="size-4" />
+                            Add Admin
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -563,7 +569,7 @@ export default function AdminManagement() {
                                     key={facility.id}
                                     value={String(facility.id)}
                                 >
-                                    {facility.name}
+                                    {locationLabel(facility)}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -583,18 +589,18 @@ export default function AdminManagement() {
                 </div>
                 <div className="card-block p-4">
                     <div className="text-sm text-gray-600 mb-1">
-                        Department Admins
+                        At Admin Locations
                     </div>
                     <div className="text-2xl font-medium text-brand">
-                        {deptAdminCount}
+                        {adminLocationCount}
                     </div>
                 </div>
                 <div className="card-block p-4">
                     <div className="text-sm text-gray-600 mb-1">
-                        Facility Admins
+                        At Institutions
                     </div>
                     <div className="text-2xl font-medium text-blue-700">
-                        {facilityAdminCount}
+                        {totalAdmins - adminLocationCount}
                     </div>
                 </div>
             </div>
@@ -620,22 +626,28 @@ export default function AdminManagement() {
                             >
                                 Clear Selection
                             </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setShowBulkResetPassword(true)}
-                            >
-                                <KeyRound className="size-4 mr-2" />
-                                Reset Passwords
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setShowBulkDelete(true)}
-                                className="text-red-600 border-red-300 hover:bg-red-50"
-                            >
-                                Delete
-                            </Button>
+                            {canEdit && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setShowBulkResetPassword(true)
+                                    }
+                                >
+                                    <KeyRound className="size-4 mr-2" />
+                                    Reset Passwords
+                                </Button>
+                            )}
+                            {canDelete && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setShowBulkDelete(true)}
+                                    className="text-red-600 border-red-300 hover:bg-red-50"
+                                >
+                                    Delete
+                                </Button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -646,13 +658,15 @@ export default function AdminManagement() {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead className="w-12">
-                                <Checkbox
-                                    checked={allOnPageSelected}
-                                    onCheckedChange={toggleSelectAll}
-                                    aria-label="Select all admins"
-                                />
-                            </TableHead>
+                            {canBulk && (
+                                <TableHead className="w-12">
+                                    <Checkbox
+                                        checked={allOnPageSelected}
+                                        onCheckedChange={toggleSelectAll}
+                                        aria-label="Select all admins"
+                                    />
+                                </TableHead>
+                            )}
                             <TableHead
                                 className="cursor-pointer"
                                 onClick={() => toggleSort('name')}
@@ -707,7 +721,7 @@ export default function AdminManagement() {
                         {error ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={7}
+                                    colSpan={columnCount}
                                     className="h-32 text-center text-destructive"
                                 >
                                     Failed to load administrators.
@@ -716,7 +730,7 @@ export default function AdminManagement() {
                         ) : isLoading ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={7}
+                                    colSpan={columnCount}
                                     className="h-32 text-center text-gray-500"
                                 >
                                     Loading administrators...
@@ -724,7 +738,10 @@ export default function AdminManagement() {
                             </TableRow>
                         ) : admins.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="h-32">
+                                <TableCell
+                                    colSpan={columnCount}
+                                    className="h-32"
+                                >
                                     <div className="flex flex-col items-center gap-2">
                                         <Users className="size-12 text-gray-300" />
                                         <p className="text-gray-500">
@@ -739,17 +756,19 @@ export default function AdminManagement() {
                                     key={admin.id}
                                     className="hover:bg-gray-50"
                                 >
-                                    <TableCell>
-                                        <Checkbox
-                                            checked={selectedAdmins.has(
-                                                admin.id
-                                            )}
-                                            onCheckedChange={() =>
-                                                toggleSelectAdmin(admin)
-                                            }
-                                            aria-label={`Select ${admin.username}`}
-                                        />
-                                    </TableCell>
+                                    {canBulk && (
+                                        <TableCell>
+                                            <Checkbox
+                                                checked={selectedAdmins.has(
+                                                    admin.id
+                                                )}
+                                                onCheckedChange={() =>
+                                                    toggleSelectAdmin(admin)
+                                                }
+                                                aria-label={`Select ${admin.username}`}
+                                            />
+                                        </TableCell>
+                                    )}
                                     <TableCell className="font-medium">
                                         {admin.name_last}, {admin.name_first}
                                     </TableCell>
@@ -776,57 +795,75 @@ export default function AdminManagement() {
                                                     openEditDialog(admin)
                                                 }
                                                 className="h-8 w-8 p-0"
-                                                title="Edit admin"
-                                            >
-                                                <Edit className="size-4" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() =>
-                                                    handleResetPassword(admin)
+                                                title={
+                                                    canEdit ||
+                                                    admin.id === user?.id
+                                                        ? 'Edit admin'
+                                                        : 'View admin'
                                                 }
-                                                className="h-8 w-8 p-0"
-                                                title="Reset password"
                                             >
-                                                <KeyRound className="size-4" />
+                                                {canEdit ||
+                                                admin.id === user?.id ? (
+                                                    <Edit className="size-4" />
+                                                ) : (
+                                                    <Eye className="size-4" />
+                                                )}
                                             </Button>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-8 w-8 p-0"
-                                                    >
-                                                        <MoreVertical className="size-4" />
-                                                        <span className="sr-only">
-                                                            More actions
-                                                        </span>
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent
-                                                    align="end"
-                                                    className="w-48"
+                                            {canEdit && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        handleResetPassword(
+                                                            admin
+                                                        )
+                                                    }
+                                                    className="h-8 w-8 p-0"
+                                                    title="Reset password"
                                                 >
-                                                    <DropdownMenuItem
-                                                        onClick={() => {
-                                                            setSelectedAdmin(
-                                                                admin
-                                                            );
-                                                            setShowDeleteDialog(
-                                                                true
-                                                            );
-                                                        }}
-                                                        className="text-red-600"
-                                                        disabled={
-                                                            admin.role ===
-                                                            UserRole.SystemAdmin
-                                                        }
+                                                    <KeyRound className="size-4" />
+                                                </Button>
+                                            )}
+                                            {canDelete && (
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger
+                                                        asChild
                                                     >
-                                                        Delete Admin
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-8 w-8 p-0"
+                                                        >
+                                                            <MoreVertical className="size-4" />
+                                                            <span className="sr-only">
+                                                                More actions
+                                                            </span>
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent
+                                                        align="end"
+                                                        className="w-48"
+                                                    >
+                                                        <DropdownMenuItem
+                                                            onClick={() => {
+                                                                setSelectedAdmin(
+                                                                    admin
+                                                                );
+                                                                setShowDeleteDialog(
+                                                                    true
+                                                                );
+                                                            }}
+                                                            className="text-red-600"
+                                                            disabled={
+                                                                admin.role ===
+                                                                UserRole.SystemAdmin
+                                                            }
+                                                        >
+                                                            Delete Admin
+                                                        </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            )}
                                         </div>
                                     </TableCell>
                                 </TableRow>
@@ -914,42 +951,6 @@ export default function AdminManagement() {
                             />
                             <FormField
                                 control={addForm.control}
-                                name="role"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Role</FormLabel>
-                                        <Select
-                                            value={field.value}
-                                            onValueChange={field.onChange}
-                                        >
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                <SelectItem
-                                                    value={
-                                                        UserRole.DepartmentAdmin
-                                                    }
-                                                >
-                                                    Department Admin
-                                                </SelectItem>
-                                                <SelectItem
-                                                    value={
-                                                        UserRole.FacilityAdmin
-                                                    }
-                                                >
-                                                    Facility Admin
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={addForm.control}
                                 name="facility_id"
                                 render={({ field }) => (
                                     <FormItem>
@@ -978,9 +979,9 @@ export default function AdminManagement() {
                                                                         facility.id
                                                                     )}
                                                                 >
-                                                                    {
-                                                                        facility.name
-                                                                    }
+                                                                    {locationLabel(
+                                                                        facility
+                                                                    )}
                                                                 </SelectItem>
                                                             )
                                                         )}
@@ -996,14 +997,21 @@ export default function AdminManagement() {
                                     </FormItem>
                                 )}
                             />
-                            {canManageDeptAdmins && (
-                                <UserGroupsField
-                                    groups={allGroupsResp?.data ?? []}
-                                    selected={addGroupIds}
-                                    onChange={setAddGroupIds}
-                                    isLoading={allGroupsLoading}
-                                />
-                            )}
+                            <FormField
+                                control={addForm.control}
+                                name="group_ids"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <UserGroupsField
+                                            groups={allGroupsResp?.data ?? []}
+                                            selected={field.value}
+                                            onChange={field.onChange}
+                                            isLoading={allGroupsLoading}
+                                        />
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
                         </div>
                         <DialogFooter>
                             <Button
@@ -1025,8 +1033,12 @@ export default function AdminManagement() {
             <FormModal
                 open={showEditAdmin}
                 onOpenChange={setShowEditAdmin}
-                title="Edit Admin"
-                description="Update administrator information"
+                title={readOnly ? 'Admin' : 'Edit Admin'}
+                description={
+                    readOnly
+                        ? "You can view this admin's account but not change it"
+                        : 'Update administrator information'
+                }
                 className="max-h-[90vh] overflow-y-auto"
                 titleClassName="text-foreground"
             >
@@ -1046,7 +1058,10 @@ export default function AdminManagement() {
                                         <FormItem>
                                             <FormLabel>First Name</FormLabel>
                                             <FormControl>
-                                                <Input {...field} />
+                                                <Input
+                                                    {...field}
+                                                    disabled={readOnly}
+                                                />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>
@@ -1059,7 +1074,10 @@ export default function AdminManagement() {
                                         <FormItem>
                                             <FormLabel>Last Name</FormLabel>
                                             <FormControl>
-                                                <Input {...field} />
+                                                <Input
+                                                    {...field}
+                                                    disabled={readOnly}
+                                                />
                                             </FormControl>
                                             <FormMessage />
                                         </FormItem>
@@ -1095,7 +1113,7 @@ export default function AdminManagement() {
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormLabel>Facility</FormLabel>
-                                            {canSwitchFac ? (
+                                            {canSwitchFac && !readOnly ? (
                                                 <>
                                                     <Select
                                                         value={field.value}
@@ -1119,9 +1137,9 @@ export default function AdminManagement() {
                                                                             facility.id
                                                                         )}
                                                                     >
-                                                                        {
-                                                                            facility.name
-                                                                        }
+                                                                        {locationLabel(
+                                                                            facility
+                                                                        )}
                                                                     </SelectItem>
                                                                 )
                                                             )}
@@ -1151,6 +1169,7 @@ export default function AdminManagement() {
                                     selected={editGroupIds ?? savedGroupIds}
                                     onChange={setEditGroupIds}
                                     isLoading={userGroupsLoading}
+                                    disabled={readOnly}
                                 />
                             )}
                         </div>
@@ -1160,11 +1179,13 @@ export default function AdminManagement() {
                                 variant="outline"
                                 onClick={() => setShowEditAdmin(false)}
                             >
-                                Cancel
+                                {readOnly ? 'Close' : 'Cancel'}
                             </Button>
-                            <Button type="submit" variant="brand">
-                                Save Changes
-                            </Button>
+                            {!readOnly && (
+                                <Button type="submit" variant="brand">
+                                    Save Changes
+                                </Button>
+                            )}
                         </DialogFooter>
                     </form>
                 </Form>

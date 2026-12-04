@@ -71,12 +71,40 @@ WHERE u.role = 'facility_admin'
   AND u.deleted_at IS NULL
 ON CONFLICT (group_id, user_id) DO NOTHING;
 
+-- Two ready-made groups with full access: Super Users to every screen, and the
+-- other to every screen but the user management ones. A site that already has
+-- a group by either name keeps it as it is. A screen added later isn't in them
+-- until it's given to them.
+WITH created AS (
+    INSERT INTO public.permission_groups (name, description) VALUES
+        ('Super Users', 'Full access to every screen, including user management'),
+        ('Super Users (No User Management)', 'Full access to every screen except Admins, User Groups, Group Permissions and Screens')
+    ON CONFLICT ((LOWER(name))) DO NOTHING
+    RETURNING id, name
+)
+INSERT INTO public.permission_group_screens (group_id, screen_name, can_add, can_edit, can_delete)
+SELECT c.id, s.name, true, true, true
+FROM created c
+CROSS JOIN public.permission_screens s
+WHERE c.name = 'Super Users' OR s.name NOT LIKE 'security\_%';
+
 -- +goose Down
 -- Admins at an A location go back to being department admins. Where each one
 -- was before isn't kept, so they all move to the first institution; a
 -- department admin sees every facility either way.
 -- +goose StatementBegin
 SET LOCAL lock_timeout = '5s';
+
+-- Groups an admin made have who made them, so a group of theirs by these
+-- names stays.
+DELETE FROM public.permission_group_users WHERE group_id IN (
+    SELECT id FROM public.permission_groups
+    WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL);
+DELETE FROM public.permission_group_screens WHERE group_id IN (
+    SELECT id FROM public.permission_groups
+    WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL);
+DELETE FROM public.permission_groups
+WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL;
 
 DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%';
 DELETE FROM public.permission_screens WHERE name LIKE 'security\_%';

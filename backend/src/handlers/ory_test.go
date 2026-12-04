@@ -149,7 +149,9 @@ func TestBulkResetRecoversUserWithNoKratosID(t *testing.T) {
 func createUserRequest(t *testing.T, srv *Server, facilityID uint, username string) (*httptest.ResponseRecorder, error) {
 	t.Helper()
 	admin := createTestUser(t, srv, "root", models.SystemAdmin, facilityID)
-	body := fmt.Sprintf(`{"user":{"username":%q,"name_first":"Cal","name_last":"Isio","email":"c@example.com","role":"facility_admin","facility_id":%d}}`, username, facilityID)
+	group, err := srv.Db.CreatePermissionGroup(admin.ID, "Staff", nil)
+	require.NoError(t, err)
+	body := fmt.Sprintf(`{"user":{"username":%q,"name_first":"Cal","name_last":"Isio","email":"c@example.com","role":"facility_admin","facility_id":%d},"group_ids":[%d]}`, username, facilityID, group.ID)
 	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
 	req = req.WithContext(context.WithValue(req.Context(), ClaimsKey, &Claims{UserID: admin.ID, Role: models.SystemAdmin}))
 	w := httptest.NewRecorder()

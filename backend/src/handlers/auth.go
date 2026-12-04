@@ -47,6 +47,12 @@ type (
 	}
 )
 
+// can reports whether the user's groups let them take action a on screen s, by
+// the rule product services use.
+func (c *Claims) can(s permissions.Screen, a permissions.Action) bool {
+	return c.identityClaims().Can(s, a)
+}
+
 // canSwitchFacility reports whether the user sees every facility: system
 // admins, and admins at an A location.
 func (c *Claims) canSwitchFacility() bool {
@@ -384,7 +390,7 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 	if user.DeactivatedAt != nil {
 		return nil, errUserDeactivated
 	}
-	featureAccess, err := srv.Db.GetFacilityFeatureAccess(user.FacilityID)
+	featureAccess, err := srv.userFeatures(&user)
 	if err != nil {
 		log.WithFields(log.Fields{"handler": "claimsForKratosID", "user_id": user.ID}).Errorf("Error resolving facility feature access: %v", err)
 		featureAccess = []models.FeatureAccess{}
@@ -409,6 +415,25 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 		EnforcedScreens: enforced,
 		LocationType:    user.Facility.LocationType,
 	}, nil
+}
+
+// userFeatures is the features the user's nav and routes offer: their
+// facility's, or for those who see every facility, those on at any
+// institution. The user must come with their facility.
+func (srv *Server) userFeatures(user *models.User) ([]models.FeatureAccess, error) {
+	if !userSeesAllFacilities(user) {
+		return srv.Db.GetFacilityFeatureAccess(user.FacilityID)
+	}
+	byFacility, err := srv.Db.GetInstitutionFeatureAccess()
+	if err != nil {
+		return nil, err
+	}
+	var features []models.FeatureAccess
+	for _, on := range byFacility {
+		features = append(features, on...)
+	}
+	slices.Sort(features)
+	return slices.Compact(features), nil
 }
 
 // userPermissions is what the user's groups let them do and which screens'

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
+import useSWR from 'swr';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import API from '@/api/api';
-import { NewUserResponse, ServerResponseOne, User } from '@/types';
+import {
+    NewUserResponse,
+    PermissionGroup,
+    ServerResponseMany,
+    ServerResponseOne,
+    User
+} from '@/types';
+import UserGroupsField from '@/pages/admin/UserGroupsField';
 import { addInstructorSchema, AddInstructorInput } from '@/lib/validation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -41,8 +49,18 @@ export function AddInstructorDialog({
 }: AddInstructorDialogProps) {
     const form = useForm<AddInstructorInput>({
         resolver: zodResolver(addInstructorSchema),
-        defaultValues: { name_first: '', name_last: '', username: '' }
+        defaultValues: {
+            name_first: '',
+            name_last: '',
+            username: '',
+            group_ids: []
+        }
     });
+    // An instructor is an admin account, so it's added in groups like any
+    // other admin.
+    const { data: groupsResp, isLoading: groupsLoading } = useSWR<
+        ServerResponseMany<PermissionGroup>
+    >(open ? '/api/permission-groups' : null);
     const [submitting, setSubmitting] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [tempPassword, setTempPassword] = useState('');
@@ -51,7 +69,12 @@ export function AddInstructorDialog({
 
     useEffect(() => {
         if (open) {
-            form.reset({ name_first: '', name_last: '', username: '' });
+            form.reset({
+                name_first: '',
+                name_last: '',
+                username: '',
+                group_ids: []
+            });
         }
     }, [open, form]);
 
@@ -68,7 +91,8 @@ export function AddInstructorDialog({
                     role: 'facility_admin',
                     facility_id: facilityId
                 },
-                provider_platforms: []
+                provider_platforms: [],
+                group_ids: formData.group_ids
             })) as ServerResponseOne<NewUserResponse>;
 
             if (response.success) {
@@ -167,6 +191,21 @@ export function AddInstructorDialog({
                                                 {...field}
                                             />
                                         </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="group_ids"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <UserGroupsField
+                                            groups={groupsResp?.data ?? []}
+                                            selected={field.value}
+                                            onChange={field.onChange}
+                                            isLoading={groupsLoading}
+                                        />
                                         <FormMessage />
                                     </FormItem>
                                 )}

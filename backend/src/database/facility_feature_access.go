@@ -28,6 +28,36 @@ func (db *DB) GetFacilityFeatureAccess(facilityID uint) ([]models.FeatureAccess,
 	return effective, err
 }
 
+// GetInstitutionFeatureAccess returns the features on at each institution, by
+// facility id.
+func (db *DB) GetInstitutionFeatureAccess() (map[uint][]models.FeatureAccess, error) {
+	catalog, err := db.FeatureCatalog()
+	if err != nil {
+		return nil, err
+	}
+	var ids []uint
+	if err := db.Model(&models.Facility{}).Where("location_type = ?", models.Institution).Pluck("id", &ids).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "facilities")
+	}
+	var rows []models.FacilityFeatureFlag
+	if err := db.Where("facility_id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "facility_feature_flags")
+	}
+	names := namesByID(catalog)
+	overrides := make(map[uint]map[models.FeatureAccess]bool, len(ids))
+	for _, id := range ids {
+		overrides[id] = map[models.FeatureAccess]bool{}
+	}
+	for _, row := range rows {
+		overrides[row.FacilityID][names[row.FeatureFlagID]] = row.Enabled
+	}
+	effective := make(map[uint][]models.FeatureAccess, len(ids))
+	for id, set := range overrides {
+		effective[id] = catalog.Effective(set)
+	}
+	return effective, nil
+}
+
 // facilityFeatures loads the catalog and one facility's overrides, and returns
 // the catalog with the features on at that facility.
 func (db *DB) facilityFeatures(facilityID uint) (models.FeatureCatalog, []models.FeatureAccess, error) {

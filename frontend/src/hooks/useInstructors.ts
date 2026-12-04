@@ -1,27 +1,19 @@
 import useSWR from 'swr';
-import { useAuth } from '@/auth/useAuth';
-import { User, UserRole, ServerResponseMany } from '@/types';
+import { Instructor, ServerResponseMany } from '@/types';
 
 /**
- * Returns the instructors the current admin may assign at a facility.
- *
- * FacilityAdmins may assign only facility admins at their own facility;
- * department (and higher) admins may assign any department- or facility-admin
- * at the facility. The role filter mirrors that rule server-side.
+ * Returns the instructors an admin may assign at a facility: its active
+ * admins, as Programs lists them for classes. Programs puts an "Unassigned"
+ * entry first, which a reschedule doesn't offer.
  */
 export function useInstructors(
     facilityId: string | number | undefined,
     enabled = true
-): User[] {
-    const { user } = useAuth();
-    const roleParam =
-        user?.role === UserRole.FacilityAdmin
-            ? 'facility_admin'
-            : 'department_admin';
-    const { data } = useSWR<ServerResponseMany<User>>(
-        enabled && user && facilityId
-            ? `/api/users?role=${roleParam}&facility_id=${facilityId}&per_page=100`
+): Instructor[] {
+    const { data } = useSWR<ServerResponseMany<Instructor>>(
+        enabled && facilityId
+            ? `/api/program-facilities/${facilityId}/instructors`
             : null
     );
-    return data?.data ?? [];
+    return (data?.data ?? []).filter((i) => i.id !== 0);
 }

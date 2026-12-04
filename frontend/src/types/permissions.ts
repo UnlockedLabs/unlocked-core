@@ -41,7 +41,11 @@ const SCREEN_LABELS = {
     program_schedule: 'schedules',
     program_enrollments: 'enrollments',
     program_attendance: 'attendance',
-    program_reports: 'reports'
+    program_reports: 'reports',
+    security_users: 'admins',
+    security_groups: 'user groups',
+    security_group_permissions: 'group permissions',
+    security_screens: 'screens'
 };
 
 export type ScreenName = keyof typeof SCREEN_LABELS;

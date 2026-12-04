@@ -13,7 +13,7 @@ import {
     programFacilityProps
 } from '@/lib/events';
 import { useFlowTimer } from '@/lib/useFlowTimer';
-import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import {
     ClassLoaderData,
     Instructor,
@@ -184,7 +184,10 @@ export function ClassManagementFormInner({
     const [showAddRoom, setShowAddRoom] = useState(false);
     const [showAddInstructor, setShowAddInstructor] = useState(false);
     // Only department and system admins create admins.
-    const canAddInstructor = !!user && canSwitchFacility(user);
+    // An instructor is an admin account, so adding one needs Add on Admins.
+    const canAddInstructor =
+        !!user &&
+        hasPermission(user, { screen: 'security_users', action: 'add' });
     const [newRoomName, setNewRoomName] = useState('');
     const [roomSelectValue, setRoomSelectValue] = useState('');
     const [pendingRoomId, setPendingRoomId] = useState<number | null>(null);
