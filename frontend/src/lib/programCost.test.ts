@@ -14,6 +14,7 @@ import {
     formatUsd,
     parseDollarsToCents,
     parseSeats,
+    rowTotalCents,
     pendingPayloads,
     rowStatusFromResponse,
     validateCostForm,
@@ -171,10 +172,10 @@ void test('computeTotals skips invalid rows and handles bulk and statewide', () 
     );
 });
 
-void test('fillAll copies the values onto every row and keeps inclusion', () => {
+void test('fillAll copies the per seat values onto every row and keeps inclusion', () => {
     const state = baseState();
     state.rows[1].included = false;
-    const rows = fillAll(state.rows, {
+    const rows = fillAll(state.rows, 'per_seat', {
         seats: '4',
         price: '100',
         amount: '900'
@@ -182,11 +183,27 @@ void test('fillAll copies the values onto every row and keeps inclusion', () => 
     assert.deepEqual(
         rows.map((r) => [r.seats, r.price, r.amount, r.included]),
         [
-            ['4', '100', '900', true],
-            ['4', '100', '900', false]
+            ['4', '100', '', true],
+            ['4', '100', '', false]
         ]
     );
     assert.equal(state.rows[0].seats, '10');
+});
+
+void test('fillAll leaves the other pricing method values as typed', () => {
+    const state = baseState();
+    const bulk = fillAll(state.rows, 'bulk', {
+        seats: '',
+        price: '',
+        amount: '900'
+    });
+    assert.deepEqual(
+        bulk.map((r) => [r.seats, r.price, r.amount]),
+        [
+            ['10', '720', '900'],
+            ['5', '720.50', '900']
+        ]
+    );
 });
 
 void test('validateCostForm accepts a valid per-facility per-seat form', () => {
@@ -423,4 +440,19 @@ void test('buildCostPatch reads the statewide fields for a statewide record', ()
     assert.deepEqual(buildCostPatch(cost, state), {
         total_amount_cents: 2000000
     });
+});
+
+void test('rowTotalCents is the record total, or null while incomplete', () => {
+    assert.equal(
+        rowTotalCents('per_seat', { seats: '10', price: '720.50', amount: '' }),
+        720500
+    );
+    assert.equal(
+        rowTotalCents('bulk', { seats: '', price: '', amount: '3600' }),
+        360000
+    );
+    assert.equal(
+        rowTotalCents('per_seat', { seats: '', price: '1', amount: '' }),
+        null
+    );
 });
