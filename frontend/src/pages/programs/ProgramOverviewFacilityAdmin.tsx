@@ -336,6 +336,12 @@ export default function ProgramOverviewFacilityAdmin() {
     );
     // program edits are statewide; sys/dept admins make them from the statewide overview
     const canEditStatewide = Boolean(user && canSwitchFacility(user));
+    // An institution admin changes only a program offered at their facility
+    // alone; one shared with other facilities is read-only to them.
+    const canChangeProgram =
+        canEditStatewide ||
+        (program?.facilities?.length === 1 &&
+            program.facilities[0].id === user?.facility?.id);
 
     if (!program) {
         return (
@@ -574,7 +580,8 @@ export default function ProgramOverviewFacilityAdmin() {
                                                         }
                                                         disabled={
                                                             archiveCheckLoading ||
-                                                            isCanvasProgram
+                                                            isCanvasProgram ||
+                                                            !canChangeProgram
                                                         }
                                                     >
                                                         <SelectTrigger className="w-[140px] h-9 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0">
@@ -611,26 +618,35 @@ export default function ProgramOverviewFacilityAdmin() {
                                                     </Select>
                                                 </span>
                                             </TooltipTrigger>
-                                            {isCanvasProgram && (
+                                            {isCanvasProgram ? (
                                                 <TooltipContent>
                                                     Managed in {sourceLabel}
                                                 </TooltipContent>
+                                            ) : (
+                                                !canChangeProgram && (
+                                                    <TooltipContent>
+                                                        Shared with other
+                                                        facilities
+                                                    </TooltipContent>
+                                                )
                                             )}
                                         </Tooltip>
                                     </div>
-                                    {!isCanvasProgram && !canEditStatewide && (
-                                        <Button
-                                            variant="outline"
-                                            className="border-gray-300 mt-5 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
-                                            onClick={() =>
-                                                setShowEditDialog(true)
-                                            }
-                                        >
-                                            <Edit className="size-4 mr-2" />
-                                            Edit Program
-                                        </Button>
-                                    )}
-                                    {!isCanvasProgram && (
+                                    {!isCanvasProgram &&
+                                        !canEditStatewide &&
+                                        canChangeProgram && (
+                                            <Button
+                                                variant="outline"
+                                                className="border-gray-300 mt-5 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                                onClick={() =>
+                                                    setShowEditDialog(true)
+                                                }
+                                            >
+                                                <Edit className="size-4 mr-2" />
+                                                Edit Program
+                                            </Button>
+                                        )}
+                                    {!isCanvasProgram && canChangeProgram && (
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button

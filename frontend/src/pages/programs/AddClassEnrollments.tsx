@@ -98,8 +98,12 @@ export default function AddClassEnrollments() {
 
     const encodedSearch = encodeURIComponent(searchQuery);
 
+    // Residents come from the class's facility, which for an admin who sees
+    // every facility isn't their own.
     const { data, isLoading } = useSWR<ServerResponseMany<User>>(
-        `/api/users?search=${encodedSearch}&page=${page}&per_page=${perPage}&order_by=${sortQuery}&role=student&cohort_id=${class_id}&include=only_unenrolled`
+        classInfo
+            ? `/api/users?search=${encodedSearch}&page=${page}&per_page=${perPage}&order_by=${sortQuery}&role=student&cohort_id=${class_id}&facility_id=${classInfo.facility_id}&include=only_unenrolled`
+            : null
     );
 
     const users = data?.data ?? [];
