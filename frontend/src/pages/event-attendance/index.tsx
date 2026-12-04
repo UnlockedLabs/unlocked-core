@@ -18,6 +18,7 @@ import {
     ServerResponseMany
 } from '@/types';
 import { ClassEventInstance } from '@/types/events';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import {
     parseLocalDay,
     formatTimeHM,
@@ -84,6 +85,17 @@ export default function EventAttendance() {
         date: string;
     }>();
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const canAdd =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_attendance', action: 'add' });
+    const canEdit =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_attendance', action: 'edit' });
+    const canChange = canAdd || canEdit;
+    // A new record needs Add; changing a saved one needs Edit.
+    const isLocked = (row: RowState) =>
+        row.attendance_id ? !canEdit : !canAdd;
     const loaderData = useLoaderData<ClassLoaderData>();
     const className = loaderData?.class?.class_name ?? '';
     const classFacilityId = loaderData?.class?.facility_id;
@@ -270,7 +282,9 @@ export default function EventAttendance() {
     function updateRow(userId: number, patch: Partial<RowState>) {
         setRows((prev) =>
             prev.map((r) =>
-                r.user_id === userId ? { ...r, ...patch, dirty: true } : r
+                r.user_id === userId && !isLocked(r)
+                    ? { ...r, ...patch, dirty: true }
+                    : r
             )
         );
     }
@@ -309,14 +323,18 @@ export default function EventAttendance() {
         const defaultCheckIn =
             scheduledTimes.check_in_at || formatTimeHM(new Date());
         setRows((prev) =>
-            prev.map((r) => ({
-                ...r,
-                status: Attendance.Present,
-                reason: '',
-                check_in_at: r.check_in_at || defaultCheckIn,
-                showNoteField: false,
-                dirty: true
-            }))
+            prev.map((r) =>
+                isLocked(r)
+                    ? r
+                    : {
+                          ...r,
+                          status: Attendance.Present,
+                          reason: '',
+                          check_in_at: r.check_in_at || defaultCheckIn,
+                          showNoteField: false,
+                          dirty: true
+                      }
+            )
         );
     }
 
@@ -399,29 +417,33 @@ export default function EventAttendance() {
                         <Breadcrumbs items={breadcrumbItems} />
                     )}
                     <PageHeader
-                        title="Take Attendance"
+                        title={canChange ? 'Take Attendance' : 'Attendance'}
                         subtitle={className}
                         meta={formattedDate}
                         actions={
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={handleMarkAllPresent}
-                                    className="border-gray-300"
-                                >
-                                    Mark All Present
-                                </Button>
-                                <Button
-                                    onClick={() => {
-                                        void handleSave();
-                                    }}
-                                    disabled={isSaving}
-                                    className="bg-brand hover:bg-brand-dark text-white gap-2"
-                                >
-                                    <Save className="size-4" />
-                                    {isSaving ? 'Saving...' : 'Save Attendance'}
-                                </Button>
-                            </>
+                            canChange && (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        onClick={handleMarkAllPresent}
+                                        className="border-gray-300"
+                                    >
+                                        Mark All Present
+                                    </Button>
+                                    <Button
+                                        onClick={() => {
+                                            void handleSave();
+                                        }}
+                                        disabled={isSaving}
+                                        className="bg-brand hover:bg-brand-dark text-white gap-2"
+                                    >
+                                        <Save className="size-4" />
+                                        {isSaving
+                                            ? 'Saving...'
+                                            : 'Save Attendance'}
+                                    </Button>
+                                </>
+                            )
                         }
                     />
 
@@ -461,7 +483,9 @@ export default function EventAttendance() {
                             Roster ({rows.length})
                         </h3>
                         <p className="text-sm text-gray-600 mt-1">
-                            Mark attendance status for each resident
+                            {canChange
+                                ? 'Mark attendance status for each resident'
+                                : "You can view this attendance but your groups don't let you change it"}
                         </p>
                     </div>
                     <TooltipProvider>
@@ -475,6 +499,7 @@ export default function EventAttendance() {
                                     <AttendanceRowCard
                                         key={row.user_id}
                                         row={row}
+                                        locked={isLocked(row)}
                                         onStatusChange={handleStatusChange}
                                         onUpdate={updateRow}
                                         scheduledTimes={scheduledTimes}
@@ -494,18 +519,20 @@ export default function EventAttendance() {
                         }
                         className="border-gray-300"
                     >
-                        Cancel
+                        {canChange ? 'Cancel' : 'Back'}
                     </Button>
-                    <Button
-                        onClick={() => {
-                            void handleSave();
-                        }}
-                        disabled={isSaving}
-                        className="bg-brand hover:bg-brand-dark text-white gap-2"
-                    >
-                        <Save className="size-4" />
-                        {isSaving ? 'Saving...' : 'Save Attendance'}
-                    </Button>
+                    {canChange && (
+                        <Button
+                            onClick={() => {
+                                void handleSave();
+                            }}
+                            disabled={isSaving}
+                            className="bg-brand hover:bg-brand-dark text-white gap-2"
+                        >
+                            <Save className="size-4" />
+                            {isSaving ? 'Saving...' : 'Save Attendance'}
+                        </Button>
+                    )}
                 </div>
             </div>
         </div>
@@ -567,11 +594,14 @@ function SummaryStatCard({
 
 function AttendanceRowCard({
     row,
+    locked,
     onStatusChange,
     onUpdate,
     errors
 }: {
     row: RowState;
+    // The admin's groups don't let them change this record.
+    locked: boolean;
     onStatusChange: (userId: number, status: Attendance) => void;
     onUpdate: (userId: number, patch: Partial<RowState>) => void;
     scheduledTimes: { check_in_at: string; check_out_at: string };
@@ -588,7 +618,10 @@ function AttendanceRowCard({
         : null;
 
     return (
-        <div className="px-4 sm:px-6 py-5 hover:bg-surface-hover/30 transition-colors">
+        <fieldset
+            disabled={locked}
+            className="min-w-0 px-4 sm:px-6 py-5 hover:bg-surface-hover/30 transition-colors disabled:opacity-60"
+        >
             <div className="flex flex-col sm:flex-row sm:items-start gap-4">
                 <div className="min-w-[70px] sm:min-w-25 shrink-0">
                     <div className="text-brand-dark font-medium">
@@ -719,7 +752,7 @@ function AttendanceRowCard({
                     />
                 </div>
             )}
-        </div>
+        </fieldset>
     );
 }
 

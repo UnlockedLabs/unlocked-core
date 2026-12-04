@@ -10,6 +10,7 @@ import {
     SquarePen
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
@@ -83,6 +84,15 @@ export function RosterTab({
     isCanvasClass = false,
     canViewAttendance
 }: RosterTabProps) {
+    const { user } = useAuth();
+    const canEnroll =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_enrollments', action: 'add' });
+    // Changing a resident's status, unenrolling and graduating are edits.
+    const canEditEnrollments =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_enrollments', action: 'edit' });
+    const canChange = !isCanvasClass && canEditEnrollments;
     const [search, setSearch] = useState('');
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [changingStatus, setChangingStatus] = useState<number | null>(null);
@@ -220,7 +230,7 @@ export function RosterTab({
                 <div className="border-b border-gray-200 px-6 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                         <div className="flex items-center gap-4">
-                            {!isCanvasClass && (
+                            {canChange && (
                                 <Checkbox
                                     checked={
                                         selectedIds.size ===
@@ -245,7 +255,7 @@ export function RosterTab({
                                 </p>
                             </div>
                         </div>
-                        {!isCanvasClass && (
+                        {!isCanvasClass && canEnroll && (
                             <Button
                                 variant="outline"
                                 className="border-gray-300"
@@ -292,7 +302,7 @@ export function RosterTab({
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
                                         <div className="flex items-center gap-6 flex-1 min-w-[260px]">
-                                            {!isCanvasClass && (
+                                            {canChange && (
                                                 <Checkbox
                                                     checked={selectedIds.has(
                                                         enrollment.id
@@ -352,7 +362,7 @@ export function RosterTab({
                                                         enrollment.created_at
                                                     ).split('T')[0]
                                                 }
-                                                {!isCanvasClass && (
+                                                {canChange && (
                                                     <Tooltip>
                                                         <TooltipTrigger asChild>
                                                             <button
@@ -405,8 +415,9 @@ export function RosterTab({
                                                 const isScheduled =
                                                     classStatus === 'Scheduled';
                                                 if (
-                                                    allowed.length === 0 &&
-                                                    !isScheduled
+                                                    !canEditEnrollments ||
+                                                    (allowed.length === 0 &&
+                                                        !isScheduled)
                                                 ) {
                                                     return (
                                                         <Badge
@@ -449,7 +460,7 @@ export function RosterTab({
                                                     </button>
                                                 );
                                             })()}
-                                            {!isCanvasClass && (
+                                            {canChange && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-gray-100 h-8 w-8 p-0">
                                                         <MoreVertical className="size-4" />
@@ -519,7 +530,7 @@ export function RosterTab({
                 </div>
             </div>
 
-            {!isCanvasClass && selectedIds.size > 0 && (
+            {canChange && selectedIds.size > 0 && (
                 <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-white border border-gray-300 rounded-lg shadow-lg px-6 py-4 z-50">
                     <div className="flex items-center gap-6">
                         <div className="text-sm">

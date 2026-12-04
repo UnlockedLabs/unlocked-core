@@ -47,7 +47,7 @@ import { cn } from '@/lib/utils';
 import { formatHistoryEntry } from '@/components/history/formatHistoryEntry';
 import { ClassManagementFormInner } from '@/pages/programs/ClassManagementForm';
 import EditProgramDialog from '@/pages/program-detail/EditProgramDialog';
-import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, hasPermission, useAuth } from '@/auth/useAuth';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -342,6 +342,12 @@ export default function ProgramOverviewFacilityAdmin() {
         canEditStatewide ||
         (program?.facilities?.length === 1 &&
             program.facilities[0].id === user?.facility?.id);
+    const can = (
+        screen: 'programs' | 'program_classes',
+        action: 'add' | 'edit' | 'delete'
+    ) => !!user && hasPermission(user, { screen, action });
+    const canEditProgram = canChangeProgram && can('programs', 'edit');
+    const canDeleteProgram = canChangeProgram && can('programs', 'delete');
 
     if (!program) {
         return (
@@ -581,7 +587,7 @@ export default function ProgramOverviewFacilityAdmin() {
                                                         disabled={
                                                             archiveCheckLoading ||
                                                             isCanvasProgram ||
-                                                            !canChangeProgram
+                                                            !canEditProgram
                                                         }
                                                     >
                                                         <SelectTrigger className="w-[140px] h-9 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0">
@@ -622,11 +628,15 @@ export default function ProgramOverviewFacilityAdmin() {
                                                 <TooltipContent>
                                                     Managed in {sourceLabel}
                                                 </TooltipContent>
+                                            ) : !canChangeProgram ? (
+                                                <TooltipContent>
+                                                    Shared with other facilities
+                                                </TooltipContent>
                                             ) : (
-                                                !canChangeProgram && (
+                                                !canEditProgram && (
                                                     <TooltipContent>
-                                                        Shared with other
-                                                        facilities
+                                                        Your groups don&apos;t
+                                                        let you change programs
                                                     </TooltipContent>
                                                 )
                                             )}
@@ -634,7 +644,7 @@ export default function ProgramOverviewFacilityAdmin() {
                                     </div>
                                     {!isCanvasProgram &&
                                         !canEditStatewide &&
-                                        canChangeProgram && (
+                                        canEditProgram && (
                                             <Button
                                                 variant="outline"
                                                 className="border-gray-300 mt-5 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
@@ -646,7 +656,7 @@ export default function ProgramOverviewFacilityAdmin() {
                                                 Edit Program
                                             </Button>
                                         )}
-                                    {!isCanvasProgram && canChangeProgram && (
+                                    {!isCanvasProgram && canDeleteProgram && (
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button
@@ -770,11 +780,13 @@ export default function ProgramOverviewFacilityAdmin() {
                                 loading={classesLoading}
                                 programId={program_id!}
                                 facilityId={facilityId ?? undefined}
+                                showAddClass={can('program_classes', 'add')}
                                 canAddClass={
                                     !!program.is_active &&
                                     !program.archived_at &&
                                     !isCanvasProgram
                                 }
+                                canEditClasses={can('program_classes', 'edit')}
                                 isCanvasProgram={isCanvasProgram}
                                 onOpenStatusModal={handleOpenStatusModal}
                                 onCreated={() => void mutateClasses()}
@@ -923,7 +935,9 @@ function ClassesTab({
     loading,
     programId,
     facilityId,
+    showAddClass,
     canAddClass,
+    canEditClasses,
     isCanvasProgram,
     onOpenStatusModal,
     onCreated
@@ -932,7 +946,11 @@ function ClassesTab({
     loading: boolean;
     programId: string;
     facilityId?: number;
+    // Whether the admin's groups let them add classes, and whether this
+    // program takes new ones.
+    showAddClass: boolean;
     canAddClass: boolean;
+    canEditClasses: boolean;
     isCanvasProgram?: boolean;
     onOpenStatusModal: (cls: Cohort) => void;
     onCreated?: () => void;
@@ -963,7 +981,7 @@ function ClassesTab({
                         All classes offered under this program
                     </p>
                 </div>
-                {!isCanvasProgram && (
+                {!isCanvasProgram && showAddClass && (
                     <Button
                         disabled={!canAddClass}
                         onClick={() => {
@@ -1005,9 +1023,11 @@ function ClassesTab({
                 <div className="p-12 text-center text-gray-500 bg-white rounded-lg border border-gray-200">
                     <BookOpen className="size-12 mx-auto mb-3 text-gray-300" />
                     <p>No classes yet</p>
-                    <p className="text-sm mt-1">
-                        Create the first class for this program
-                    </p>
+                    {showAddClass && (
+                        <p className="text-sm mt-1">
+                            Create the first class for this program
+                        </p>
+                    )}
                 </div>
             ) : (
                 <div className="card-block">
@@ -1030,7 +1050,9 @@ function ClassesTab({
                                         )
                                     }
                                     className="hover:bg-[#E2E7EA]/50"
-                                    editableStatus={!isCanvasProgram}
+                                    editableStatus={
+                                        !isCanvasProgram && canEditClasses
+                                    }
                                     showEnrollment
                                     isCanvas={isCanvasProgram}
                                 />
@@ -1106,7 +1128,9 @@ function ClassesTab({
                                         )
                                     }
                                     className="hover:bg-gray-100 bg-gray-50/50"
-                                    editableStatus={!isCanvasProgram}
+                                    editableStatus={
+                                        !isCanvasProgram && canEditClasses
+                                    }
                                     isCanvas={isCanvasProgram}
                                 />
                             ))}

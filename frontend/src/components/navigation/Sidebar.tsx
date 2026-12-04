@@ -7,9 +7,10 @@ import {
     isSysAdmin,
     handleLogout,
     isKnowledgeCenterOnly,
-    userManagementPages
+    userManagementPages,
+    hasPermission
 } from '@/auth/useAuth';
-import { FeatureAccess } from '@/types';
+import { FeatureAccess, ScreenName } from '@/types';
 import { cn } from '@/lib/utils';
 import {
     KNOWLEDGE_CENTER_INSIGHTS_PATH,
@@ -185,6 +186,9 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
     const adminPage = userManagementPages(user)[0];
+    // Links to pages the user's groups don't let them open are left out.
+    const canView = (screen: ScreenName) =>
+        hasPermission(user, { screen, action: 'view' });
 
     return (
         <>
@@ -252,7 +256,8 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 onClick={onNavigate}
             />
             {isAdministrator(user) &&
-                hasFeature(user, FeatureAccess.ProgramAccess) && (
+                hasFeature(user, FeatureAccess.ProgramAccess) &&
+                canView('program_reports') && (
                     <NavLink
                         to="/exports"
                         icon={ArrowDownTrayIcon}
@@ -278,24 +283,39 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     ])}
                     onNavigate={onNavigate}
                     items={[
-                        {
-                            to: '/programs',
-                            icon: RectangleStackIcon,
-                            label: 'Programs',
-                            active: isActive(['/programs'])
-                        },
-                        {
-                            to: '/classes',
-                            icon: AcademicCapIcon,
-                            label: 'Classes',
-                            active: isActive(['/classes', '/program-classes'])
-                        },
-                        {
-                            to: '/schedule',
-                            icon: CalendarIcon,
-                            label: 'Schedule',
-                            active: isActive(['/schedule'])
-                        },
+                        ...(canView('programs')
+                            ? [
+                                  {
+                                      to: '/programs',
+                                      icon: RectangleStackIcon,
+                                      label: 'Programs',
+                                      active: isActive(['/programs'])
+                                  }
+                              ]
+                            : []),
+                        ...(canView('program_classes')
+                            ? [
+                                  {
+                                      to: '/classes',
+                                      icon: AcademicCapIcon,
+                                      label: 'Classes',
+                                      active: isActive([
+                                          '/classes',
+                                          '/program-classes'
+                                      ])
+                                  }
+                              ]
+                            : []),
+                        ...(canView('program_schedule')
+                            ? [
+                                  {
+                                      to: '/schedule',
+                                      icon: CalendarIcon,
+                                      label: 'Schedule',
+                                      active: isActive(['/schedule'])
+                                  }
+                              ]
+                            : []),
                         {
                             to: PROGRAM_INSIGHTS_PATH,
                             icon: PresentationChartLineIcon,
