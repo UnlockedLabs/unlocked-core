@@ -8,6 +8,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { Plus, Search, GraduationCap } from 'lucide-react';
 import API from '@/api/api';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import {
     Cohort,
     ClassLoaderData,
@@ -85,6 +86,15 @@ export default function ClassEnrollmentDetails() {
     const blockEdits = isCompletedCancelledOrArchived(
         clsInfo ?? ({} as Cohort)
     );
+    const { user } = useAuth();
+    const canAddEnrollments =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_enrollments', action: 'add' });
+    // Changing a status and graduating are edits.
+    const canEditEnrollments =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_enrollments', action: 'edit' });
+    const canChangeStatus = canEditEnrollments && !blockEdits;
 
     const [searchTerm, setSearchTerm] = useState('');
     const [sortQuery, setSortQuery] = useState<string>(
@@ -374,18 +384,20 @@ export default function ClassEnrollmentDetails() {
                                 Graduate Selected
                             </Button>
                         )}
-                    <Button
-                        disabled={blockEdits}
-                        onClick={() =>
-                            void navigate(
-                                `/program-classes/${class_id}/enrollments/add`
-                            )
-                        }
-                        className="btn-gold-thin"
-                    >
-                        <Plus className="size-4" />
-                        Add Resident
-                    </Button>
+                    {canAddEnrollments && (
+                        <Button
+                            disabled={blockEdits}
+                            onClick={() =>
+                                void navigate(
+                                    `/program-classes/${class_id}/enrollments/add`
+                                )
+                            }
+                            className="btn-gold-thin"
+                        >
+                            <Plus className="size-4" />
+                            Add Resident
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -393,7 +405,7 @@ export default function ClassEnrollmentDetails() {
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                            {viewMode === 'enrolled' && (
+                            {viewMode === 'enrolled' && canEditEnrollments && (
                                 <TableHead className="w-10">
                                     <Checkbox
                                         checked={allSelected}
@@ -405,7 +417,7 @@ export default function ClassEnrollmentDetails() {
                             <TableHead>Resident ID</TableHead>
                             <TableHead>Enrollment Date</TableHead>
                             <TableHead>Status</TableHead>
-                            {viewMode === 'enrolled' && !blockEdits && (
+                            {viewMode === 'enrolled' && canChangeStatus && (
                                 <TableHead>Action</TableHead>
                             )}
                         </TableRow>
@@ -441,20 +453,21 @@ export default function ClassEnrollmentDetails() {
 
                                 return (
                                     <TableRow key={enrollment.id}>
-                                        {viewMode === 'enrolled' && (
-                                            <TableCell>
-                                                {canToggle && (
-                                                    <Checkbox
-                                                        checked={isSelected}
-                                                        onCheckedChange={() =>
-                                                            handleToggleSelection(
-                                                                enrollment.user_id
-                                                            )
-                                                        }
-                                                    />
-                                                )}
-                                            </TableCell>
-                                        )}
+                                        {viewMode === 'enrolled' &&
+                                            canEditEnrollments && (
+                                                <TableCell>
+                                                    {canToggle && (
+                                                        <Checkbox
+                                                            checked={isSelected}
+                                                            onCheckedChange={() =>
+                                                                handleToggleSelection(
+                                                                    enrollment.user_id
+                                                                )
+                                                            }
+                                                        />
+                                                    )}
+                                                </TableCell>
+                                            )}
                                         <TableCell className="font-medium text-foreground">
                                             {enrollment.name_full}
                                         </TableCell>
@@ -479,7 +492,7 @@ export default function ClassEnrollmentDetails() {
                                             </Badge>
                                         </TableCell>
                                         {viewMode === 'enrolled' &&
-                                            !blockEdits && (
+                                            canChangeStatus && (
                                                 <TableCell>
                                                     {enrollment.enrollment_status ===
                                                         EnrollmentStatus.Enrolled &&

@@ -23,6 +23,11 @@ interface SessionRowProps {
     onReschedule: () => void;
     onUndo: () => void;
     onUndoCancel: () => void;
+    // What the admin's groups let them do here.
+    canEditSchedule: boolean;
+    canTakeAttendance: boolean;
+    canEditAttendance: boolean;
+    canViewAttendance: boolean;
 }
 
 export function SessionRow({
@@ -34,7 +39,11 @@ export function SessionRow({
     onCancel,
     onReschedule,
     onUndo,
-    onUndoCancel
+    onUndoCancel,
+    canEditSchedule,
+    canTakeAttendance,
+    canEditAttendance,
+    canViewAttendance
 }: SessionRowProps) {
     const dateLabel = session.dateObj.toLocaleDateString('en-US', {
         month: 'long',
@@ -91,7 +100,22 @@ export function SessionRow({
     };
 
     const showCheckbox =
-        isUpcoming && !isCancelled && !treatAsFrom && !isCancelledReschedule;
+        canEditSchedule &&
+        isUpcoming &&
+        !isCancelled &&
+        !treatAsFrom &&
+        !isCancelledReschedule;
+    const attendanceLabel = hasAttendance
+        ? canEditAttendance
+            ? 'Edit Attendance'
+            : 'View Attendance'
+        : 'Take Attendance';
+    const showAttendance =
+        canViewAttendance &&
+        (hasAttendance || canTakeAttendance) &&
+        !isCancelled &&
+        !isUpcoming &&
+        !treatAsFrom;
     const showLineThrough = isCancelled || treatAsFrom || isCancelledReschedule;
 
     return (
@@ -216,17 +240,17 @@ export function SessionRow({
                         Missing
                     </Badge>
                 )}
-                {!isCancelled && !isUpcoming && !treatAsFrom && (
+                {showAttendance && (
                     <Button
                         size="sm"
                         variant="outline"
                         onClick={() => onNavigateToAttendance()}
                         className="border-gray-300"
                     >
-                        {hasAttendance ? 'Edit' : 'Take'} Attendance
+                        {attendanceLabel}
                     </Button>
                 )}
-                {isCancelled && isUpcoming && (
+                {canEditSchedule && isCancelled && isUpcoming && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -237,7 +261,7 @@ export function SessionRow({
                         Undo
                     </Button>
                 )}
-                {isRescheduledFrom && isUpcoming && (
+                {canEditSchedule && isRescheduledFrom && isUpcoming && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -248,7 +272,7 @@ export function SessionRow({
                         Undo
                     </Button>
                 )}
-                {isCancelledReschedule && isUpcoming && (
+                {canEditSchedule && isCancelledReschedule && isUpcoming && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -259,29 +283,33 @@ export function SessionRow({
                         Undo
                     </Button>
                 )}
-                {isRescheduledTo && isUpcoming && !isSameDateReschedule && (
-                    <>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onReschedule()}
-                            className="border-gray-300 hover:bg-gray-50"
-                        >
-                            <CalendarClock className="size-4 mr-1.5" />
-                            Reschedule
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onUndo()}
-                            className="border-gray-300 hover:bg-gray-50"
-                            title="Undo reschedule"
-                        >
-                            <Undo2 className="size-4" />
-                        </Button>
-                    </>
-                )}
-                {isUpcoming &&
+                {canEditSchedule &&
+                    isRescheduledTo &&
+                    isUpcoming &&
+                    !isSameDateReschedule && (
+                        <>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => onReschedule()}
+                                className="border-gray-300 hover:bg-gray-50"
+                            >
+                                <CalendarClock className="size-4 mr-1.5" />
+                                Reschedule
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => onUndo()}
+                                className="border-gray-300 hover:bg-gray-50"
+                                title="Undo reschedule"
+                            >
+                                <Undo2 className="size-4" />
+                            </Button>
+                        </>
+                    )}
+                {canEditSchedule &&
+                    isUpcoming &&
                     !isCancelled &&
                     !treatAsFrom &&
                     !treatAsTo &&

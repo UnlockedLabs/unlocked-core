@@ -7,7 +7,9 @@ import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import {
     Cohort,
     Facility,
+    PermissionAction,
     Program,
+    ScreenName,
     ServerResponseMany,
     SelectedClassStatus,
     externalSourceLabel
@@ -97,6 +99,13 @@ export default function ClassesPage() {
     const [programSearch, setProgramSearch] = useState('');
     const [attendanceClass, setAttendanceClass] = useState<Cohort | null>(null);
     const [showBulkCancel, setShowBulkCancel] = useState(false);
+    const can = (screen: ScreenName, action: PermissionAction) =>
+        !!user && hasPermission(user, { screen, action });
+    const canAddClass = can('program_classes', 'add');
+    const canCancelClasses = can('program_schedule', 'edit');
+    // Recording attendance needs Add; changing what's recorded needs Edit.
+    const canTakeAttendance =
+        can('program_attendance', 'add') || can('program_attendance', 'edit');
     const {
         page: currentPage,
         perPage: itemsPerPage,
@@ -275,27 +284,31 @@ export default function ClassesPage() {
                             </p>
                         </div>
                         <div className="flex gap-3">
-                            <Button
-                                variant="outline"
-                                className="border-red-300 text-red-700 hover:bg-red-50 hover:border-red-400"
-                                onClick={() => setShowBulkCancel(true)}
-                            >
-                                <CalendarOff className="size-4 mr-2" />
-                                Cancel Classes by Instructor
-                            </Button>
-                            <Button
-                                className="bg-brand-gold text-brand-dark hover:bg-brand-gold-dark gap-2"
-                                onClick={() => {
-                                    if (crossFacility) {
-                                        setShowFacilityModal(true);
-                                    } else {
-                                        setShowCreateModal(true);
-                                    }
-                                }}
-                            >
-                                <Plus className="size-5" />
-                                Create New Class
-                            </Button>
+                            {canCancelClasses && (
+                                <Button
+                                    variant="outline"
+                                    className="border-red-300 text-red-700 hover:bg-red-50 hover:border-red-400"
+                                    onClick={() => setShowBulkCancel(true)}
+                                >
+                                    <CalendarOff className="size-4 mr-2" />
+                                    Cancel Classes by Instructor
+                                </Button>
+                            )}
+                            {canAddClass && (
+                                <Button
+                                    className="bg-brand-gold text-brand-dark hover:bg-brand-gold-dark gap-2"
+                                    onClick={() => {
+                                        if (crossFacility) {
+                                            setShowFacilityModal(true);
+                                        } else {
+                                            setShowCreateModal(true);
+                                        }
+                                    }}
+                                >
+                                    <Plus className="size-5" />
+                                    Create New Class
+                                </Button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -473,8 +486,10 @@ export default function ClassesPage() {
                                                 `/program-classes/${cls.id}/detail`
                                             )
                                         }
-                                        onAttendance={() =>
-                                            setAttendanceClass(cls)
+                                        onAttendance={
+                                            canTakeAttendance
+                                                ? () => setAttendanceClass(cls)
+                                                : undefined
                                         }
                                     />
                                 ))
@@ -704,7 +719,8 @@ function ClassRow({
     cls: Cohort;
     showFacility: boolean;
     onClick?: () => void;
-    onAttendance: () => void;
+    // Unset when the admin's groups don't let them take attendance.
+    onAttendance?: () => void;
 }) {
     const schedule = getClassSchedule(cls);
     const today = isClassToday(cls);
@@ -821,19 +837,21 @@ function ClassRow({
                 )}
             </td>
             <td className="px-6 py-4">
-                {!isCanvas && cls.status === SelectedClassStatus.Active && (
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-brand text-brand hover:bg-brand hover:text-white"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onAttendance();
-                        }}
-                    >
-                        Take Attendance
-                    </Button>
-                )}
+                {!isCanvas &&
+                    onAttendance &&
+                    cls.status === SelectedClassStatus.Active && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-brand text-brand hover:bg-brand hover:text-white"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onAttendance();
+                            }}
+                        >
+                            Take Attendance
+                        </Button>
+                    )}
             </td>
         </tr>
     );
