@@ -206,7 +206,7 @@ export type AddInstructorInput = z.infer<typeof addInstructorSchema>;
 export const facilitySchema = z.object({
     name: requiredString('Facility name'),
     timezone: requiredString('Timezone'),
-    location_type: z.enum(['I', 'O'])
+    location_type: z.enum(['I', 'A'])
 });
 
 export type FacilityInput = z.infer<typeof facilitySchema>;

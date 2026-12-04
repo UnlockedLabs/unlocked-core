@@ -91,9 +91,9 @@ func TestUpdateFacilityHandler(t *testing.T) {
 	})
 }
 
-// Residents, programs and classes belong to institutions, so lists leave out O
+// Residents, programs and classes belong to institutions, so lists leave out A
 // locations unless they ask for every location, and a location in use can't
-// become one.
+// become one. Only system admins choose a location's type.
 func TestFacilityLocationTypes(t *testing.T) {
 	env = SetupTestEnv(t)
 	defer env.CleanupTestEnv()
@@ -101,7 +101,7 @@ func TestFacilityLocationTypes(t *testing.T) {
 
 	office, err := env.CreateTestFacility("Central Office")
 	require.NoError(t, err)
-	require.NoError(t, env.DB.Model(office).Update("location_type", models.OtherLocation).Error)
+	require.NoError(t, env.DB.Model(office).Update("location_type", models.AdminLocation).Error)
 	withResidents, err := env.CreateTestFacility("North")
 	require.NoError(t, err)
 	_, err = env.CreateTestUser("northres", models.Student, withResidents.ID, "N1")
@@ -128,40 +128,81 @@ func TestFacilityLocationTypes(t *testing.T) {
 		require.NoError(t, env.DB.First(&f, id).Error)
 		return f.LocationType
 	}
-	update := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
+	updateAs := func(claims *handlers.Claims, f *models.Facility, location models.LocationType) *Response[models.Facility] {
 		body := models.Facility{Name: f.Name, Timezone: f.Timezone, LocationType: location}
 		return NewRequest[models.Facility](env.Client, t, http.MethodPatch, fmt.Sprintf("/api/facilities/%d", f.ID), body).
-			WithTestClaims(admin).Do()
+			WithTestClaims(claims).Do()
+	}
+	update := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
+		return updateAs(admin, f, location)
 	}
 
-	t.Run("lists leave out O locations", func(t *testing.T) {
+	t.Run("lists leave out A locations", func(t *testing.T) {
 		types := listed("/api/facilities?per_page=100")
 		require.NotContains(t, types, "Central Office")
 		require.Equal(t, models.Institution, types["North"])
 	})
 	t.Run("all_locations includes them", func(t *testing.T) {
-		require.Equal(t, models.OtherLocation, listed("/api/facilities?per_page=100&all_locations=true")["Central Office"])
+		require.Equal(t, models.AdminLocation, listed("/api/facilities?per_page=100&all_locations=true")["Central Office"])
 	})
 	t.Run("an update that doesn't name a type keeps it", func(t *testing.T) {
 		update(office, "").ExpectStatus(http.StatusOK)
-		require.Equal(t, models.OtherLocation, locationType(office.ID))
+		require.Equal(t, models.AdminLocation, locationType(office.ID))
 	})
-	t.Run("a location with residents can't become O", func(t *testing.T) {
-		update(withResidents, models.OtherLocation).ExpectStatus(http.StatusBadRequest)
+	t.Run("a location with residents can't become A", func(t *testing.T) {
+		update(withResidents, models.AdminLocation).ExpectStatus(http.StatusBadRequest)
 		require.Equal(t, models.Institution, locationType(withResidents.ID))
 	})
-	t.Run("a location with programs can't become O", func(t *testing.T) {
-		update(withPrograms, models.OtherLocation).ExpectStatus(http.StatusBadRequest)
+	t.Run("a location with programs can't become A", func(t *testing.T) {
+		update(withPrograms, models.AdminLocation).ExpectStatus(http.StatusBadRequest)
 		require.Equal(t, models.Institution, locationType(withPrograms.ID))
 	})
-	t.Run("an unused location can become O and back", func(t *testing.T) {
-		update(empty, models.OtherLocation).ExpectStatus(http.StatusOK)
-		require.Equal(t, models.OtherLocation, locationType(empty.ID))
+	t.Run("an unused location can become A and back", func(t *testing.T) {
+		update(empty, models.AdminLocation).ExpectStatus(http.StatusOK)
+		require.Equal(t, models.AdminLocation, locationType(empty.ID))
 		update(empty, models.Institution).ExpectStatus(http.StatusOK)
 		require.Equal(t, models.Institution, locationType(empty.ID))
 	})
 	t.Run("an unknown type is refused", func(t *testing.T) {
 		update(empty, "X").ExpectStatus(http.StatusBadRequest)
 		require.Equal(t, models.Institution, locationType(empty.ID))
+	})
+	t.Run("only system admins choose a location's type", func(t *testing.T) {
+		officeAdmin, err := env.CreateTestUser("officeadmin", models.FacilityAdmin, office.ID, "")
+		require.NoError(t, err)
+		claims := &handlers.Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office.ID, LocationType: models.AdminLocation}
+		create := func(name string, location models.LocationType) *Response[models.Facility] {
+			body := models.Facility{Name: name, Timezone: "America/Chicago", LocationType: location}
+			return NewRequest[models.Facility](env.Client, t, http.MethodPost, "/api/facilities", body).WithTestClaims(claims).Do()
+		}
+
+		create("East", models.Institution).ExpectStatus(http.StatusCreated)
+		create("Regional Office", models.AdminLocation).ExpectStatus(http.StatusForbidden)
+		updateAs(claims, empty, models.Institution).ExpectStatus(http.StatusOK)
+		updateAs(claims, empty, "").ExpectStatus(http.StatusOK)
+		updateAs(claims, empty, models.AdminLocation).ExpectStatus(http.StatusForbidden)
+		require.Equal(t, models.Institution, locationType(empty.ID))
+		updateAs(claims, office, models.Institution).ExpectStatus(http.StatusForbidden)
+		require.Equal(t, models.AdminLocation, locationType(office.ID))
+	})
+	t.Run("Feature Control and the engagement comparison leave them out", func(t *testing.T) {
+		args := models.QueryContext{Ctx: t.Context()}
+		overview, err := env.DB.GetFacilityFeatureOverview(&args, nil, nil)
+		require.NoError(t, err)
+		var overviewIDs []uint
+		for _, row := range overview {
+			overviewIDs = append(overviewIDs, row.FacilityID)
+		}
+		require.Contains(t, overviewIDs, withResidents.ID)
+		require.NotContains(t, overviewIDs, office.ID)
+
+		engagement, err := env.DB.GetFacilityEngagementComparison(&args, nil, nil)
+		require.NoError(t, err)
+		var engagementIDs []uint
+		for _, row := range engagement {
+			engagementIDs = append(engagementIDs, row.FacilityID)
+		}
+		require.Contains(t, engagementIDs, withResidents.ID)
+		require.NotContains(t, engagementIDs, office.ID)
 	})
 }

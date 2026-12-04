@@ -66,11 +66,11 @@ func TestSingleUserActionsStayWithinReach(t *testing.T) {
 	}
 }
 
-// createOtherLocation adds an O location, such as a central office.
-func createOtherLocation(t *testing.T, srv *Server, name string) uint {
+// createAdminLocation adds an A location, such as a central office.
+func createAdminLocation(t *testing.T, srv *Server, name string) uint {
 	t.Helper()
 	id := createTestFacility(t, srv, name)
-	require.NoError(t, srv.Db.Model(&models.Facility{}).Where("id = ?", id).Update("location_type", models.OtherLocation).Error)
+	require.NoError(t, srv.Db.Model(&models.Facility{}).Where("id = ?", id).Update("location_type", models.AdminLocation).Error)
 	return id
 }
 
@@ -81,12 +81,12 @@ func TestSeesAllFacilities(t *testing.T) {
 		want     bool
 	}{
 		{models.SystemAdmin, models.Institution, true},
-		{models.SystemAdmin, models.OtherLocation, true},
+		{models.SystemAdmin, models.AdminLocation, true},
 		{models.DepartmentAdmin, models.Institution, true},
 		{models.FacilityAdmin, models.Institution, false},
-		{models.FacilityAdmin, models.OtherLocation, true},
+		{models.FacilityAdmin, models.AdminLocation, true},
 		{models.Student, models.Institution, false},
-		{models.Student, models.OtherLocation, false},
+		{models.Student, models.AdminLocation, false},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.role)+"/"+string(tt.location), func(t *testing.T) {
@@ -96,16 +96,16 @@ func TestSeesAllFacilities(t *testing.T) {
 	}
 }
 
-// An admin at an O location reaches admins and residents at every facility,
+// An admin at an A location reaches admins and residents at every facility,
 // but not system admins, and admins at an institution can't reach them.
-func TestOtherLocationAdminsReachEveryFacility(t *testing.T) {
+func TestAdminLocationAdminsReachEveryFacility(t *testing.T) {
 	srv := newTestingServer()
 	north := createTestFacility(t, srv, "North")
-	office := createOtherLocation(t, srv, "Central Office")
+	office := createAdminLocation(t, srv, "Central Office")
 	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
 	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
 	callers := map[string]*Claims{
-		"office admin": {UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.OtherLocation},
+		"office admin": {UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation},
 		"north admin":  {UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution},
 	}
 	targets := map[string]*models.User{
@@ -134,7 +134,7 @@ func TestAdminListFollowsReach(t *testing.T) {
 	srv.register(srv.registerUserRoutes)
 	north := createTestFacility(t, srv, "North")
 	south := createTestFacility(t, srv, "South")
-	office := createOtherLocation(t, srv, "Central Office")
+	office := createAdminLocation(t, srv, "Central Office")
 	root := createTestUser(t, srv, "root", models.SystemAdmin, north)
 	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
 	southAdmin := createTestUser(t, srv, "southadmin", models.FacilityAdmin, south)
@@ -150,7 +150,7 @@ func TestAdminListFollowsReach(t *testing.T) {
 	}{
 		{"a system admin sees every admin", Claims{UserID: root.ID, Role: models.SystemAdmin, FacilityID: north}, models.SystemAdmin,
 			[]uint{root.ID, northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
-		{"an office admin sees every admin but system admins", Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.OtherLocation}, models.FacilityAdmin,
+		{"an office admin sees every admin but system admins", Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation}, models.FacilityAdmin,
 			[]uint{northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
 		{"a facility admin sees their facility's admins", Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}, models.FacilityAdmin,
 			[]uint{northAdmin.ID}},
@@ -171,6 +171,56 @@ func TestAdminListFollowsReach(t *testing.T) {
 				}
 			}
 			assert.ElementsMatch(t, tt.want, got)
+		})
+	}
+}
+
+// An A location holds staff, so residents can't be created at one or moved
+// to one.
+func TestResidentsBelongToInstitutions(t *testing.T) {
+	srv := newTestingServer()
+	srv.register(srv.registerUserRoutes)
+	north := createTestFacility(t, srv, "North")
+	south := createTestFacility(t, srv, "South")
+	office := createAdminLocation(t, srv, "Central Office")
+	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
+	claims := Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation}
+	resident := createTestUser(t, srv, "northres", models.Student, north)
+	edited := func(facility uint) map[string]any {
+		return map[string]any{"username": resident.Username, "name_first": resident.NameFirst, "name_last": resident.NameLast,
+			"role": models.Student, "facility_id": facility, "doc_id": "3001"}
+	}
+
+	newResident := func(username, docID string, facility uint) map[string]any {
+		return map[string]any{"user": map[string]any{
+			"username": username, "name_first": "Pat", "name_last": "Lee", "role": models.Student, "facility_id": facility, "doc_id": docID,
+		}}
+	}
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   any
+		want   int
+	}{
+		{"create at an institution", http.MethodPost, "/api/users", newResident("resnorth", "2001", north), http.StatusCreated},
+		{"create at an A location", http.MethodPost, "/api/users", newResident("resoffice", "2002", office), http.StatusBadRequest},
+		{"bulk create at an institution", http.MethodPost, "/api/users/bulk/create?facility_id=" + strconv.Itoa(int(north)),
+			[]models.ValidatedUserRow{{RowNumber: 1, FirstName: "Sam", LastName: "Ray", ResidentID: "1001", Username: "samnorth"}}, http.StatusOK},
+		{"bulk create at an A location", http.MethodPost, "/api/users/bulk/create?facility_id=" + strconv.Itoa(int(office)),
+			[]models.ValidatedUserRow{{RowNumber: 1, FirstName: "Sam", LastName: "Ray", ResidentID: "1002", Username: "samoffice"}}, http.StatusBadRequest},
+		{"edit onto an institution", http.MethodPatch, "/api/users/" + strconv.Itoa(int(resident.ID)), edited(south), http.StatusOK},
+		{"edit onto an A location", http.MethodPatch, "/api/users/" + strconv.Itoa(int(resident.ID)), edited(office), http.StatusBadRequest},
+		{"transfer to an A location", http.MethodPatch, "/api/users/resident-transfer",
+			map[string]int{"user_id": int(resident.ID), "trans_facility_id": int(office), "curr_facility_id": int(north)}, http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, err := json.Marshal(tt.body)
+			require.NoError(t, err)
+			rec := httptest.NewRecorder()
+			srv.Mux.ServeHTTP(rec, featureControlRequest(t, tt.method, tt.path, string(body), claims))
+			assert.Equal(t, tt.want, rec.Code, rec.Body.String())
 		})
 	}
 }

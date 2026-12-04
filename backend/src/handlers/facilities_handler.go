@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -83,6 +84,10 @@ func (srv *Server) handleCreateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if facility.LocationType == models.AdminLocation && claims.Role != models.SystemAdmin {
+		return newLocationTypeForbiddenError()
+	}
 	err = srv.WithUserContext(r).CreateFacility(&facility)
 	if err != nil {
 		log.add("facility_name", facility.Name)
@@ -102,8 +107,18 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
-	if facility.LocationType == models.OtherLocation {
-		if err := srv.checkCanBeOtherLocation(r.Context(), uint(id)); err != nil {
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if facility.LocationType != "" && claims.Role != models.SystemAdmin {
+		current, err := srv.Db.GetFacilityByID(id)
+		if err != nil {
+			return newDatabaseServiceError(err)
+		}
+		if facility.LocationType != current.LocationType {
+			return newLocationTypeForbiddenError()
+		}
+	}
+	if facility.LocationType == models.AdminLocation {
+		if err := srv.checkCanBeAdminLocation(r.Context(), uint(id)); err != nil {
 			return err
 		}
 	}
@@ -115,10 +130,16 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 	return writeJsonResponse(w, http.StatusOK, "facility updated successfully")
 }
 
-// checkCanBeOtherLocation refuses making a facility an O location while
+// newLocationTypeForbiddenError refuses an admin other than a system admin who
+// tries to choose a location's type: an A location sees every facility.
+func newLocationTypeForbiddenError() error {
+	return NewServiceError(errors.New("only system admins set location types"), http.StatusForbidden, "Only system admins can choose a location's type")
+}
+
+// checkCanBeAdminLocation refuses making a facility an A location while
 // residents, programs or classes belong to it: they belong to institutions,
-// and every admin at an O location sees every facility.
-func (srv *Server) checkCanBeOtherLocation(ctx context.Context, id uint) error {
+// and every admin at an A location sees every facility.
+func (srv *Server) checkCanBeAdminLocation(ctx context.Context, id uint) error {
 	stats, err := srv.Db.GetUserStats(ctx, &id)
 	if err != nil {
 		return newDatabaseServiceError(err)

@@ -249,6 +249,11 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	if invalidUser != "" {
 		return newBadRequestServiceError(errors.New("invalid user"), invalidUser)
 	}
+	if reqForm.User.Role == models.Student {
+		if err := srv.requireInstitution(reqForm.User.FacilityID); err != nil {
+			return err
+		}
+	}
 
 	reqForm.User.DocID = models.NilIfBlank(strings.TrimSpace(models.FormatNullableString(reqForm.User.DocID)))
 	if invalidDocID := validateResidentID(reqForm.User.Role, models.FormatNullableString(reqForm.User.DocID)); invalidDocID != "" {
@@ -383,6 +388,11 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 	}
 	if !claims.canSwitchFacility() {
 		user.FacilityID = toUpdate.FacilityID
+	}
+	if toUpdate.Role == models.Student && user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
+		if err := srv.requireInstitution(user.FacilityID); err != nil {
+			return err
+		}
 	}
 	// Casing is fixed at creation; even a same-identity resubmission must not
 	// silently re-case the stored value via UpdateStruct below.
@@ -656,6 +666,19 @@ func (srv *Server) handleResidentVerification(w http.ResponseWriter, r *http.Req
 	return writeJsonResponse(w, http.StatusOK, transferNotes)
 }
 
+// requireInstitution refuses a facility that isn't an institution: residents
+// belong to institutions, and an A location holds only staff.
+func (srv *Server) requireInstitution(facilityID uint) error {
+	facility, err := srv.Db.GetFacilityByID(int(facilityID))
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if facility.LocationType != models.Institution {
+		return newBadRequestServiceError(nil, "Residents can only be at an institution")
+	}
+	return nil
+}
+
 func (srv *Server) handleResidentTransfer(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
 	var transRequest struct {
@@ -678,8 +701,8 @@ func (srv *Server) handleResidentTransfer(w http.ResponseWriter, r *http.Request
 	if user.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot transfer deactivated user"), "User is deactivated")
 	}
-	if _, err := srv.Db.GetFacilityByID(transRequest.TransFacilityID); err != nil {
-		return newDatabaseServiceError(err)
+	if err := srv.requireInstitution(uint(transRequest.TransFacilityID)); err != nil {
+		return err
 	}
 	// Programs goes first, and ending the enrollments again changes nothing,
 	// so a transfer that fails after this is finished by trying again.
@@ -872,6 +895,9 @@ func (srv *Server) handleBulkCreate(w http.ResponseWriter, r *http.Request, log 
 
 	facilityID, err := srv.requireFacilityID(r)
 	if err != nil {
+		return err
+	}
+	if err := srv.requireInstitution(facilityID); err != nil {
 		return err
 	}
 

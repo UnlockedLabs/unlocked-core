@@ -19,7 +19,7 @@ function canOpen(
     features?: FeatureAccess[]
 ): boolean {
     // Department admin pages are for everyone who sees every facility,
-    // including admins at an O location.
+    // including admins at an A location.
     const allSeeing =
         allowedRoles?.includes(UserRole.DepartmentAdmin) &&
         canSwitchFacility(user);

@@ -519,7 +519,7 @@ func bucketLoginsByDay(activities []models.LoginActivity) []models.DailyLoginCou
 
 func (db *DB) GetFacilityEngagementComparison(args *models.QueryContext, start, end *time.Time) ([]models.FacilityEngagement, error) {
 	facilities := make([]models.Facility, 0)
-	if err := db.WithContext(args.Ctx).Order("name ASC").Find(&facilities).Error; err != nil {
+	if err := db.WithContext(args.Ctx).Where("location_type = ?", models.Institution).Order("name ASC").Find(&facilities).Error; err != nil {
 		return nil, newGetRecordsDBError(err, "facilities")
 	}
 

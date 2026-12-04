@@ -13,7 +13,7 @@ import {
     Building2
 } from 'lucide-react';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, isSysAdmin } from '@/auth/useAuth';
 import type { ServerResponseMany } from '../../types/server';
 import type { LocationType } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,7 @@ const DEFAULT_TIMEZONE = 'America/New_York';
 
 const LOCATION_TYPES: { value: LocationType; label: string }[] = [
     { value: 'I', label: 'Institution' },
-    { value: 'O', label: 'Other' }
+    { value: 'A', label: 'Admin' }
 ];
 
 function getLocationTypeLabel(type: LocationType): string {
@@ -117,6 +117,8 @@ export default function FacilityManagement() {
 
     const { user } = useAuth();
     const canDeleteFacilities = user ? canSwitchFacility(user) : false;
+    // The server lets only system admins choose a location's type.
+    const canSetLocationType = user ? isSysAdmin(user) : false;
 
     const [showAddFacility, setShowAddFacility] = useState(false);
     const [showEditFacility, setShowEditFacility] = useState(false);
@@ -509,41 +511,53 @@ export default function FacilityManagement() {
                                         </FormItem>
                                     )}
                                 />
-                                <FormField
-                                    control={addForm.control}
-                                    name="location_type"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Location Type</FormLabel>
-                                            <Select
-                                                value={field.value}
-                                                onValueChange={field.onChange}
-                                            >
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    {LOCATION_TYPES.map((t) => (
-                                                        <SelectItem
-                                                            key={t.value}
-                                                            value={t.value}
-                                                        >
-                                                            {t.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormDescription>
-                                                Admins at an Other location,
-                                                such as a central office, see
-                                                every facility.
-                                            </FormDescription>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                {canSetLocationType && (
+                                    <FormField
+                                        control={addForm.control}
+                                        name="location_type"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>
+                                                    Location Type
+                                                </FormLabel>
+                                                <Select
+                                                    value={field.value}
+                                                    onValueChange={
+                                                        field.onChange
+                                                    }
+                                                >
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {LOCATION_TYPES.map(
+                                                            (t) => (
+                                                                <SelectItem
+                                                                    key={
+                                                                        t.value
+                                                                    }
+                                                                    value={
+                                                                        t.value
+                                                                    }
+                                                                >
+                                                                    {t.label}
+                                                                </SelectItem>
+                                                            )
+                                                        )}
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormDescription>
+                                                    Admins at an Admin location,
+                                                    such as a central office,
+                                                    see every facility.
+                                                </FormDescription>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
                                 <FormField
                                     control={addForm.control}
                                     name="timezone"
@@ -628,41 +642,53 @@ export default function FacilityManagement() {
                                         </FormItem>
                                     )}
                                 />
-                                <FormField
-                                    control={editForm.control}
-                                    name="location_type"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Location Type</FormLabel>
-                                            <Select
-                                                value={field.value}
-                                                onValueChange={field.onChange}
-                                            >
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    {LOCATION_TYPES.map((t) => (
-                                                        <SelectItem
-                                                            key={t.value}
-                                                            value={t.value}
-                                                        >
-                                                            {t.label}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormDescription>
-                                                Admins at an Other location,
-                                                such as a central office, see
-                                                every facility.
-                                            </FormDescription>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                {canSetLocationType && (
+                                    <FormField
+                                        control={editForm.control}
+                                        name="location_type"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>
+                                                    Location Type
+                                                </FormLabel>
+                                                <Select
+                                                    value={field.value}
+                                                    onValueChange={
+                                                        field.onChange
+                                                    }
+                                                >
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {LOCATION_TYPES.map(
+                                                            (t) => (
+                                                                <SelectItem
+                                                                    key={
+                                                                        t.value
+                                                                    }
+                                                                    value={
+                                                                        t.value
+                                                                    }
+                                                                >
+                                                                    {t.label}
+                                                                </SelectItem>
+                                                            )
+                                                        )}
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormDescription>
+                                                    Admins at an Admin location,
+                                                    such as a central office,
+                                                    see every facility.
+                                                </FormDescription>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
                                 <FormField
                                     control={editForm.control}
                                     name="timezone"
