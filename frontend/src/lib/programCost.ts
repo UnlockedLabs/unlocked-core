@@ -142,13 +142,27 @@ function readAmounts(method: PricingMethod, v: CostValues): Amounts {
     };
 }
 
-export function fillAll(rows: FacilityRow[], v: CostValues): FacilityRow[] {
-    return rows.map((r) => ({
-        ...r,
-        seats: v.seats,
-        price: v.price,
-        amount: v.amount
-    }));
+/** What one record costs in all, or null while its inputs are incomplete. */
+export function rowTotalCents(
+    method: PricingMethod,
+    v: CostValues
+): number | null {
+    const a = readAmounts(method, v);
+    return a.ok ? a.totalCents : null;
+}
+
+/** Copies the values the pricing method uses onto every row, leaving the
+ * other method's values as the user typed them. */
+export function fillAll(
+    rows: FacilityRow[],
+    method: PricingMethod,
+    v: CostValues
+): FacilityRow[] {
+    return rows.map((r) =>
+        method === 'bulk'
+            ? { ...r, amount: v.amount }
+            : { ...r, seats: v.seats, price: v.price }
+    );
 }
 
 interface RecordSource {
