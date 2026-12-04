@@ -23,6 +23,7 @@ export interface ProviderPlatform {
     state: ProviderPlatformState;
     type: ProviderPlatformType;
     oidc_id: number;
+    external_auth_provider_id?: string;
 }
 
 export interface ProviderUser {
