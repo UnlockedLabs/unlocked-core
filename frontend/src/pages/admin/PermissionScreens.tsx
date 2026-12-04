@@ -4,9 +4,14 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Edit, Plus } from 'lucide-react';
+import { ArrowLeft, Edit, Eye, Plus } from 'lucide-react';
 import API from '@/api/api';
-import { PermissionScreen, ServerResponseMany } from '@/types';
+import { hasPermission, isSysAdmin, useAuth } from '@/auth/useAuth';
+import {
+    PermissionAction,
+    PermissionScreen,
+    ServerResponseMany
+} from '@/types';
 import {
     Column,
     ConfirmDialog,
@@ -49,9 +54,20 @@ const defaultTitle = (name: string) =>
         .join(' ');
 
 // Every screen groups can be given, with the switch that starts checking
-// admins' permissions on it.
+// admins' permissions on it. Admins add and rename screens as their own
+// groups allow; only system admins turn the switch, since turning it off
+// widens access.
 export default function PermissionScreens() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'security_screens', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
+    const canSwitch = !!user && isSysAdmin(user);
+    const canViewGroups =
+        !!user &&
+        hasPermission(user, { screen: 'security_groups', action: 'view' });
     const [editing, setEditing] = useState<PermissionScreen | null>(null);
     const [switching, setSwitching] = useState<PermissionScreen | null>(null);
     const [showAdd, setShowAdd] = useState(false);
@@ -65,7 +81,7 @@ export default function PermissionScreens() {
     const { data: availableResp, mutate: mutateAvailable } = useSWR<
         ServerResponseMany<string>,
         Error
-    >('/api/permission-screens/available');
+    >(canAdd ? '/api/permission-screens/available' : null);
     const available = availableResp?.data ?? [];
     const noneToAdd = availableResp !== undefined && available.length === 0;
 
@@ -169,11 +185,20 @@ export default function PermissionScreens() {
             headerClassName: 'w-36 text-center',
             className: 'text-center',
             render: (screen) => (
-                <Switch
-                    aria-label={`Permissions on for ${screen.title}`}
-                    checked={screen.enforced}
-                    onCheckedChange={() => setSwitching(screen)}
-                />
+                <span
+                    title={
+                        canSwitch
+                            ? undefined
+                            : 'Only system admins can turn permissions on or off'
+                    }
+                >
+                    <Switch
+                        aria-label={`Permissions on for ${screen.title}`}
+                        checked={screen.enforced}
+                        disabled={!canSwitch}
+                        onCheckedChange={() => setSwitching(screen)}
+                    />
+                </span>
             )
         },
         {
@@ -187,11 +212,15 @@ export default function PermissionScreens() {
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0"
-                        title="Edit Screen"
-                        aria-label={`Edit ${screen.title}`}
+                        title={canEdit ? 'Edit Screen' : 'View Screen'}
+                        aria-label={`${canEdit ? 'Edit' : 'View'} ${screen.title}`}
                         onClick={() => openEdit(screen)}
                     >
-                        <Edit className="size-4" />
+                        {canEdit ? (
+                            <Edit className="size-4" />
+                        ) : (
+                            <Eye className="size-4" />
+                        )}
                     </Button>
                 </div>
             )
@@ -205,21 +234,27 @@ export default function PermissionScreens() {
                 subtitle="The parts of the app that groups control. While a screen is off, every admin keeps the access they have today, so turn it on once its groups are set up."
                 actions={
                     <>
-                        <Button
-                            variant="outline"
-                            onClick={() => void navigate('/permission-groups')}
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to User Groups
-                        </Button>
-                        <Button
-                            variant="brand"
-                            disabled={available.length === 0}
-                            onClick={openAdd}
-                        >
-                            <Plus className="size-4" />
-                            Add Screen
-                        </Button>
+                        {canViewGroups && (
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    void navigate('/permission-groups')
+                                }
+                            >
+                                <ArrowLeft className="size-4" />
+                                Back to User Groups
+                            </Button>
+                        )}
+                        {canAdd && (
+                            <Button
+                                variant="brand"
+                                disabled={available.length === 0}
+                                onClick={openAdd}
+                            >
+                                <Plus className="size-4" />
+                                Add Screen
+                            </Button>
+                        )}
                     </>
                 }
             />
@@ -345,7 +380,12 @@ export default function PermissionScreens() {
             <FormModal
                 open={editing !== null}
                 onOpenChange={(open) => !open && setEditing(null)}
-                title="Edit Screen"
+                title={canEdit ? 'Edit Screen' : 'Screen'}
+                description={
+                    canEdit
+                        ? undefined
+                        : 'You can view this screen but not change it'
+                }
                 titleClassName="text-foreground"
             >
                 <Form {...form}>
@@ -363,7 +403,10 @@ export default function PermissionScreens() {
                                     <FormItem>
                                         <FormLabel>Screen Name</FormLabel>
                                         <FormControl>
-                                            <Input {...field} />
+                                            <Input
+                                                {...field}
+                                                disabled={!canEdit}
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -376,7 +419,10 @@ export default function PermissionScreens() {
                                     <FormItem>
                                         <FormLabel>Description</FormLabel>
                                         <FormControl>
-                                            <Textarea {...field} />
+                                            <Textarea
+                                                {...field}
+                                                disabled={!canEdit}
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -389,15 +435,17 @@ export default function PermissionScreens() {
                                 variant="outline"
                                 onClick={() => setEditing(null)}
                             >
-                                Cancel
+                                {canEdit ? 'Cancel' : 'Close'}
                             </Button>
-                            <Button
-                                type="submit"
-                                variant="brand"
-                                disabled={form.formState.isSubmitting}
-                            >
-                                Save
-                            </Button>
+                            {canEdit && (
+                                <Button
+                                    type="submit"
+                                    variant="brand"
+                                    disabled={form.formState.isSubmitting}
+                                >
+                                    Save
+                                </Button>
+                            )}
                         </DialogFooter>
                     </form>
                 </Form>
