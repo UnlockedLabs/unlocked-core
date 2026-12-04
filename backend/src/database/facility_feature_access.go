@@ -67,13 +67,13 @@ func (db *DB) facilityOverrides(facilityID uint, catalog models.FeatureCatalog) 
 	return set, nil
 }
 
-// GetFacilityFeatureOverview returns, for every facility (optionally filtered by
+// GetFacilityFeatureOverview returns, for every institution (optionally filtered by
 // name search and by a single feature's on/off state), the effective state of
 // each top-level feature — the data behind the Feature Control list panel's
 // pills and "X of Y on" counts.
 func (db *DB) GetFacilityFeatureOverview(args *models.QueryContext, filterFeature *models.FeatureAccess, filterEnabled *bool) ([]FacilityFeatureOverviewRow, error) {
 	var facilities []models.Facility
-	tx := db.WithContext(args.Ctx).Model(&models.Facility{}).Order("name asc")
+	tx := db.WithContext(args.Ctx).Model(&models.Facility{}).Where("location_type = ?", models.Institution).Order("name asc")
 	if args.Search != "" {
 		tx = tx.Where("LOWER(name) LIKE LOWER(?)", "%"+args.Search+"%")
 	}

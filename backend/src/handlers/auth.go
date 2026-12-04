@@ -48,7 +48,7 @@ type (
 )
 
 // canSwitchFacility reports whether the user sees every facility: system
-// admins, and admins at an O location.
+// admins, and admins at an A location.
 func (c *Claims) canSwitchFacility() bool {
 	return seesAllFacilities(c.Role, c.LocationType)
 }
@@ -57,7 +57,7 @@ func seesAllFacilities(role models.UserRole, location models.LocationType) bool 
 	if role == models.SystemAdmin || role == models.DepartmentAdmin {
 		return true
 	}
-	return slices.Contains(models.AdminRoles, role) && location == models.OtherLocation
+	return slices.Contains(models.AdminRoles, role) && location == models.AdminLocation
 }
 
 func (srv *Server) registerAuthRoutes() []routeDef {

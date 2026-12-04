@@ -127,6 +127,11 @@ func (u coreUsers) Create(ctx context.Context, nu coreapi.NewUser) (coreapi.User
 		FacilityID: nu.FacilityID,
 		Role:       nu.Role,
 	}
+	if user.Role == models.Student {
+		if err := u.srv.requireInstitution(user.FacilityID); err != nil {
+			return coreapi.User{}, fmt.Errorf("create user %s: %w", nu.Username, err)
+		}
+	}
 	// The creator comes from ctx the way WithUserContext takes it from a
 	// request.
 	if c, ok := identity.FromContext(ctx); ok {

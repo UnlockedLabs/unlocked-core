@@ -22,9 +22,9 @@ type Facility struct {
 	DatabaseFields
 	Name     string `gorm:"size:255;not null" json:"name"`
 	Timezone string `gorm:"size:255;not null" json:"timezone" validate:"required,timezone"`
-	// Admins at an O location see every facility; residents, programs and
+	// Admins at an A location see every facility; residents, programs and
 	// classes belong to I locations only.
-	LocationType LocationType `gorm:"size:1;not null;default:I" json:"location_type" validate:"omitempty,oneof=I O"`
+	LocationType LocationType `gorm:"size:1;not null;default:I" json:"location_type" validate:"omitempty,oneof=I A"`
 
 	Users []User `gorm:"foreignKey:FacilityID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"-"`
 	// Programs is always null. It keeps the JSON a facility had before

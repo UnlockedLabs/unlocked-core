@@ -25,7 +25,7 @@ const (
 	DepartmentAdmin            = users.DepartmentAdmin
 	Student                    = users.Student
 	Institution                = users.Institution
-	OtherLocation              = users.Other
+	AdminLocation              = users.Admin
 )
 
 var AdminRoles = users.AdminRoles

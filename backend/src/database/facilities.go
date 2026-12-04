@@ -30,7 +30,7 @@ func (db *DB) GetInstitutions(page, itemsPerPage int) (int64, []models.Facility,
 func (db *DB) GetAllFacilitiesWithStats(args *models.QueryContext, allLocations bool) ([]models.FacilityWithStats, error) {
 	types := []models.LocationType{models.Institution}
 	if allLocations {
-		types = append(types, models.OtherLocation)
+		types = append(types, models.AdminLocation)
 	}
 	if err := db.Model(&models.Facility{}).Where("location_type IN ?", types).Count(&args.Total).Error; err != nil {
 		return nil, newGetRecordsDBError(err, "facilities")

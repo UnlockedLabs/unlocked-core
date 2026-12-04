@@ -1,6 +1,6 @@
-// I is an institution; admins at an O location, such as a central office,
+// I is an institution; admins at an A (admin) location, such as a central office,
 // see every facility.
-export type LocationType = 'I' | 'O';
+export type LocationType = 'I' | 'A';
 
 export interface Facility {
     [key: string]: string | number;

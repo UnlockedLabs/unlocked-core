@@ -300,6 +300,12 @@ func TestCoreUsers(t *testing.T) {
 		assert.Equal(t, models.Student, stored.Role)
 	})
 
+	t.Run("create refuses a resident at an A location", func(t *testing.T) {
+		office := createAdminLocation(t, srv, "Central Office")
+		_, err := users.Create(ctx, coreapi.NewUser{Username: "officeres", NameFirst: "Pat", NameLast: "Lee", FacilityID: office, Role: models.Student})
+		assert.Error(t, err)
+	})
+
 	t.Run("create rejects an invalid user", func(t *testing.T) {
 		_, err := users.Create(ctx, coreapi.NewUser{Username: "no role", FacilityID: north})
 		assert.Error(t, err)
