@@ -67,6 +67,34 @@ func TestSingleUserActionsStayWithinReach(t *testing.T) {
 	}
 }
 
+// Dashboards give an admin at an institution their own facility, whatever they
+// ask for; admins who see every facility get the one they ask for, or all.
+func TestResolveFacilityFilter(t *testing.T) {
+	institution := &Claims{Role: models.FacilityAdmin, FacilityID: 2, LocationType: models.Institution}
+	office := &Claims{Role: models.FacilityAdmin, FacilityID: 1, LocationType: models.AdminLocation}
+	own := uint(2)
+	five := uint(5)
+	tests := []struct {
+		name     string
+		claims   *Claims
+		facility string
+		want     *uint
+	}{
+		{"an institution's admin asking for nothing", institution, "", &own},
+		{"an institution's admin asking for another facility", institution, "5", &own},
+		{"an institution's admin asking for all", institution, "all", &own},
+		{"an office admin asking for a facility", office, "5", &five},
+		{"an office admin asking for all", office, "all", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := resolveFacilityFilter(tt.claims, tt.facility, tt.claims.FacilityID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 // createAdminLocation adds an A location, such as a central office.
 func createAdminLocation(t *testing.T, srv *Server, name string) uint {
 	t.Helper()
@@ -360,6 +388,16 @@ func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 		{"View deactivates an admin", w.viewer, http.MethodPost, user(w.target) + "/deactivate", nil, permissions.Delete},
 		{"Delete deactivates an admin", w.editor, http.MethodPost, user(w.target2) + "/deactivate", nil, ""},
 		{"View deletes an admin", w.viewer, http.MethodDelete, user(w.target), nil, permissions.Delete},
+		{"no grant views an admin", w.none, http.MethodGet, user(w.target), nil, permissions.View},
+		{"View views an admin", w.viewer, http.MethodGet, user(w.target), nil, ""},
+		{"no grant views themself", w.none, http.MethodGet, user(w.none), nil, ""},
+		{"no grant reads an admin's account history", w.none, http.MethodGet, user(w.target) + "/account-history", nil, permissions.View},
+		{"View reads an admin's account history", w.viewer, http.MethodGet, user(w.target) + "/account-history", nil, ""},
+		{"no grant reads their own account history", w.none, http.MethodGet, user(w.none) + "/account-history", nil, ""},
+		{"no grant reads a resident's account history", w.none, http.MethodGet, user(w.resident) + "/account-history", nil, ""},
+		{"no grant reads an admin's notes", w.none, http.MethodGet, user(w.target) + "/notes", nil, permissions.View},
+		{"View reads an admin's notes", w.viewer, http.MethodGet, user(w.target) + "/notes", nil, ""},
+		{"no grant reads a resident's notes", w.none, http.MethodGet, user(w.resident) + "/notes", nil, ""},
 		{"no grant lists an admin's groups", w.none, http.MethodGet, user(w.target) + "/permission-groups", nil, permissions.View},
 		{"View lists an admin's groups", w.viewer, http.MethodGet, user(w.target) + "/permission-groups", nil, ""},
 	}
@@ -502,4 +540,71 @@ func TestSetAdminGroups(t *testing.T) {
 			require.Equal(t, tt.want, rec.Code, rec.Body.String())
 		})
 	}
+}
+
+// The Admins screen shows which groups the caller can give and which admins
+// they can manage, so it can lock the rest instead of failing on Save.
+func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
+	w := seedAdminsWorld(t)
+	decode := func(t *testing.T, rec *httptest.ResponseRecorder, into any) {
+		t.Helper()
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), into))
+	}
+	type group struct {
+		ID      uint `json:"id"`
+		CanGive bool `json:"can_give"`
+	}
+	givable := func(t *testing.T, by *models.User, path string) map[uint]bool {
+		t.Helper()
+		var body struct {
+			Data []group `json:"data"`
+		}
+		decode(t, w.send(t, by, http.MethodGet, path, nil), &body)
+		got := map[uint]bool{}
+		for _, g := range body.Data {
+			got[g.ID] = g.CanGive
+		}
+		return got
+	}
+	ours := func(got map[uint]bool) map[uint]bool {
+		return map[uint]bool{w.viewersGroup: got[w.viewersGroup], w.editorsGroup: got[w.editorsGroup], w.coordsGroup: got[w.coordsGroup]}
+	}
+	targetGroups := "/api/users/" + strconv.Itoa(int(w.target.ID)) + "/permission-groups"
+
+	for _, path := range []string{"/api/permission-groups", targetGroups} {
+		t.Run("groups an admin can give from "+path, func(t *testing.T) {
+			assert.Equal(t, map[uint]bool{w.viewersGroup: true, w.editorsGroup: true, w.coordsGroup: false}, ours(givable(t, w.editor, path)))
+		})
+		t.Run("a system admin can give every group from "+path, func(t *testing.T) {
+			assert.Equal(t, map[uint]bool{w.viewersGroup: true, w.editorsGroup: true, w.coordsGroup: true}, ours(givable(t, w.root, path)))
+		})
+	}
+
+	manageable := func(t *testing.T, by *models.User) map[uint]bool {
+		t.Helper()
+		var body struct {
+			Data []struct {
+				ID        uint `json:"id"`
+				CanManage bool `json:"can_manage"`
+			} `json:"data"`
+		}
+		decode(t, w.send(t, by, http.MethodGet, "/api/users?per_page=100&role=facility_admin", nil), &body)
+		got := map[uint]bool{}
+		for _, u := range body.Data {
+			got[u.ID] = u.CanManage
+		}
+		return got
+	}
+	t.Run("admins an institution's admin can manage", func(t *testing.T) {
+		got := manageable(t, w.editor)
+		assert.True(t, got[w.target.ID], "an admin with less access")
+		assert.True(t, got[w.editor.ID], "themself")
+		assert.False(t, got[w.boss.ID], "an admin with more access")
+	})
+	t.Run("admins an office admin can manage", func(t *testing.T) {
+		got := manageable(t, w.officeEditor)
+		assert.True(t, got[w.target.ID], "an admin at an institution")
+		assert.False(t, got[w.boss.ID], "an admin with more access")
+	})
 }
