@@ -12,6 +12,7 @@ import {
     FeatureAccess,
     Facility,
     Permission,
+    PermissionGrant,
     RoutePermission,
     ScreenName
 } from '@/types';
@@ -235,6 +236,27 @@ export const hasPermission = (
     }
     const grant = user.permissions?.[screen];
     return grant !== undefined && (action === 'view' || grant[action]);
+};
+
+/**
+ * Whether the user's groups hold this much on the screen, enforced or not. It
+ * mirrors core's rule that an admin gives only access they have themselves.
+ */
+export const holdsGrant = (
+    user: User,
+    screen: string,
+    grant: Partial<PermissionGrant>
+): boolean => {
+    if (isSysAdmin(user)) {
+        return true;
+    }
+    const held = user.permissions?.[screen as ScreenName];
+    return (
+        held !== undefined &&
+        (!grant.add || held.add) &&
+        (!grant.edit || held.edit) &&
+        (!grant.delete || held.delete)
+    );
 };
 
 // The user management pages, as the sidebar and the Admins page's tabs offer
