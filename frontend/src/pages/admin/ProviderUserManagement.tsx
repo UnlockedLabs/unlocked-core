@@ -6,7 +6,7 @@ import {
     useRef,
     useState
 } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import {
     Facility,
@@ -24,7 +24,7 @@ import {
     UserMatchResult
 } from '@/types';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, isSysAdmin } from '@/auth/useAuth';
 import { AddResidentDialog } from '@/components/residents/AddResidentDialog';
 import { FormModal } from '@/components/shared/FormModal';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -775,6 +775,7 @@ function MatchSectionCard({
 export default function ProviderUserManagement() {
     const { id: providerId } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const { user: authUser } = useAuth();
 
     const [userToMap, setUserToMap] = useState<ProviderUser | undefined>();
@@ -1433,17 +1434,28 @@ export default function ProviderUserManagement() {
                 {liveMessage}
             </div>
             <div className="max-w-7xl mx-auto space-y-6">
-                <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                    <button
-                        type="button"
-                        onClick={() =>
-                            navigate(`/learning-platforms/${providerId}`)
-                        }
-                        className="flex items-center gap-1 hover:text-foreground transition-colors"
+                <div>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            // Back to the page that linked here (Platform
+                            // Setup or Resident Enrollment); on a direct visit,
+                            // the page this user can open.
+                            if (location.key !== 'default') {
+                                void navigate(-1);
+                                return;
+                            }
+                            void navigate(
+                                authUser && isSysAdmin(authUser)
+                                    ? `/learning-platforms/setup/${providerId}`
+                                    : '/learning-platforms/enrollment'
+                            );
+                        }}
                     >
                         <ChevronLeftIcon className="size-4" />
                         {provider?.name ?? 'Learning Platform'}
-                    </button>
+                    </Button>
                 </div>
 
                 <div className="mb-8">

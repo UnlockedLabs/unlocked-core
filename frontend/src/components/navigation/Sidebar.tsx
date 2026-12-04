@@ -306,16 +306,39 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
 
             {isAdministrator(user) &&
                 hasFeature(user, FeatureAccess.ProviderAccess) && (
-                    <NavLink
-                        to="/learning-platforms"
-                        icon={CircleStackIcon}
+                    <CollapsibleSection
+                        id="learning-platforms"
                         label="Learning Platforms"
-                        active={isActive([
+                        icon={CircleStackIcon}
+                        collapsed={collapsed}
+                        isActive={isActive([
                             '/learning-platforms',
                             '/provider-users'
                         ])}
-                        collapsed={collapsed}
-                        onClick={onNavigate}
+                        onNavigate={onNavigate}
+                        items={[
+                            ...(isSysAdmin(user)
+                                ? [
+                                      {
+                                          to: '/learning-platforms/setup',
+                                          icon: AdjustmentsHorizontalIcon,
+                                          label: 'Platform Setup',
+                                          active: isActive([
+                                              '/learning-platforms/setup'
+                                          ])
+                                      }
+                                  ]
+                                : []),
+                            {
+                                to: '/learning-platforms/enrollment',
+                                icon: UsersIcon,
+                                label: 'Resident Enrollment',
+                                active: isActive([
+                                    '/learning-platforms/enrollment',
+                                    '/provider-users'
+                                ])
+                            }
+                        ]}
                     />
                 )}
 
@@ -402,6 +425,16 @@ function StudentNav({
                         onClick={onNavigate}
                     />
                 )
+            )}
+            {hasFeature(user, FeatureAccess.ProviderAccess) && (
+                <NavLink
+                    to="/learning-platforms/my-learning"
+                    icon={CircleStackIcon}
+                    label="Learning Platforms"
+                    active={isActive(['/learning-platforms/my-learning'])}
+                    collapsed={collapsed}
+                    onClick={onNavigate}
+                />
             )}
             {hasLearningRecord && (
                 <NavLink

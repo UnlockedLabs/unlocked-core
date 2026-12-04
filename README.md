@@ -104,19 +104,19 @@ If this does not work because your directory is named something different, you c
 
 **Integrations:**
 
-- _Kolibri_:
-  If you wish to run + develop against `Kolibri` locally:
-  first, you need to build and tag the docker image
+- _Learning Platforms_:
+  Learning Platforms (Platform Setup, Resident Enrollment, My Learning) is run by the platform
+  provider service ([unlocked-platform-provider](https://github.com/UnlockedLabs/unlocked-platform-provider)),
+  which core forwards `/api/platform-provider` to.
 
-  - `docker buildx build . -f config/kolibri.Dockerfile -t unlockedlabs.org/kolibri:latest`
-  - Run `make kolibri`
-    This will run all the containers, similarly to the 'prod' command but with the addition of the kolibri container,
-    which will be available at `localhost:8000`
-
-  The server will automatically create an OIDC client, which you can access either by logging in for the first
-  time and going to `/api/oidc/clients` and adding the client_id and client_secret as environment variables in
-  the `config/docker-compose.kolibri.yml` file. After you set this value, run `docker restart unlockedv2-kolibri-1`
-  and you should be able to access the provider at `localhost:8000`
+  - Run `make platform-provider`. It runs all the normal containers plus the service's migrate,
+    API and worker containers, from `config/docker-compose.platform-provider.yml`. The service is
+    built from GitHub, or from your checkout when `PLATFORM_PROVIDER_DIR` is set in `.env` (such as
+    `../unlocked-platform-provider`).
+  - Canvas, Essential Education and Kolibri are added under Learning Platforms → Platform Setup.
+    Add each platform's API address to `PLATFORM_PROVIDER_ALLOWED_ORIGINS` in `.env` first,
+    comma separated. Left unset, it allows only Essential Education's API; once set, list
+    Essential Education's too if you use it.
 
 - _Canvas_:
   If you wish to run + develop against `Canvas` locally:
