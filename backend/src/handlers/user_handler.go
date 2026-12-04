@@ -100,7 +100,8 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 		if claims.canSwitchFacility() && r.URL.Query().Get("facility_id") == "" {
 			args.FacilityID = 0
 		}
-		if slices.Contains(models.AdminRoles, models.UserRole(role)) {
+		admins := slices.Contains(models.AdminRoles, models.UserRole(role))
+		if admins {
 			if !claims.can(permissions.SecurityUsers, permissions.View) {
 				return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
 			}
@@ -112,6 +113,13 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 			log.add("search", args.Search)
 			return newDatabaseServiceError(err)
 		}
+		if admins {
+			rows, err := srv.manageableAdmins(claims, users)
+			if err != nil {
+				return err
+			}
+			return writePaginatedResponse(w, http.StatusOK, rows, args.IntoMeta())
+		}
 	}
 	return writePaginatedResponse(w, http.StatusOK, users, args.IntoMeta())
 }
@@ -119,7 +127,7 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 func (srv *Server) handleGetUserStats(w http.ResponseWriter, r *http.Request, log sLog) error {
 	claims := r.Context().Value(ClaimsKey).(*Claims)
 	var facilityID *uint
-	if fid := r.URL.Query().Get("facility_id"); fid != "" {
+	if fid := r.URL.Query().Get("facility_id"); fid != "" && claims.canSwitchFacility() {
 		id, err := strconv.Atoi(fid)
 		if err != nil {
 			return newInvalidIdServiceError(err, "facility ID")
@@ -196,9 +204,8 @@ func (srv *Server) handleShowUser(w http.ResponseWriter, r *http.Request, log sL
 		log.add("userId", id)
 		return newDatabaseServiceError(err)
 	}
-	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if user.ID != claims.UserID && user.Role != models.Student && !claims.can(permissions.SecurityUsers, permissions.View) {
-		return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+	if err := checkViewAdmin(r.Context().Value(ClaimsKey).(*Claims), user); err != nil {
+		return err
 	}
 
 	resp := UserResponse{
@@ -595,6 +602,74 @@ func (srv *Server) checkManageAdmin(claims *Claims, user *models.User, action pe
 	return nil
 }
 
+// givableGroups reports, for each of these groups, whether the caller holds
+// everything it allows, so may give it or take it away.
+func (srv *Server) givableGroups(claims *Claims, groupIDs []uint) (map[uint]bool, error) {
+	givable := make(map[uint]bool, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return givable, nil
+	}
+	rows, err := srv.Db.GroupsScreens(groupIDs)
+	if err != nil {
+		return nil, permissionServiceError(err)
+	}
+	byGroup := make(map[uint][]models.PermissionGroupScreen, len(groupIDs))
+	for _, row := range rows {
+		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
+	}
+	for _, id := range groupIDs {
+		givable[id] = claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(byGroup[id]))
+	}
+	return givable, nil
+}
+
+// adminListRow is an admin in the admin list, and whether the caller can
+// manage them.
+type adminListRow struct {
+	models.User
+	CanManage bool `json:"can_manage"`
+}
+
+// manageableAdmins marks each admin the caller can manage: within reach, and
+// with no access the caller lacks. See canManage and checkManageAdmin.
+func (srv *Server) manageableAdmins(claims *Claims, admins []models.User) ([]adminListRow, error) {
+	ids := make([]uint, len(admins))
+	for i, u := range admins {
+		ids[i] = u.ID
+	}
+	screens, err := srv.Db.UsersGroupScreens(ids)
+	if err != nil {
+		return nil, newDatabaseServiceError(err)
+	}
+	rows := make([]adminListRow, len(admins))
+	for i := range admins {
+		u := &admins[i]
+		rows[i] = adminListRow{
+			User: *u,
+			CanManage: claims.canManage(u) &&
+				(claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(screens[u.ID]))),
+		}
+	}
+	return rows, nil
+}
+
+// checkViewAdmin refuses viewing another admin's account without View on the
+// Admins screen. Residents aren't on that screen.
+func checkViewAdmin(claims *Claims, user *models.User) error {
+	if user.ID != claims.UserID && user.Role != models.Student && !claims.can(permissions.SecurityUsers, permissions.View) {
+		return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+	}
+	return nil
+}
+
+func (srv *Server) checkViewAdminByID(r *http.Request, id uint) error {
+	user, err := srv.Db.GetUserByID(id)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return checkViewAdmin(r.Context().Value(ClaimsKey).(*Claims), user)
+}
+
 // checkCanGiveGroups refuses unknown groups, and groups that allow something
 // the caller's own groups don't, so no one can give more access than they
 // have.
@@ -676,6 +751,9 @@ func (srv *Server) handleGetUserAccountHistory(w http.ResponseWriter, r *http.Re
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
 		return newInvalidIdServiceError(err, "user ID")
+	}
+	if err := srv.checkViewAdminByID(r, uint(id)); err != nil {
+		return err
 	}
 	args := srv.getQueryContext(r)
 	categories := r.URL.Query()["categories"]
@@ -814,6 +892,9 @@ func (srv *Server) handleGetUserNotes(w http.ResponseWriter, r *http.Request, lo
 	userId, err := strconv.Atoi(id)
 	if err != nil {
 		return newInvalidIdServiceError(err, "error converting user_id")
+	}
+	if err := srv.checkViewAdminByID(r, uint(userId)); err != nil {
+		return err
 	}
 	notes, err := srv.Db.GetUserNotes(r.Context(), uint(userId))
 	if err != nil {

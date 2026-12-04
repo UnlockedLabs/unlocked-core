@@ -306,6 +306,19 @@ func TestCoreUsers(t *testing.T) {
 		assert.Error(t, err)
 	})
 
+	// Services create residents only: admins are added on the Admins screen,
+	// which checks who is adding them and which groups they get.
+	t.Run("create refuses admins", func(t *testing.T) {
+		for i, role := range models.AdminRoles {
+			username := fmt.Sprintf("svcadmin%d", i)
+			_, err := users.Create(ctx, coreapi.NewUser{Username: username, NameFirst: "Pat", NameLast: "Lee", FacilityID: north, Role: role})
+			assert.Error(t, err, role)
+			var n int64
+			require.NoError(t, srv.Db.Model(&models.User{}).Where("username = ?", username).Count(&n).Error)
+			assert.Zero(t, n, role)
+		}
+	})
+
 	t.Run("create rejects an invalid user", func(t *testing.T) {
 		_, err := users.Create(ctx, coreapi.NewUser{Username: "no role", FacilityID: north})
 		assert.Error(t, err)

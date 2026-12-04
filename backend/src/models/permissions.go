@@ -71,6 +71,9 @@ type (
 		PermissionGroup
 		ScreenCount int `json:"screen_count"`
 		MemberCount int `json:"member_count"`
+		// CanGive is whether the caller holds all the group allows, so may
+		// put admins in it.
+		CanGive bool `json:"can_give" gorm:"-"`
 	}
 
 	// GroupScreenRow is one screen in a group, as the group's screen grid
@@ -90,6 +93,9 @@ type (
 		Name        string  `json:"name"`
 		Description *string `json:"description"`
 		Member      bool    `json:"member"`
+		// CanGive is whether the caller holds all the group allows, so may
+		// add or remove it.
+		CanGive bool `json:"can_give" gorm:"-"`
 	}
 
 	// PermissionChange names what a PermissionChangeLog row records.

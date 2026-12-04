@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/UnlockedLabs/unlocked-core/backend/src/database"
@@ -126,6 +127,11 @@ func (u coreUsers) Create(ctx context.Context, nu coreapi.NewUser) (coreapi.User
 		Email:      nu.Email,
 		FacilityID: nu.FacilityID,
 		Role:       nu.Role,
+	}
+	// Services create residents only. Admins are added on the Admins screen,
+	// which checks who adds them and which groups they get.
+	if slices.Contains(models.AdminRoles, user.Role) {
+		return coreapi.User{}, fmt.Errorf("create user %s: services can't create admins", nu.Username)
 	}
 	if user.Role == models.Student {
 		if err := u.srv.requireInstitution(user.FacilityID); err != nil {

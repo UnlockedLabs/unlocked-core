@@ -179,6 +179,17 @@ func (srv *Server) handleIndexPermissionGroups(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
+	ids := make([]uint, len(groups))
+	for i, g := range groups {
+		ids[i] = g.ID
+	}
+	givable, err := srv.givableGroups(r.Context().Value(ClaimsKey).(*Claims), ids)
+	if err != nil {
+		return err
+	}
+	for i := range groups {
+		groups[i].CanGive = givable[groups[i].ID]
+	}
 	return writeJsonResponse(w, http.StatusOK, groups)
 }
 
@@ -374,6 +385,17 @@ func (srv *Server) handleIndexUserPermissionGroups(w http.ResponseWriter, r *htt
 	groups, err := srv.Db.UserPermissionGroups(id)
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	ids := make([]uint, len(groups))
+	for i, g := range groups {
+		ids[i] = g.ID
+	}
+	givable, err := srv.givableGroups(r.Context().Value(ClaimsKey).(*Claims), ids)
+	if err != nil {
+		return err
+	}
+	for i := range groups {
+		groups[i].CanGive = givable[groups[i].ID]
 	}
 	return writeJsonResponse(w, http.StatusOK, groups)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	ocapi "github.com/UnlockedLabs/unlocked-contracts/opencontent"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/nats-io/nats.go"
 )
 
@@ -23,11 +24,12 @@ func (srv *Server) registerDashboardRoutes() []routeDef {
 		newAdminRoute("GET /api/department-metrics/login-trend", srv.handleDepartmentLoginTrend),
 		newAdminRoute("GET /api/department-metrics/facility-comparison", srv.handleFacilityEngagementComparison),
 		newAdminRoute("GET /api/department-metrics/knowledge-center", srv.handleKnowledgeCenterMetrics),
-		newAdminFeatureRoute("GET /api/department-metrics/programs/engagement-overview", srv.handleProgramEngagementOverview, models.ProgramAccess),
-		newAdminFeatureRoute("GET /api/department-metrics/programs/second-enrollment", srv.handleSecondProgramEnrollment, models.ProgramAccess),
-		newAdminFeatureRoute("GET /api/department-metrics/programs/completion-matrix", srv.handleProgramCompletionMatrix, models.ProgramAccess),
-		newAdminFeatureRoute("GET /api/department-metrics/programs/load-distribution", srv.handleProgramLoadDistribution, models.ProgramAccess),
-		newAdminFeatureRoute("GET /api/department-metrics/programs/enrollment-by-type", srv.handleEnrollmentByProgramType, models.ProgramAccess),
+		// Program Insights is a report.
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/engagement-overview", srv.handleProgramEngagementOverview, models.ProgramAccess), permissions.View, permissions.Reports),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/second-enrollment", srv.handleSecondProgramEnrollment, models.ProgramAccess), permissions.View, permissions.Reports),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/completion-matrix", srv.handleProgramCompletionMatrix, models.ProgramAccess), permissions.View, permissions.Reports),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/load-distribution", srv.handleProgramLoadDistribution, models.ProgramAccess), permissions.View, permissions.Reports),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/enrollment-by-type", srv.handleEnrollmentByProgramType, models.ProgramAccess), permissions.View, permissions.Reports),
 		newAdminFeatureRoute("GET /api/dashboard/class-metrics", srv.handleClassDashboardMetrics, models.ProgramAccess),
 		newAdminFeatureRoute("GET /api/dashboard/facility-health", srv.handleFacilityHealthSummary, models.ProgramAccess),
 		newAdminRoute("GET /api/users/{id}/admin-layer2", srv.handleAdminLayer2),
@@ -98,26 +100,17 @@ func (srv *Server) handleResidentProfile(w http.ResponseWriter, r *http.Request,
 func (srv *Server) handleAdminLayer2(w http.ResponseWriter, r *http.Request, log sLog) error {
 	claims := r.Context().Value(ClaimsKey).(*Claims)
 	clearCache := r.URL.Query().Get("reset") == "true"
-	facility := r.URL.Query().Get("facility")
-	var facilityId *uint
-	switch facility {
-	case "all":
-		facilityId = nil
-	case "":
-		facilityId = &claims.FacilityID
-	default:
-		var err error
-		facilityIdInt, err := strconv.Atoi(facility)
-		if err != nil {
-			return newInternalServerServiceError(err, "Facility ID")
-		}
-		ref := uint(facilityIdInt)
-		facilityId = &ref
+	facilityId, err := resolveFacilityFilter(claims, r.URL.Query().Get("facility"), claims.FacilityID)
+	if err != nil {
+		return err
 	}
-	key := fmt.Sprintf("admin-layer2-%d", facilityId)
+	key := "admin-layer2-all"
+	if facilityId != nil {
+		key = fmt.Sprintf("admin-layer2-%d", *facilityId)
+	}
 	cached, err := srv.buckets[AdminLayer2].Get(key)
 	if err != nil && errors.Is(err, nats.ErrKeyNotFound) || clearCache {
-		newCacheData, err := srv.getLayer2Data(r, log)
+		newCacheData, err := srv.getLayer2Data(r, facilityId, log)
 		if err != nil {
 			return newInternalServerServiceError(err, "Error getting admin layer 2 data")
 		}
@@ -231,31 +224,22 @@ type DashboardMetrics struct {
 
 func (srv *Server) handleDepartmentMetrics(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
-	facility := r.URL.Query().Get("facility")
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	var facilityId *uint
-	facilityName := ""
 	clearCache := r.URL.Query().Get("reset") == "true"
-	switch facility {
-	case "all":
-		facilityId = nil
-		facilityName = "All"
-	case "":
-		facilityId = &claims.FacilityID
-		facility = strconv.Itoa(int(claims.FacilityID))
-		facilityName = claims.FacilityName
-	default:
-		facilityIdInt, err := strconv.Atoi(facility)
-		if err != nil {
-			return newInvalidIdServiceError(err, "facility")
+	facilityId, err := resolveFacilityFilter(claims, r.URL.Query().Get("facility"), claims.FacilityID)
+	if err != nil {
+		return err
+	}
+	facility, facilityName := "all", "All"
+	if facilityId != nil {
+		facility, facilityName = strconv.Itoa(int(*facilityId)), claims.FacilityName
+		if *facilityId != claims.FacilityID {
+			found, err := srv.Db.GetFacilityByID(int(*facilityId))
+			if err != nil {
+				return newDatabaseServiceError(err)
+			}
+			facilityName = found.Name
 		}
-		ref := uint(facilityIdInt)
-		facilityId = &ref
-		facility, err := srv.Db.GetFacilityByID(facilityIdInt)
-		if err != nil {
-			return newDatabaseServiceError(err)
-		}
-		facilityName = facility.Name
 	}
 	start, end, rangeKey, err := parseDateRangeRequest(r)
 	if err != nil {
@@ -508,13 +492,10 @@ func (srv *Server) handleFacilityEngagementComparison(w http.ResponseWriter, r *
 
 func (srv *Server) handleClassDashboardMetrics(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
-	facility := r.URL.Query().Get("facility")
-	var facilityId *uint
-	switch facility {
-	case "all":
-		facilityId = nil
-	default:
-		facilityId = &args.FacilityID
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	facilityId, err := resolveFacilityFilter(claims, r.URL.Query().Get("facility"), args.FacilityID)
+	if err != nil {
+		return err
 	}
 
 	metrics, err := srv.programs.ClassMetrics(r.Context(), facilityId)
@@ -551,23 +532,8 @@ func (srv *Server) handleFacilityHealthSummary(w http.ResponseWriter, r *http.Re
 	return writeJsonResponse(w, http.StatusOK, summaries)
 }
 
-func (srv *Server) getLayer2Data(r *http.Request, log sLog) (models.CachedDashboard[models.AdminLayer2Join], error) {
-	facility := r.URL.Query().Get("facility")
+func (srv *Server) getLayer2Data(r *http.Request, facilityId *uint, log sLog) (models.CachedDashboard[models.AdminLayer2Join], error) {
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	var facilityId *uint
-	switch facility {
-	case "all":
-		facilityId = nil
-	case "":
-		facilityId = &claims.FacilityID
-	default:
-		facilityIdInt, err := strconv.Atoi(facility)
-		if err != nil {
-			return models.CachedDashboard[models.AdminLayer2Join]{}, newInvalidIdServiceError(err, "facility")
-		}
-		ref := uint(facilityIdInt)
-		facilityId = &ref
-	}
 	stats, err := srv.providerPlatforms.LearningStats(r.Context(), facilityId)
 	if err != nil {
 		log.add("facilityId", claims.FacilityID)
