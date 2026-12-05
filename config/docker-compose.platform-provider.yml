@@ -20,11 +20,9 @@ x-platform-provider: &platform-provider
     PLATFORM_PROVIDER_LISTEN: ":8080"
     # Provider Platforms' key for the platform access keys it stored.
     APP_KEY: base64:NTQxODNmNDMyM2YzNzdiNzM3NDMzYTFlOTgyMjllYWQwZmRjNjg2ZjkzYmFiMDU3ZWNiNjEyZGFhOTQwMDJiNSAgLQo=
-    # Canvas sign-on registration with UnlockEd's Hydra.
+    # UnlockEd's address, which names the SAML identity provider residents
+    # sign in through.
     APP_URL: http://127.0.0.1
-    HYDRA_ADMIN_URL: http://hydra:4445
-    HYDRA_PUBLIC_URL: http://hydra:4444
-    ORY_TOKEN: eyJvZmZzZXQiOiItMjUwIiwidmo8iV*@
     # The SAML identity provider's permanent name for this test setup
     # (APP_URL here is only 127.0.0.1).
     SAML_IDP_ENTITY_ID: https://unlockedlabs.org/saml/idp/test

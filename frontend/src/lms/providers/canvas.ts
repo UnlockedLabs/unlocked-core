@@ -23,7 +23,7 @@ export const canvasProfile: LMSProviderProfile = {
         'account',
         'courses',
         'permissions',
-        'oidc_provider',
+        'sign_in_provider',
         'invite_tools'
     ],
     visibleChecks: [
@@ -35,7 +35,7 @@ export const canvasProfile: LMSProviderProfile = {
         'account',
         'courses',
         'permissions',
-        'oidc_provider',
+        'sign_in_provider',
         'invite_tools',
         'invite_features',
         'resident_sso'

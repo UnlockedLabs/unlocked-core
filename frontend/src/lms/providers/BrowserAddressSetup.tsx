@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { mutate } from 'swr';
 import API from '@/api/api';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
 import SetupCard from './SetupCard';
+import { canvasSignInKey, registerCanvasSignIn } from './canvasSignIn';
 import type { PlatformSetupProps } from './types';
 
 interface LaunchConfig {
@@ -71,15 +72,17 @@ export default function BrowserAddressSetup({
                 'platform-provider/launch-configs',
                 body
             );
-            // Saving also registers resident sign-in the first time. The
-            // address can be saved even when the sign-in server couldn't
-            // take it; the message says so, and it counts as saved.
+            // Once sign-in is set up, saving sets it up again with the new
+            // address. The address is saved even when Canvas couldn't take
+            // it; the message says so, and it counts as saved.
             if (!r.success && !r.message?.startsWith('Browser address saved')) {
                 setMessage(r.message || 'Unable to save browser address.');
                 return;
             }
             setSavedOrigin(body.public_origin);
             setOrigin(body.public_origin);
+            // The sign-in settings shown above follow the address.
+            void mutate(canvasSignInKey(provider.id));
             if (!r.success) {
                 setMessage(r.message);
                 return;
@@ -90,18 +93,14 @@ export default function BrowserAddressSetup({
                 );
                 return;
             }
-            setMessage('Browser address saved. Registering resident sign-in…');
-            const registration = await API.post<unknown, object>(
-                'platform-provider/oidc/clients',
-                { provider_platform_id: provider.id, auto_register: true },
-                undefined,
-                CANVAS_REQUEST_TIMEOUT_MS
-            );
+            setMessage('Browser address saved. Setting up resident sign-in…');
+            const registration = await registerCanvasSignIn(provider.id);
             onChanged();
+            void mutate(canvasSignInKey(provider.id));
             setMessage(
                 registration.success
-                    ? 'Browser address and resident sign-in registration saved. Run the connection test next.'
-                    : 'Browser address saved, but resident sign-in registration failed. ' +
+                    ? 'Browser address saved and resident sign-in set up. Run the connection test next.'
+                    : 'Browser address saved, but resident sign-in could not be set up. ' +
                           (registration.message ||
                               'Check the platform connection, then retry.')
             );
