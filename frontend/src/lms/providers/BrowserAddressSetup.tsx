@@ -155,7 +155,7 @@ export default function BrowserAddressSetup({
                     >
                         {signInRegistered
                             ? 'Save browser address'
-                            : 'Save address and register resident sign-in'}
+                            : 'Save address and set up resident sign-in'}
                     </Button>
                 </>
                 <p role="status" className="text-sm">

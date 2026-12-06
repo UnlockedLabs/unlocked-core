@@ -9,7 +9,7 @@ export const canvasProfile: LMSProviderProfile = {
     tokenHelp: canvasTokenHelp,
     about: [
         "Canvas holds the courses. Residents sign in to Canvas through UnlockEd, so they don't need a Canvas password.",
-        "Saving the resident browser address registers resident sign-in, both in UnlockEd and in Canvas's authentication settings.",
+        "Saving the resident browser address sets up resident sign-in, both in UnlockEd and in Canvas's authentication settings.",
         "Facilities approve Canvas courses on Resident Enrollment. A resident's Canvas account is created the first time they are enrolled."
     ],
     SetupSection: CanvasSetupSection,
