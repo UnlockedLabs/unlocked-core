@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import SetupCard from './SetupCard';
 import {
     canvasSignInKey,
+    loginsLeftWarning,
     registerCanvasSignIn,
     type CanvasSAMLSettings
 } from './canvasSignIn';
@@ -34,6 +35,8 @@ export default function CanvasSignOn({
         setBusy(false);
         if (resp.success) {
             toast.success('Resident sign-in set up in Canvas.');
+            const warning = loginsLeftWarning(resp.data);
+            if (warning) toast.warning(warning);
             void mutate();
             onChanged();
         } else

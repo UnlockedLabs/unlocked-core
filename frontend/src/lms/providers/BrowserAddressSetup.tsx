@@ -4,7 +4,11 @@ import API from '@/api/api';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
 import SetupCard from './SetupCard';
-import { canvasSignInKey, registerCanvasSignIn } from './canvasSignIn';
+import {
+    canvasSignInKey,
+    loginsLeftWarning,
+    registerCanvasSignIn
+} from './canvasSignIn';
 import type { PlatformSetupProps } from './types';
 
 interface LaunchConfig {
@@ -99,7 +103,10 @@ export default function BrowserAddressSetup({
             void mutate(canvasSignInKey(provider.id));
             setMessage(
                 registration.success
-                    ? 'Browser address saved and resident sign-in set up. Run the connection test next.'
+                    ? (
+                          'Browser address saved and resident sign-in set up. Run the connection test next. ' +
+                          loginsLeftWarning(registration.data)
+                      ).trim()
                     : 'Browser address saved, but resident sign-in could not be set up. ' +
                           (registration.message ||
                               'Check the platform connection, then retry.')

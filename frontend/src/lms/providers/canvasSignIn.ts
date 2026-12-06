@@ -8,6 +8,19 @@ export interface CanvasSAMLSettings {
     acs_url?: string;
     signing_certificates?: number;
     updated_at?: string;
+    // Residents' Canvas logins setting up moved to UnlockEd's sign-in, and
+    // those it couldn't, which move when the resident next opens a course.
+    logins?: { moved: number; left: number };
+}
+
+// loginsLeftWarning tells staff residents' logins are still on the sign-in
+// UnlockEd replaced, which Canvas removes along with that sign-in.
+export function loginsLeftWarning(
+    settings?: CanvasSAMLSettings | CanvasSAMLSettings[]
+) {
+    const left = Array.isArray(settings) ? 0 : (settings?.logins?.left ?? 0);
+    if (left === 0) return '';
+    return `${left} resident ${left === 1 ? 'login was' : 'logins were'} not moved to UnlockEd's sign-in yet. Don't remove the old sign-in from Canvas until they are: set up resident sign-in again, or they move when each resident next opens a course.`;
 }
 
 export const canvasSignInKey = (providerId: number) =>
