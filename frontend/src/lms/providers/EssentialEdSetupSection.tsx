@@ -4,6 +4,7 @@ import { loadAllFacilities } from '@/lms/providers/facilities';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
+import { refreshPlatformCheck } from './platformCheck';
 import { ProviderPlatformState } from '@/types';
 import type { PlatformSetupProps } from './types';
 import EssentialEdSignOn from './EssentialEdSignOn';
@@ -140,6 +141,7 @@ export default function EssentialEdSetupSection({
                 );
                 if (!(await loadMappings()))
                     setLoadError('Unable to load facility schools.');
+                refreshPlatformCheck(provider.id);
             } else setError(response.message || 'Could not save the school.');
         } finally {
             setBusy(false);

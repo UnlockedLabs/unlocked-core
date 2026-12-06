@@ -3,6 +3,7 @@ import { mutate } from 'swr';
 import API from '@/api/api';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
+import { refreshPlatformCheck } from './platformCheck';
 import SetupCard from './SetupCard';
 import {
     canvasSignInKey,
@@ -94,8 +95,10 @@ export default function BrowserAddressSetup({
             }
             setSavedOrigin(body.public_origin);
             setOrigin(body.public_origin);
-            // The sign-in settings shown above follow the address.
+            // The sign-in settings shown above follow the address, and the
+            // connection test runs again.
             void mutate(canvasSignInKey(provider.id));
+            refreshPlatformCheck(provider.id);
             if (!r.success) {
                 setMessage(r.message);
                 return;
@@ -103,7 +106,7 @@ export default function BrowserAddressSetup({
             if (signInRegistered) {
                 setMessage(
                     (
-                        'Browser address saved. Run the connection test next. ' +
+                        'Browser address saved. The connection test below runs again in a few seconds. ' +
                         loginsLeftWarning(r.data)
                     ).trim()
                 );
@@ -113,10 +116,11 @@ export default function BrowserAddressSetup({
             const registration = await registerCanvasSignIn(provider.id);
             onChanged();
             void mutate(canvasSignInKey(provider.id));
+            refreshPlatformCheck(provider.id);
             setMessage(
                 registration.success
                     ? (
-                          'Browser address saved and resident sign-in set up. Run the connection test next. ' +
+                          'Browser address saved and resident sign-in set up. The connection test below runs again in a few seconds. ' +
                           loginsLeftWarning(registration.data)
                       ).trim()
                     : 'Browser address saved, but resident sign-in could not be set up. ' +

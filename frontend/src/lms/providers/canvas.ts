@@ -36,6 +36,7 @@ export const canvasProfile: LMSProviderProfile = {
         'courses',
         'permissions',
         'sign_in_provider',
+        'certificate_expiry',
         'invite_tools',
         'invite_features',
         'resident_sso'

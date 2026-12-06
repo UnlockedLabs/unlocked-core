@@ -25,6 +25,7 @@ export const essentialEdProfile: LMSProviderProfile = {
         'enabled',
         'connector',
         'sso_registration',
+        'certificate_expiry',
         'schools',
         'courses',
         'users',

@@ -20,6 +20,8 @@ export function checkStatusLabel(status: string): string {
             return 'Needs correction';
         case 'manual':
             return 'Administrator verification';
+        case 'warn':
+            return 'Warning';
         default:
             return 'Not tested';
     }

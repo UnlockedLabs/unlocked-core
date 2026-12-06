@@ -13,6 +13,7 @@ import {
     registerCanvasSignIn,
     type CanvasSAMLSettings
 } from './canvasSignIn';
+import { refreshPlatformCheck } from '@/lms/providers/platformCheck';
 
 export default function CanvasSignOn({
     provider,
@@ -39,6 +40,7 @@ export default function CanvasSignOn({
             const warning = loginsLeftWarning(resp.data);
             if (warning) toast.warning(warning);
             void mutate();
+            refreshPlatformCheck(provider.id);
             onChanged();
         } else
             toast.error(

@@ -32,6 +32,7 @@ import {
     ArchiveBoxIcon,
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
+import { refreshPlatformCheck } from '@/lms/providers/platformCheck';
 
 const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ENABLED]:
@@ -350,6 +351,7 @@ function EditProviderModal({
         setSubmitting(false);
         if (resp.success) {
             toast.success('Learning platform updated.');
+            refreshPlatformCheck(provider.id);
             onOpenChange(false);
             onSuccess();
         } else {

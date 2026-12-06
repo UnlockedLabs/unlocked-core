@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import API from '@/api/api';
 import { Button } from '@/components/ui/button';
 import SetupCard from './SetupCard';
+import { refreshPlatformCheck } from '@/lms/providers/platformCheck';
 
 interface Metadata {
     entity_id: string;
@@ -127,6 +128,7 @@ export default function EssentialEdSignOn({
             });
             if (response.success && response.type === 'one') {
                 setSaved(response.data);
+                refreshPlatformCheck(providerId);
                 setCertificate('');
                 setCertificateName('');
                 setNotice(
