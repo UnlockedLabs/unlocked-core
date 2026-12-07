@@ -60,6 +60,17 @@ SELECT g.id, 'security_users', true, true, true
 FROM public.permission_groups g
 WHERE g.name = 'Program Coordinators';
 
+-- Program costs get their own screen, enforced from the start and given to
+-- Program Coordinators, so the department admins who record costs today
+-- still can. Programs also limits costs to Admin location and system admins.
+INSERT INTO public.permission_screens (name, title, description, enforced) VALUES
+    ('program_costs', 'Program Costs', 'What a facility, or the whole state, pays for each program', true);
+
+INSERT INTO public.permission_group_screens (group_id, screen_name, can_add, can_edit, can_delete)
+SELECT g.id, 'program_costs', true, true, true
+FROM public.permission_groups g
+WHERE g.name = 'Program Coordinators';
+
 -- Every admin manages admins today, but only those whose facility has Program
 -- Tracking on joined Program Coordinators, so the rest join it now. It stays
 -- on Down: no one can tell them apart from members added since.
@@ -123,8 +134,8 @@ DELETE FROM public.permission_group_screens WHERE group_id IN (
 DELETE FROM public.permission_groups
 WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL;
 
-DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%';
-DELETE FROM public.permission_screens WHERE name LIKE 'security\_%';
+DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%' OR screen_name = 'program_costs';
+DELETE FROM public.permission_screens WHERE name LIKE 'security\_%' OR name = 'program_costs';
 
 UPDATE public.users
 SET role = CASE WHEN role = 'facility_admin' THEN 'department_admin' ELSE role END,
