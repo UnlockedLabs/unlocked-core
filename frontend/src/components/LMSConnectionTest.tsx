@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import type { LMSProviderProfile } from '@/lms/providers/types';
 import { checkStatusLabel } from '@/lms/providers/labels';
 import { platformCheckKey } from '@/lms/providers/platformCheck';
+import { requestMessage } from '@/lms/providers/requestMessage';
 
 interface Check {
     id: string;
@@ -37,30 +38,42 @@ export default function LMSConnectionTest({
     diagnosticsTarget,
     providerId,
     profile,
-    ready,
-    resetKey
+    blocked = '',
+    unsaved = false
 }: {
     diagnosticsTarget: HTMLElement | null;
     providerId: number;
     profile: LMSProviderProfile;
-    ready: boolean;
+    // Why the test can't run yet, such as an address not saved; empty when
+    // it can.
+    blocked?: string;
     // Set while an edit is unsaved: the saved result describes the saved
     // settings, so the page says so.
-    resetKey?: string;
+    unsaved?: boolean;
 }) {
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const { data, mutate: reload } = useSWR<
-        ServerResponseOne<SavedCheck>,
-        Error
-    >(platformCheckKey(providerId), {
-        // While a test asked for by a save is due, look again shortly.
-        refreshInterval: (latest) => (latest?.data?.pending ? 3000 : 0)
-    });
+    // A failed run's message, kept until a newer result than the one shown
+    // when it failed arrives.
+    const [error, setError] = useState<{
+        text: string;
+        shownAt: string | null;
+    } | null>(null);
+    const {
+        data,
+        error: loadError,
+        mutate: reload
+    } = useSWR<ServerResponseOne<SavedCheck>, Error>(
+        platformCheckKey(providerId),
+        {
+            // While a test asked for by a save is due, look again shortly.
+            refreshInterval: (latest) => (latest?.data?.pending ? 3000 : 0)
+        }
+    );
     const saved = data?.data;
+    const shownAt = saved?.checked_at ?? null;
     async function test() {
         setBusy(true);
-        setError('');
+        setError(null);
         try {
             const r = await API.post<SavedCheck, object>(
                 `platform-provider/providers/${providerId}/checks`,
@@ -69,23 +82,35 @@ export default function LMSConnectionTest({
                 CANVAS_REQUEST_TIMEOUT_MS
             );
             if (!r.success)
-                setError(r.message || 'Unable to test the saved connection.');
+                setError({
+                    text: requestMessage(
+                        r,
+                        'Unable to test the saved connection.'
+                    ),
+                    shownAt
+                });
             await reload();
         } catch {
-            setError(
-                'Connection test could not finish. Retry when the service is available.'
-            );
+            setError({
+                text: 'Connection test could not finish. Retry when the service is available.',
+                shownAt
+            });
         } finally {
             setBusy(false);
         }
     }
-    const checks = (saved?.checks ?? []).filter((c) =>
-        profile.visibleChecks.includes(c.id)
+    const errorText = error?.shownAt === shownAt ? error.text : '';
+    // Checks this platform's page doesn't list are still shown when they
+    // fail, so a result needing attention always says why.
+    const checks = (saved?.checks ?? []).filter(
+        (c) => profile.visibleChecks.includes(c.id) || c.status === 'fail'
     );
     const passed =
+        saved?.status === 'checks_passed' &&
         profile.requiredChecks.every((id) =>
             checks.some((c) => c.id === id && c.status === 'pass')
-        ) && !checks.some((c) => c.status === 'fail');
+        ) &&
+        !checks.some((c) => c.status === 'fail');
     const warnings = checks.filter((c) => c.status === 'warn');
     let summary = '';
     if (busy) summary = 'Checking the saved connection…';
@@ -94,6 +119,9 @@ export default function LMSConnectionTest({
         summary = `${passed ? profile.passedMessage : 'Setup needs attention. Review the connection checks below.'} Last checked ${when} ${triggerText[saved.trigger]}.`;
     } else if (saved?.pending) summary = 'A connection test is about to run.';
     else if (saved) summary = 'Not checked yet.';
+    else if (loadError)
+        summary =
+            'Unable to load the last connection test. Reload the page; if it keeps happening, the platform provider service may be down.';
     if (!diagnosticsTarget) return null;
     return createPortal(
         <section
@@ -107,24 +135,22 @@ export default function LMSConnectionTest({
                 doesn&apos;t sign in a resident or change an enrollment.
             </p>
             <Button
-                disabled={busy || !ready}
+                disabled={busy || !!blocked}
                 variant="brand"
                 onClick={() => void test()}
             >
                 Test connection and sign-in
             </Button>
-            {!ready && (
-                <p className="text-sm text-muted-foreground">
-                    Save the resident browser address above before testing.
-                </p>
+            {blocked && (
+                <p className="text-sm text-muted-foreground">{blocked}</p>
             )}
-            <p role="status">{error || summary}</p>
+            <p role="status">{errorText || summary}</p>
             {saved?.pending && saved.checked_at && !busy && (
                 <p className="text-sm text-muted-foreground">
                     Settings were saved since; a new test runs shortly.
                 </p>
             )}
-            {resetKey !== undefined && !ready && saved?.checked_at && (
+            {unsaved && saved?.checked_at && (
                 <p className="text-sm text-muted-foreground">
                     These results are for the saved settings.
                 </p>

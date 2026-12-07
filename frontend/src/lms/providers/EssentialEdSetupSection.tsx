@@ -278,7 +278,6 @@ export default function EssentialEdSetupSection({
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}
-                ready
             />
         </>
     );

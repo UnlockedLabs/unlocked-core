@@ -35,6 +35,7 @@ export default function BrowserAddressSetup({
     const [origin, setOrigin] = useState('');
     const [savedOrigin, setSavedOrigin] = useState('');
     const [loading, setLoading] = useState(true);
+    const unsaved = !!savedOrigin && normalize(origin) !== savedOrigin;
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
 
@@ -185,13 +186,18 @@ export default function BrowserAddressSetup({
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}
-                ready={
-                    !loading &&
-                    !!savedOrigin &&
-                    normalize(origin) === savedOrigin &&
-                    signInRegistered
+                blocked={
+                    loading
+                        ? 'Loading the saved settings…'
+                        : !savedOrigin
+                          ? 'Save the resident browser address above before testing.'
+                          : unsaved
+                            ? 'Save the address you changed above before testing.'
+                            : !signInRegistered
+                              ? 'Set up resident sign-in above before testing.'
+                              : ''
                 }
-                resetKey={origin}
+                unsaved={unsaved}
             />
         </>
     );

@@ -18,7 +18,6 @@ export default function BasicSetupSection({
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}
-                ready
             />
         </>
     );
