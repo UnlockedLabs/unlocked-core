@@ -76,6 +76,28 @@ func (db *DB) UsersGroupScreens(userIDs []uint) (map[uint][]models.PermissionGro
 	return byUser, nil
 }
 
+// UsersGroupNames is the groups each of these users is in, by user id, in
+// name order.
+func (db *DB) UsersGroupNames(userIDs []uint) (map[uint][]models.GroupName, error) {
+	var rows []struct {
+		models.GroupName
+		UserID uint
+	}
+	if err := db.Model(&models.PermissionGroup{}).
+		Select("permission_groups.id, permission_groups.name, gu.user_id").
+		Joins("JOIN permission_group_users gu ON gu.group_id = permission_groups.id").
+		Where("gu.user_id IN ?", userIDs).
+		Order("permission_groups.name").
+		Scan(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_groups")
+	}
+	byUser := make(map[uint][]models.GroupName, len(userIDs))
+	for _, row := range rows {
+		byUser[row.UserID] = append(byUser[row.UserID], row.GroupName)
+	}
+	return byUser, nil
+}
+
 // GroupsScreens returns the screens of these groups, or
 // ErrUnknownPermissionGroup when one of them doesn't exist.
 func (db *DB) GroupsScreens(groupIDs []uint) ([]models.PermissionGroupScreen, error) {

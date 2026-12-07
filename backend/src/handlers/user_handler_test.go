@@ -608,6 +608,24 @@ func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 		assert.True(t, got[w.target.ID], "an admin at an institution")
 		assert.False(t, got[w.boss.ID], "an admin with more access")
 	})
+
+	t.Run("each admin's groups", func(t *testing.T) {
+		otherGroup := createGroupWith(t, w.srv, w.root, "Zone Readers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}}, w.target)
+		var body struct {
+			Data []struct {
+				ID     uint               `json:"id"`
+				Groups []models.GroupName `json:"groups"`
+			} `json:"data"`
+		}
+		decode(t, w.send(t, w.root, http.MethodGet, "/api/users?per_page=100&role=facility_admin", nil), &body)
+		got := map[uint][]models.GroupName{}
+		for _, u := range body.Data {
+			got[u.ID] = u.Groups
+		}
+		assert.Equal(t, []models.GroupName{{ID: w.viewersGroup, Name: "Admin Viewers"}, {ID: otherGroup, Name: "Zone Readers"}}, got[w.target.ID], "in name order")
+		assert.Equal(t, []models.GroupName{{ID: w.coordsGroup, Name: "Coordinators"}}, got[w.boss.ID])
+		assert.Equal(t, []models.GroupName{}, got[w.none.ID], "no groups is an empty list")
+	})
 }
 
 // A new database starts with SuperAdmin at Central Office, an A location.
