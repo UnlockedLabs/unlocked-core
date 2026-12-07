@@ -88,7 +88,24 @@ FROM created c
 CROSS JOIN public.permission_screens s
 WHERE c.name = 'Super Users' OR s.name NOT LIKE 'security\_%';
 
+-- Learning Platforms is off by default from now on. A facility that follows
+-- the default keeps it on: it gets its own setting first.
+INSERT INTO public.facility_feature_flags (facility_id, feature_flag_id, enabled, created_at, updated_at)
+SELECT f.id, ff.id, ff.default_enabled, now(), now()
+FROM public.facilities f
+JOIN public.feature_flags ff ON ff.name = 'provider_platforms'
+WHERE f.deleted_at IS NULL
+ON CONFLICT (facility_id, feature_flag_id) DO NOTHING;
+
+UPDATE public.feature_flags SET default_enabled = FALSE, updated_at = now()
+WHERE name = 'provider_platforms';
+
 -- +goose Down
+-- Learning Platforms is on by default again. The settings Up gave facilities
+-- stay: no one can tell them apart from ones set since.
+UPDATE public.feature_flags SET default_enabled = TRUE, updated_at = now()
+WHERE name = 'provider_platforms';
+
 -- Admins at an A location go back to being department admins. Where each one
 -- was before isn't kept, so they all move to the first institution; a
 -- department admin sees every facility either way.

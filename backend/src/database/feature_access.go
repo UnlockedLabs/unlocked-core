@@ -52,7 +52,7 @@ func (db *DB) seedTestFeatureFlags() {
 		defaultEnabled bool
 	}{
 		{models.OpenContentAccess, "", true},
-		{models.ProviderAccess, "", true},
+		{models.ProviderAccess, "", false},
 		{models.ProgramAccess, "", true},
 		{models.LearningRecordAccess, "", false},
 		{models.AiTutorAccess, "", false},
