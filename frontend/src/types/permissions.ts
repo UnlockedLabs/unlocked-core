@@ -46,6 +46,7 @@ const SCREEN_LABELS = {
     program_enrollments: 'enrollments',
     program_attendance: 'attendance',
     program_reports: 'reports',
+    program_costs: 'program costs',
     security_users: 'admins',
     security_groups: 'user groups',
     security_group_permissions: 'group permissions',
@@ -67,10 +68,11 @@ export interface Permission {
     action: PermissionAction;
 }
 
-// The permission a page needs, for its route's handle. Pages that both add and
-// edit choose by their URL's params.
+// The permission a page needs, for its route's handle: one, or any of a list.
+// Pages that both add and edit choose by their URL's params.
 export type RoutePermission =
     | Permission
+    | Permission[]
     | ((params: Record<string, string | undefined>) => Permission);
 
 export class PermissionDeniedError extends Error {}
