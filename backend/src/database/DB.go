@@ -420,6 +420,10 @@ func (db *DB) SeedDefaultData(isTesting bool) {
 		if err := db.Model(&user).Update("facility_id", defaultFacility.ID).Error; err != nil {
 			logrus.Fatalf("Failed to update user facility_id: %v", err)
 		}
+		// system_batch, from migration 00062, starts at no facility.
+		if err := db.Model(&models.User{}).Where("username = ?", "system_batch").Update("facility_id", defaultFacility.ID).Error; err != nil {
+			logrus.Fatalf("Failed to move system_batch to Central Office: %v", err)
+		}
 
 		seedCtx := identity.NewContext(context.Background(), &identity.Claims{UserID: systemBatchUserID})
 		mods := registry.All()

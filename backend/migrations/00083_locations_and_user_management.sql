@@ -3,6 +3,8 @@
 -- default) or A (an admin location, such as a central office). Admins at an
 -- A location see every facility, as department admins did, so department
 -- admins move to a new Central Office location and become plain admins.
+-- System admins, SuperAdmin and system_batch among them, move there too, so
+-- every admin is at a location.
 -- +goose StatementBegin
 SET LOCAL lock_timeout = '5s';
 
@@ -36,13 +38,14 @@ INSERT INTO public.user_account_history (user_id, action, facility_id, created_a
 SELECT u.id, 'facility_transfer', o.id, now()
 FROM public.users u
 JOIN public.facilities o ON o.location_type = 'A'
-WHERE u.role = 'department_admin';
+WHERE u.role IN ('department_admin', 'system_admin');
 
 UPDATE public.users
-SET role = 'facility_admin',
+SET role = CASE WHEN role = 'department_admin' THEN 'facility_admin' ELSE role END,
     facility_id = (SELECT id FROM public.facilities WHERE location_type = 'A'),
     updated_at = now()
-WHERE role = 'department_admin';
+WHERE role IN ('department_admin', 'system_admin')
+  AND EXISTS (SELECT 1 FROM public.facilities WHERE location_type = 'A');
 -- +goose StatementEnd
 
 -- The user management screens, named as in unlocked-contracts' permissions
