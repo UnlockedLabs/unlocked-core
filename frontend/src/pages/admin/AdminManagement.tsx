@@ -488,6 +488,9 @@ export default function AdminManagement() {
                 groupsChanged &&
                 !(await saveGroups(selectedAdmin.id, editGroupIds))
             ) {
+                // The profile saved, so the list shows it even though the
+                // groups didn't.
+                void mutate();
                 return;
             }
             toast.success(

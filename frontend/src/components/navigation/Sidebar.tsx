@@ -7,7 +7,7 @@ import {
     isSysAdmin,
     handleLogout,
     isKnowledgeCenterOnly,
-    userManagementPages,
+    userManagementHome,
     hasPermission
 } from '@/auth/useAuth';
 import { FeatureAccess, ScreenName } from '@/types';
@@ -185,7 +185,7 @@ function AiTutorNavItem({
 function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
-    const adminPage = userManagementPages(user)[0];
+    const adminHome = userManagementHome(user);
     // Links to pages the user's groups don't let them open are left out.
     const canView = (screen: ScreenName) =>
         hasPermission(user, { screen, action: 'view' });
@@ -255,9 +255,9 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 collapsed={collapsed}
                 onClick={onNavigate}
             />
-            {adminPage && (
+            {adminHome && (
                 <NavLink
-                    to={adminPage.to}
+                    to={adminHome}
                     icon={UserGroupIcon}
                     label="Admins"
                     active={isActive([
