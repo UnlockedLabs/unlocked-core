@@ -20,7 +20,11 @@ interface Check {
 // The platform's last connection test, which the platform provider runs
 // after its settings are saved, once a day and from this panel.
 interface SavedCheck {
-    status: 'not_checked' | 'checks_passed' | 'needs_attention';
+    status:
+        | 'not_checked'
+        | 'checks_passed'
+        | 'checks_passed_with_warnings'
+        | 'needs_attention';
     checks: Check[];
     trigger: '' | 'saved' | 'daily' | 'manual';
     checked_at: string | null;
@@ -101,12 +105,16 @@ export default function LMSConnectionTest({
     }
     const errorText = error?.shownAt === shownAt ? error.text : '';
     // Checks this platform's page doesn't list are still shown when they
-    // fail, so a result needing attention always says why.
+    // fail or warn, so a result always says why it needs attention.
     const checks = (saved?.checks ?? []).filter(
-        (c) => profile.visibleChecks.includes(c.id) || c.status === 'fail'
+        (c) =>
+            profile.visibleChecks.includes(c.id) ||
+            c.status === 'fail' ||
+            c.status === 'warn'
     );
     const passed =
-        saved?.status === 'checks_passed' &&
+        (saved?.status === 'checks_passed' ||
+            saved?.status === 'checks_passed_with_warnings') &&
         profile.requiredChecks.every((id) =>
             checks.some((c) => c.id === id && c.status === 'pass')
         ) &&
@@ -116,7 +124,12 @@ export default function LMSConnectionTest({
     if (busy) summary = 'Checking the saved connection…';
     else if (saved?.checked_at) {
         const when = new Date(saved.checked_at).toLocaleString();
-        summary = `${passed ? profile.passedMessage : 'Setup needs attention. Review the connection checks below.'} Last checked ${when} ${triggerText[saved.trigger]}.`;
+        const result = !passed
+            ? 'Setup needs attention. Review the connection checks below.'
+            : warnings.length > 0
+              ? `${profile.passedMessage} Review the warning below.`
+              : profile.passedMessage;
+        summary = `${result} Last checked ${when} ${triggerText[saved.trigger]}.`;
     } else if (saved?.pending) summary = 'A connection test is about to run.';
     else if (saved) summary = 'Not checked yet.';
     else if (loadError)
