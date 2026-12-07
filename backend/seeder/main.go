@@ -97,6 +97,66 @@ func seedTestData(db *gorm.DB) {
 		// them for real. Link users by hand against a live provider instead.
 	}
 	createUserSessionActivity(db, users)
+	seedAdmins(db, testServer)
+}
+
+// sampleAdmin is an admin the seeder adds, named as in the developer test guide.
+type sampleAdmin struct {
+	username, facility, group string
+}
+
+var sampleAdmins = []sampleAdmin{
+	{"office.super1", "Central Office", "Super Users"},
+	{"office.super2", "Central Office", "Super Users"},
+	{"office.super3", "Central Office", "Super Users"},
+	{"office.super4", "Central Office", "Super Users"},
+	{"office.super5", "Central Office", "Super Users"},
+	{"bcf.super1", "BCF", "Super Users (No User Management)"},
+	{"bcf.super2", "BCF", "Super Users (No User Management)"},
+	{"bcf.super3", "BCF", "Super Users (No User Management)"},
+	{"potosi.super1", "Potosi Correctional Facility", "Super Users (No User Management)"},
+	{"potosi.super2", "Potosi Correctional Facility", "Super Users (No User Management)"},
+}
+
+// seedAdmins adds the sample admins, each in their group, with the password
+// ChangeMe!. An admin who already exists is left alone.
+func seedAdmins(db *gorm.DB, testServer *handlers.Server) {
+	for _, sample := range sampleAdmins {
+		var existing int64
+		if err := db.Model(&models.User{}).Where("username = ?", sample.username).Count(&existing).Error; err != nil {
+			log.Fatalf("Failed to look up admin %s: %v", sample.username, err)
+		}
+		if existing > 0 {
+			log.Printf("Admin %s already exists", sample.username)
+			continue
+		}
+		var facility models.Facility
+		if err := db.Where("name = ?", sample.facility).Order("id").First(&facility).Error; err != nil {
+			log.Fatalf("Failed to find facility %s: %v", sample.facility, err)
+		}
+		var group models.PermissionGroup
+		if err := db.Where("name = ?", sample.group).First(&group).Error; err != nil {
+			log.Fatalf("Failed to find group %s: %v", sample.group, err)
+		}
+		admin := models.User{
+			Username:   sample.username,
+			NameFirst:  faker.FirstName(),
+			NameLast:   faker.LastName(),
+			Email:      sample.username + "@unlocked.test",
+			Role:       models.FacilityAdmin,
+			FacilityID: facility.ID,
+		}
+		log.Printf("Creating admin %s", admin.Username)
+		if err := db.Create(&admin).Error; err != nil {
+			log.Fatalf("Failed to create admin %s: %v", admin.Username, err)
+		}
+		if err := db.Create(&models.PermissionGroupUser{GroupID: group.ID, UserID: admin.ID}).Error; err != nil {
+			log.Fatalf("Failed to add admin %s to %s: %v", admin.Username, group.Name, err)
+		}
+		if err := testServer.HandleCreateUserKratos(admin.Username, "ChangeMe!"); err != nil {
+			log.Fatalf("unable to create admin %s in kratos", admin.Username)
+		}
+	}
 }
 
 func createUserSessionActivity(db *gorm.DB, dbUsers []models.User) {
