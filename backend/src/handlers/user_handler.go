@@ -623,15 +623,17 @@ func (srv *Server) givableGroups(claims *Claims, groupIDs []uint) (map[uint]bool
 	return givable, nil
 }
 
-// adminListRow is an admin in the admin list, and whether the caller can
-// manage them.
+// adminListRow is an admin in the admin list, their groups, and whether the
+// caller can manage them.
 type adminListRow struct {
 	models.User
-	CanManage bool `json:"can_manage"`
+	Groups    []models.GroupName `json:"groups"`
+	CanManage bool               `json:"can_manage"`
 }
 
-// manageableAdmins marks each admin the caller can manage: within reach, and
-// with no access the caller lacks. See canManage and checkManageAdmin.
+// manageableAdmins lists each admin's groups and marks the admins the caller
+// can manage: within reach, and with no access the caller lacks. See
+// canManage and checkManageAdmin.
 func (srv *Server) manageableAdmins(claims *Claims, admins []models.User) ([]adminListRow, error) {
 	ids := make([]uint, len(admins))
 	for i, u := range admins {
@@ -641,11 +643,16 @@ func (srv *Server) manageableAdmins(claims *Claims, admins []models.User) ([]adm
 	if err != nil {
 		return nil, newDatabaseServiceError(err)
 	}
+	groups, err := srv.Db.UsersGroupNames(ids)
+	if err != nil {
+		return nil, newDatabaseServiceError(err)
+	}
 	rows := make([]adminListRow, len(admins))
 	for i := range admins {
 		u := &admins[i]
 		rows[i] = adminListRow{
-			User: *u,
+			User:   *u,
+			Groups: append([]models.GroupName{}, groups[u.ID]...),
 			CanManage: claims.canManage(u) &&
 				(claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(screens[u.ID]))),
 		}

@@ -28,6 +28,12 @@ export enum FeatureAccess {
     ResidentProgramsAccess = 'resident_programs'
 }
 
+/** A group's id and name, for listing a user's groups. */
+export interface GroupName {
+    id: number;
+    name: string;
+}
+
 export interface User {
     id: number;
     name_first: string;
@@ -52,6 +58,8 @@ export interface User {
      * who must be within their reach and have no access they lack.
      */
     can_manage?: boolean;
+    /** In the admin list: the groups this admin is in, by name. */
+    groups?: GroupName[];
     timezone: string;
     /** The type of the user's own facility. */
     location_type?: LocationType;
@@ -70,6 +78,7 @@ export interface User {
         | FeatureAccess[]
         | Facility[]
         | Facility
+        | GroupName[]
         | LoginMetrics
         | Partial<Record<ScreenName, PermissionGrant>>
         | ScreenName[];

@@ -60,6 +60,11 @@ import {
     SelectValue
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger
+} from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
 import {
     Form,
@@ -77,13 +82,12 @@ import {
 } from '@/lib/validation';
 import { Pagination } from '@/components/Pagination';
 
-type SortColumn = 'name' | 'username' | 'role' | 'facility' | 'lastActive';
+type SortColumn = 'name' | 'username' | 'facility' | 'lastActive';
 type SortDirection = 'asc' | 'desc';
 
 const SORT_FIELD: Record<SortColumn, string> = {
     name: 'name_last',
     username: 'username',
-    role: 'role',
     facility: 'facility_name',
     lastActive: 'last_login'
 };
@@ -113,42 +117,56 @@ function formatLastActive(dateString?: string | null) {
     });
 }
 
-function getRoleBadge(role: UserRole) {
-    if (role === UserRole.SystemAdmin) {
+// How many group badges a row shows before "+N more".
+const GROUPS_SHOWN = 2;
+
+// An admin's groups set what they can do. System admins aren't in groups.
+function AdminGroups({ admin }: { admin: User }) {
+    if (admin.role === UserRole.SystemAdmin) {
         return (
             <Badge className="bg-brand-dark text-white border-brand-dark">
                 System Admin
             </Badge>
         );
     }
-    if (role === UserRole.DepartmentAdmin) {
-        return (
-            <Badge className="bg-brand text-white border-brand">
-                Department Admin
-            </Badge>
-        );
+    const groups = admin.groups ?? [];
+    if (groups.length === 0) {
+        return <span className="text-sm text-gray-400">No groups</span>;
     }
+    const hidden = groups.slice(GROUPS_SHOWN);
     return (
-        <Badge
-            variant="outline"
-            className="bg-blue-50 text-blue-700 border-blue-300"
-        >
-            Facility Admin
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1">
+            {groups.slice(0, GROUPS_SHOWN).map((group) => (
+                <Badge
+                    key={group.id}
+                    variant="outline"
+                    className="bg-blue-50 text-blue-700 border-blue-300"
+                >
+                    {group.name}
+                </Badge>
+            ))}
+            {hidden.length > 0 && (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Badge
+                            variant="outline"
+                            tabIndex={0}
+                            className="cursor-default bg-gray-50 text-gray-600 border-gray-300"
+                        >
+                            +{hidden.length} more
+                        </Badge>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <ul>
+                            {hidden.map((group) => (
+                                <li key={group.id}>{group.name}</li>
+                            ))}
+                        </ul>
+                    </TooltipContent>
+                </Tooltip>
+            )}
+        </div>
     );
-}
-
-function getRoleLabel(role: UserRole) {
-    switch (role) {
-        case UserRole.SystemAdmin:
-            return 'System Admin';
-        case UserRole.DepartmentAdmin:
-            return 'Department Admin';
-        case UserRole.FacilityAdmin:
-            return 'Facility Admin';
-        default:
-            return 'Admin';
-    }
 }
 
 // An A location's name says that admins there see every facility.
@@ -691,15 +709,7 @@ export default function AdminManagement() {
                                     <ArrowUpDown className="size-4" />
                                 </div>
                             </TableHead>
-                            <TableHead
-                                className="cursor-pointer"
-                                onClick={() => toggleSort('role')}
-                            >
-                                <div className="flex items-center gap-1">
-                                    Role
-                                    <ArrowUpDown className="size-4" />
-                                </div>
-                            </TableHead>
+                            <TableHead>Groups</TableHead>
                             <TableHead
                                 className="cursor-pointer"
                                 onClick={() => toggleSort('facility')}
@@ -783,7 +793,7 @@ export default function AdminManagement() {
                                         {admin.username}
                                     </TableCell>
                                     <TableCell>
-                                        {getRoleBadge(admin.role)}
+                                        <AdminGroups admin={admin} />
                                     </TableCell>
                                     <TableCell className="text-sm text-gray-600">
                                         {facilityNameFor(admin)}
@@ -1104,18 +1114,17 @@ export default function AdminManagement() {
                                     creation
                                 </p>
                             </div>
-                            <div className="space-y-2">
-                                <Label>Role</Label>
-                                <div className="field-readonly">
-                                    {selectedAdmin
-                                        ? getRoleLabel(selectedAdmin.role)
-                                        : ''}
+                            {selectedAdmin?.role === UserRole.SystemAdmin && (
+                                <div className="space-y-2">
+                                    <Label>Role</Label>
+                                    <div className="field-readonly">
+                                        System Admin
+                                    </div>
+                                    <p className="text-xs text-gray-500">
+                                        System admins can do everything
+                                    </p>
                                 </div>
-                                <p className="text-xs text-gray-500">
-                                    Role cannot be changed after account
-                                    creation
-                                </p>
-                            </div>
+                            )}
                             {selectedAdmin?.role === UserRole.FacilityAdmin && (
                                 <FormField
                                     control={editForm.control}

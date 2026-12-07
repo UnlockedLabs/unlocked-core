@@ -98,6 +98,12 @@ type (
 		CanGive bool `json:"can_give" gorm:"-"`
 	}
 
+	// GroupName is a group's id and name, for listing a user's groups.
+	GroupName struct {
+		ID   uint   `json:"id"`
+		Name string `json:"name"`
+	}
+
 	// PermissionChange names what a PermissionChangeLog row records.
 	PermissionChange string
 )
