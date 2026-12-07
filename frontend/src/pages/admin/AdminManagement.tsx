@@ -33,7 +33,8 @@ import {
     BulkDeleteDialog
 } from '@/components/residents/BulkActionDialogs';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Badge, badgeVariants } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Table,
@@ -147,14 +148,18 @@ function AdminGroups({ admin }: { admin: User }) {
             ))}
             {hidden.length > 0 && (
                 <Tooltip>
+                    {/* A plain span: Badge doesn't forward its ref, which the
+                        tooltip needs to place itself. */}
                     <TooltipTrigger asChild>
-                        <Badge
-                            variant="outline"
+                        <span
                             tabIndex={0}
-                            className="cursor-default bg-gray-50 text-gray-600 border-gray-300"
+                            className={cn(
+                                badgeVariants({ variant: 'outline' }),
+                                'cursor-default bg-gray-50 text-gray-600 border-gray-300'
+                            )}
                         >
                             +{hidden.length} more
-                        </Badge>
+                        </span>
                     </TooltipTrigger>
                     <TooltipContent>
                         <ul>
