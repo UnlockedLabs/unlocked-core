@@ -6,7 +6,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, Edit, Eye, Plus } from 'lucide-react';
 import API from '@/api/api';
-import { hasPermission, isSysAdmin, useAuth } from '@/auth/useAuth';
+import {
+    canOpenUserGroups,
+    hasPermission,
+    isSysAdmin,
+    useAuth
+} from '@/auth/useAuth';
 import {
     PermissionAction,
     PermissionScreen,
@@ -65,9 +70,7 @@ export default function PermissionScreens() {
     const canAdd = can('add');
     const canEdit = can('edit');
     const canSwitch = !!user && isSysAdmin(user);
-    const canViewGroups =
-        !!user &&
-        hasPermission(user, { screen: 'security_groups', action: 'view' });
+    const canViewGroups = !!user && canOpenUserGroups(user);
     const [editing, setEditing] = useState<PermissionScreen | null>(null);
     const [switching, setSwitching] = useState<PermissionScreen | null>(null);
     const [showAdd, setShowAdd] = useState(false);

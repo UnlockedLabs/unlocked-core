@@ -4,7 +4,12 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import API from '@/api/api';
-import { hasPermission, holdsGrant, useAuth } from '@/auth/useAuth';
+import {
+    canOpenUserGroups,
+    hasPermission,
+    holdsGrant,
+    useAuth
+} from '@/auth/useAuth';
 import {
     GroupScreen,
     PermissionAction,
@@ -76,9 +81,7 @@ export default function PermissionGroupScreens() {
     const canAdd = can('add');
     const canEdit = can('edit');
     const canDelete = can('delete');
-    const canViewGroups =
-        !!user &&
-        hasPermission(user, { screen: 'security_groups', action: 'view' });
+    const canViewGroups = !!user && canOpenUserGroups(user);
     const holds = (screen: string, grant: Partial<PermissionGrant>) =>
         !!user && holdsGrant(user, screen, grant);
     const [draft, setDraft] = useState<Record<string, Flags>>({});

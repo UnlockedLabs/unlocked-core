@@ -4,7 +4,8 @@ import {
     AllRoles,
     checkExistingFlow,
     checkRole,
-    checkDefaultFacility
+    checkDefaultFacility,
+    USER_GROUPS_PERMISSION
 } from '@/auth/useAuth';
 import { RoutePermission } from '@/types/permissions';
 import { UserRole } from '@/types/user';
@@ -113,10 +114,7 @@ const adminRoutes = declareAuthenticatedRoutes(
             errorElement: <Error />,
             handle: {
                 title: 'User Groups',
-                permission: {
-                    screen: 'security_groups',
-                    action: 'view'
-                } satisfies RoutePermission
+                permission: USER_GROUPS_PERMISSION
             }
         },
         {
