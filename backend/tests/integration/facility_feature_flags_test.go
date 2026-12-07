@@ -92,7 +92,6 @@ func TestFacilityFeatureAccess_RealDefaults(t *testing.T) {
 
 	defaults := []models.FeatureAccess{
 		models.OpenContentAccess, models.RequestContentAccess, models.HelpfulLinksAccess, models.UploadVideoAccess,
-		models.ProviderAccess,
 		models.ProgramAccess, models.ResidentProgramsAccess,
 	}
 	without := func(remove ...models.FeatureAccess) []models.FeatureAccess {
@@ -125,9 +124,9 @@ func TestFacilityFeatureAccess_RealDefaults(t *testing.T) {
 			want:      append(without(), models.AiTutorAccess),
 		},
 		{
-			name:      "provider_platforms can be turned off",
-			overrides: map[models.FeatureAccess]bool{models.ProviderAccess: false},
-			want:      without(models.ProviderAccess),
+			name:      "provider_platforms can be turned on",
+			overrides: map[models.FeatureAccess]bool{models.ProviderAccess: true},
+			want:      append(without(), models.ProviderAccess),
 		},
 		{
 			name:      "open_content off takes its sub-features with it",
