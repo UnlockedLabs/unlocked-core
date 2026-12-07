@@ -31,6 +31,10 @@ interface SavedCheck {
     pending: boolean;
 }
 
+// How long the panel looks for a newer result after a failed run: as long
+// as the worker's test of a platform can take.
+const LOOK_AFTER_FAILURE_MS = 60_000;
+
 const triggerText: Record<SavedCheck['trigger'], string> = {
     '': '',
     saved: 'after settings were saved',
@@ -57,10 +61,12 @@ export default function LMSConnectionTest({
 }) {
     const [busy, setBusy] = useState(false);
     // A failed run's message, kept until a newer result than the one shown
-    // when it failed arrives.
+    // when it failed arrives. Until lookUntil the panel looks for one, such
+    // as the result of a test already running when the button was pressed.
     const [error, setError] = useState<{
         text: string;
         shownAt: string | null;
+        lookUntil: number;
     } | null>(null);
     const {
         data,
@@ -69,8 +75,14 @@ export default function LMSConnectionTest({
     } = useSWR<ServerResponseOne<SavedCheck>, Error>(
         platformCheckKey(providerId),
         {
-            // While a test asked for by a save is due, look again shortly.
-            refreshInterval: (latest) => (latest?.data?.pending ? 3000 : 0)
+            // While a test asked for by a save is due, or a failed run waits
+            // for a newer result, look again shortly.
+            refreshInterval: (latest) =>
+                latest?.data?.pending ||
+                (error?.shownAt === (latest?.data?.checked_at ?? null) &&
+                    Date.now() < error.lookUntil)
+                    ? 3000
+                    : 0
         }
     );
     const saved = data?.data;
@@ -91,13 +103,15 @@ export default function LMSConnectionTest({
                         r,
                         'Unable to test the saved connection.'
                     ),
-                    shownAt
+                    shownAt,
+                    lookUntil: Date.now() + LOOK_AFTER_FAILURE_MS
                 });
             await reload();
         } catch {
             setError({
                 text: 'Connection test could not finish. Retry when the service is available.',
-                shownAt
+                shownAt,
+                lookUntil: Date.now() + LOOK_AFTER_FAILURE_MS
             });
         } finally {
             setBusy(false);
