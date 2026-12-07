@@ -76,8 +76,9 @@ func seedTestData(db *gorm.DB) {
 			log.Printf("Failed to create facility: %v", err)
 		}
 	}
+	// Residents live at institutions, never at Central Office.
 	facilities = []models.Facility{}
-	err := db.Find(&facilities).Error
+	err := db.Where("location_type = ?", models.Institution).Find(&facilities).Error
 	if err != nil {
 		log.Printf("Failed to get facilities: %v", err)
 	}

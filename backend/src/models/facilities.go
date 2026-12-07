@@ -16,6 +16,8 @@ type FacilityWithStats struct {
 	// facility has no association that blocks deletion. Drives the delete
 	// control's enabled state in the UI.
 	CanDelete bool `json:"can_delete"`
+	// OnlyAdminLocation is set on the last A location, which can't be deleted.
+	OnlyAdminLocation bool `json:"only_admin_location"`
 }
 
 type Facility struct {

@@ -108,6 +108,8 @@ const EMPTY_FACILITY: FacilityInput = {
 
 /** Shown on the disabled delete control and on a 409 from the delete endpoint. */
 const DELETE_BLOCKED_MESSAGE = 'Cannot delete facility with existing records';
+const ONLY_ADMIN_LOCATION_MESSAGE =
+    'Cannot delete the only Admin location: admins who see every facility belong to one';
 
 export default function FacilityManagement() {
     const [searchQuery, setSearchQuery] = useState('');
@@ -453,9 +455,9 @@ export default function FacilityManagement() {
                                                                 </TooltipTrigger>
                                                                 {blocked && (
                                                                     <TooltipContent side="left">
-                                                                        {
-                                                                            DELETE_BLOCKED_MESSAGE
-                                                                        }
+                                                                        {facility.only_admin_location
+                                                                            ? ONLY_ADMIN_LOCATION_MESSAGE
+                                                                            : DELETE_BLOCKED_MESSAGE}
                                                                     </TooltipContent>
                                                                 )}
                                                             </Tooltip>
@@ -656,6 +658,9 @@ export default function FacilityManagement() {
                                                     onValueChange={
                                                         field.onChange
                                                     }
+                                                    disabled={
+                                                        selectedFacility?.only_admin_location
+                                                    }
                                                 >
                                                     <FormControl>
                                                         <SelectTrigger>
@@ -680,9 +685,9 @@ export default function FacilityManagement() {
                                                     </SelectContent>
                                                 </Select>
                                                 <FormDescription>
-                                                    Admins at an Admin location,
-                                                    such as a central office,
-                                                    see every facility.
+                                                    {selectedFacility?.only_admin_location
+                                                        ? 'This is the only Admin location, so it stays one.'
+                                                        : 'Admins at an Admin location, such as a central office, see every facility.'}
                                                 </FormDescription>
                                                 <FormMessage />
                                             </FormItem>

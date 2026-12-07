@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -606,5 +607,60 @@ func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 		got := manageable(t, w.officeEditor)
 		assert.True(t, got[w.target.ID], "an admin at an institution")
 		assert.False(t, got[w.boss.ID], "an admin with more access")
+	})
+}
+
+// A new database starts with SuperAdmin at Central Office, an A location.
+// SuperAdmin's first password set takes Central Office's timezone from their
+// browser; later ones, and everyone else's, leave every location alone.
+func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
+	srv := newTestingServer()
+	fakeKratos(t, srv, http.StatusCreated)
+	srv.register(srv.registerAuthRoutes)
+	root, err := srv.Db.GetUserByID(1)
+	require.NoError(t, err)
+	require.NoError(t, srv.Db.Model(root).Update("kratos_id", "kratos-1").Error)
+	office, err := srv.Db.GetFacilityByID(int(root.FacilityID))
+	require.NoError(t, err)
+	require.Equal(t, "Central Office", office.Name)
+	require.Equal(t, models.AdminLocation, office.LocationType)
+	north := createTestFacility(t, srv, "North")
+	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
+	require.NoError(t, srv.Db.Model(northAdmin).Update("kratos_id", "kratos-2").Error)
+
+	setPassword := func(t *testing.T, user *models.User, timezone string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := fmt.Sprintf(`{"password":"ChangeMe1","confirm":"ChangeMe1","timezone":%q}`, timezone)
+		claims := Claims{UserID: user.ID, Role: user.Role, FacilityID: user.FacilityID}
+		rec := httptest.NewRecorder()
+		srv.Mux.ServeHTTP(rec, featureControlRequest(t, http.MethodPost, "/api/reset-password", body, claims))
+		return rec
+	}
+	timezone := func(t *testing.T, id uint) string {
+		t.Helper()
+		f, err := srv.Db.GetFacilityByID(int(id))
+		require.NoError(t, err)
+		return f.Timezone
+	}
+
+	t.Run("an unknown timezone is refused", func(t *testing.T) {
+		rec := setPassword(t, root, "Mars/Olympus")
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, office.ID))
+	})
+	t.Run("an admin's password leaves their location alone", func(t *testing.T) {
+		rec := setPassword(t, northAdmin, "America/Anchorage")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, north))
+	})
+	t.Run("SuperAdmin's first password sets Central Office's timezone", func(t *testing.T) {
+		rec := setPassword(t, root, "America/Anchorage")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Anchorage", timezone(t, office.ID))
+	})
+	t.Run("a later password leaves it alone", func(t *testing.T) {
+		rec := setPassword(t, root, "America/New_York")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Anchorage", timezone(t, office.ID))
 	})
 }

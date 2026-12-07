@@ -2,6 +2,7 @@
   "data": {
     "classes": 1,
     "login_activity": 0,
+    "only_admin_location": false,
     "open_content_activity": 0,
     "open_content_favorites": 0,
     "programs": 0,

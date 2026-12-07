@@ -97,39 +97,25 @@ export type LoginInput = z.infer<typeof loginSchema>;
  * ------------------------------------------------------------------ */
 
 /**
- * Reset/change-password form. A factory because `facility_name`/`timezone` are
- * only required on a system admin's first login. The password-match rule is
- * attached to `confirm` so it shows inline.
+ * Reset/change-password form. The password-match rule is attached to
+ * `confirm` so it shows inline.
  */
-export const buildChangePasswordSchema = (isFirstLogin: boolean) =>
-    z
-        .object({
-            password: z
-                .string()
-                .min(8, VMSG.passwordLength)
-                .regex(/\d/, VMSG.passwordNumber),
-            confirm: z.string().min(1, VMSG.required('Confirm password')),
-            facility_name: isFirstLogin
-                ? z
-                      .string()
-                      .trim()
-                      .min(3, VMSG.minLen('Facility name', 3))
-                      .max(50, VMSG.maxLen('Facility name', 50))
-                : z.string(),
-            timezone: isFirstLogin
-                ? z.string().min(1, VMSG.required('Timezone'))
-                : z.string()
-        })
-        .refine((data) => data.password === data.confirm, {
-            message: VMSG.passwordsMatch,
-            path: ['confirm']
-        });
+export const changePasswordSchema = z
+    .object({
+        password: z
+            .string()
+            .min(8, VMSG.passwordLength)
+            .regex(/\d/, VMSG.passwordNumber),
+        confirm: z.string().min(1, VMSG.required('Confirm password'))
+    })
+    .refine((data) => data.password === data.confirm, {
+        message: VMSG.passwordsMatch,
+        path: ['confirm']
+    });
 
 export interface ChangePasswordInput {
     password: string;
     confirm: string;
-    facility_name: string;
-    timezone: string;
 }
 
 /* ------------------------------------------------------------------ *

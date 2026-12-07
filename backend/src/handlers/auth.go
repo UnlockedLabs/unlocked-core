@@ -454,11 +454,32 @@ func (srv *Server) userPermissions(user *models.User) (map[permissions.Screen]pe
 	return models.EffectivePermissions(rows), enforced, nil
 }
 
+// setFirstLoginTimezone gives a system admin's location their browser's
+// timezone the first time they set a password: on a new database, SuperAdmin
+// setting up Central Office.
+func (srv *Server) setFirstLoginTimezone(user *models.User, timezone string) error {
+	setBefore, err := srv.Db.HasAccountHistory(user.ID, models.SetPassword)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if setBefore {
+		return nil
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return newBadRequestServiceError(err, "Invalid timezone")
+	}
+	if err := srv.Db.SetFacilityTimezone(user.FacilityID, timezone); err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return nil
+}
+
 type ResetPasswordRequest struct {
-	Password     string `json:"password"`
-	Confirm      string `json:"confirm"`
-	FacilityName string `json:"facility_name"`
-	Timezone     string `json:"timezone"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+	// Timezone is the browser's. It sets Central Office's timezone on
+	// SuperAdmin's first login and is ignored after that.
+	Timezone string `json:"timezone"`
 }
 
 func (srv *Server) handleResetPassword(w http.ResponseWriter, r *http.Request, log sLog) error {
@@ -481,19 +502,10 @@ func (srv *Server) handleResetPassword(w http.ResponseWriter, r *http.Request, l
 		return newDatabaseServiceError(err)
 	}
 	log.add("username_to_reset", user.Username)
-	if claims.Role == models.SystemAdmin && form.FacilityName != "" {
-		if strings.TrimSpace(form.Timezone) == "" {
+	if user.Role == models.SystemAdmin && strings.TrimSpace(form.Timezone) != "" {
+		if err := srv.setFirstLoginTimezone(user, form.Timezone); err != nil {
 			tx.Rollback()
-			return newBadRequestServiceError(errors.New("timezone is required"), "Timezone is required")
-		}
-		if _, err := time.LoadLocation(form.Timezone); err != nil {
-			tx.Rollback()
-			return newBadRequestServiceError(err, "Invalid timezone")
-		}
-		facility := models.Facility{Name: form.FacilityName, Timezone: form.Timezone}
-		if err := srv.WithUserContext(r).UpdateFacility(&facility, 1); err != nil {
-			tx.Rollback()
-			return newDatabaseServiceError(err)
+			return err
 		}
 	}
 	claims = claimsFromUser(user)

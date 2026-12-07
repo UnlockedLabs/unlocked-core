@@ -57,6 +57,23 @@ func (db *DB) GetAllFacilitiesWithStats(args *models.QueryContext, allLocations 
 	return results, nil
 }
 
+// CountAdminLocations is how many A locations aren't deleted.
+func (db *DB) CountAdminLocations() (int64, error) {
+	var count int64
+	if err := db.Model(&models.Facility{}).Where("location_type = ?", models.AdminLocation).Count(&count).Error; err != nil {
+		return 0, newGetRecordsDBError(err, "facilities")
+	}
+	return count, nil
+}
+
+// SetFacilityTimezone changes only a facility's timezone.
+func (db *DB) SetFacilityTimezone(id uint, timezone string) error {
+	if err := db.Model(&models.Facility{}).Where("id = ?", id).Update("timezone", timezone).Error; err != nil {
+		return newUpdateDBError(err, "facilities")
+	}
+	return nil
+}
+
 func (db *DB) GetFacilityByID(id int) (*models.Facility, error) {
 	var facility models.Facility
 	if err := db.Where("id = ?", fmt.Sprintf("%d", id)).First(&facility).Error; err != nil {
