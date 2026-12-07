@@ -359,10 +359,10 @@ func requirePassed(t *testing.T, rec *httptest.ResponseRecorder) {
 	require.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, rec.Body.String())
 }
 
-// Admin accounts are managed on the Admins screen, as in MOCIS's user
-// maintenance: viewing needs View, changing or resetting a password Edit, and
-// deactivating or deleting Delete. Residents aren't on that screen, and an
-// admin can still change their own name.
+// Admin accounts are managed on the Admins screen: viewing needs View,
+// changing or resetting a password Edit, and deactivating or deleting Delete.
+// Residents aren't on that screen, and an admin can still change their own
+// name.
 func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 	w := seedAdminsWorld(t)
 	user := func(u *models.User) string { return "/api/users/" + strconv.Itoa(int(u.ID)) }
