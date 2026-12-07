@@ -179,8 +179,8 @@ function locationLabel(facility: Facility) {
 export default function AdminManagement() {
     const { user } = useAuth();
     const canSwitchFac = !!user && canSwitchFacility(user);
-    // As in MOCIS's user maintenance, the Admins screen's grant decides what
-    // this page offers. Without Edit an admin's record opens read-only.
+    // The Admins screen's grant decides what this page offers. Without Edit
+    // an admin's record opens read-only.
     const can = (action: 'add' | 'edit' | 'delete') =>
         !!user && hasPermission(user, { screen: 'security_users', action });
     const canAdd = can('add');

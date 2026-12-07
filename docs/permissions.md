@@ -2,7 +2,7 @@
 
 ## How it works
 
-**A screen protects something only when the code checks it.** Adding a row to the database isn't enough. The screen's name is hardcoded, like `roles` in MOCIS, so admins can change who has access but not what the code protects. Add Screen only lists names from contracts that haven't been added yet.
+**A screen protects something only when the code checks it.** Adding a row to the database isn't enough. The screen's name is hardcoded, so admins can change who has access but not what the code protects. Add Screen only lists names from contracts that haven't been added yet.
 
 ![How a request is checked](architecture/07-permission-check-flow.png)
 

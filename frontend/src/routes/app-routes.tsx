@@ -93,7 +93,7 @@ const adminRoutes = declareAuthenticatedRoutes(
                 path: ['residents']
             }
         },
-        // User management, as in MOCIS: each page needs its screen's grant.
+        // User management: each page needs its screen's grant.
         {
             path: 'admins',
             element: <AdminManagement />,
