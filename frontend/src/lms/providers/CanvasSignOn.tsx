@@ -6,6 +6,7 @@ import type { ProviderPlatform, ServerResponseOne } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import SetupCard from './SetupCard';
+import { requestMessage } from './requestMessage';
 import {
     canvasSignInKey,
     loginsLeftWarning,
@@ -40,7 +41,9 @@ export default function CanvasSignOn({
             void mutate();
             onChanged();
         } else
-            toast.error(resp.message || 'Unable to set up resident sign-in.');
+            toast.error(
+                requestMessage(resp, 'Unable to set up resident sign-in.')
+            );
     };
 
     const fields = settings?.configured

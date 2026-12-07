@@ -10,10 +10,14 @@ import {
     registerCanvasSignIn
 } from './canvasSignIn';
 import type { PlatformSetupProps } from './types';
+import { requestMessage } from './requestMessage';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 
 interface LaunchConfig {
     provider_id: number;
     public_origin: string;
+    // Residents' logins left to move when saving set up sign-in again.
+    logins?: { moved: number; left: number };
 }
 
 const normalize = (origin: string) => origin.trim().replace(/\/$/, '');
@@ -72,15 +76,20 @@ export default function BrowserAddressSetup({
                 provider_id: provider.id,
                 public_origin: normalize(origin)
             };
+            // Saving can set up resident sign-in again, which takes longer
+            // than most requests.
             const r = await API.put<LaunchConfig, typeof body>(
                 'platform-provider/launch-configs',
-                body
+                body,
+                CANVAS_REQUEST_TIMEOUT_MS
             );
             // Once sign-in is set up, saving sets it up again with the new
             // address. The address is saved even when Canvas couldn't take
             // it; the message says so, and it counts as saved.
             if (!r.success && !r.message?.startsWith('Browser address saved')) {
-                setMessage(r.message || 'Unable to save browser address.');
+                setMessage(
+                    requestMessage(r, 'Unable to save browser address.')
+                );
                 return;
             }
             setSavedOrigin(body.public_origin);
@@ -93,7 +102,10 @@ export default function BrowserAddressSetup({
             }
             if (signInRegistered) {
                 setMessage(
-                    'Browser address saved. Run the connection test next.'
+                    (
+                        'Browser address saved. Run the connection test next. ' +
+                        loginsLeftWarning(r.data)
+                    ).trim()
                 );
                 return;
             }
@@ -108,8 +120,10 @@ export default function BrowserAddressSetup({
                           loginsLeftWarning(registration.data)
                       ).trim()
                     : 'Browser address saved, but resident sign-in could not be set up. ' +
-                          (registration.message ||
-                              'Check the platform connection, then retry.')
+                          requestMessage(
+                              registration,
+                              'Check the platform connection, then retry.'
+                          )
             );
         } catch {
             setMessage(

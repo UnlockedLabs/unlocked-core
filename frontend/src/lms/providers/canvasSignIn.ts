@@ -14,11 +14,12 @@ export interface CanvasSAMLSettings {
 }
 
 // loginsLeftWarning tells staff residents' logins are still on the sign-in
-// UnlockEd replaced, which Canvas removes along with that sign-in.
-export function loginsLeftWarning(
-    settings?: CanvasSAMLSettings | CanvasSAMLSettings[]
-) {
-    const left = Array.isArray(settings) ? 0 : (settings?.logins?.left ?? 0);
+// UnlockEd replaced, which Canvas removes along with that sign-in. It reads
+// the logins count setting up and saving the browser address answer with.
+export function loginsLeftWarning(answer?: unknown) {
+    const logins = (answer as { logins?: { left?: number } } | undefined)
+        ?.logins;
+    const left = typeof logins?.left === 'number' ? logins.left : 0;
     if (left === 0) return '';
     return `${left} resident ${left === 1 ? 'login was' : 'logins were'} not moved to UnlockEd's sign-in yet. Don't remove the old sign-in from Canvas until they are: set up resident sign-in again, or they move when each resident next opens a course.`;
 }
