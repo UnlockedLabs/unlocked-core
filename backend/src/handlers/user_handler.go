@@ -100,7 +100,9 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 		if claims.canSwitchFacility() && r.URL.Query().Get("facility_id") == "" {
 			args.FacilityID = 0
 		}
-		admins := slices.Contains(models.AdminRoles, models.UserRole(role))
+		// Anything but the resident list can hold admins, so it needs the
+		// Admins screen and lists only the admins the caller may see.
+		admins := role != string(models.Student)
 		if admins {
 			if !claims.can(permissions.SecurityUsers, permissions.View) {
 				return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
