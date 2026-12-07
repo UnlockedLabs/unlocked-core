@@ -401,10 +401,12 @@ func (db *DB) SeedDefaultData(isTesting bool) {
 			logrus.Fatalf("Failed to create user: %v", err)
 		}
 
-		// Step 2: Create facility referencing the user we just created
+		// Step 2: Create the Central Office, an A location, for SuperAdmin.
+		// SuperAdmin's first login sets its timezone from their browser.
 		defaultFacility := models.Facility{
-			Name:     "Default",
-			Timezone: "America/Chicago",
+			Name:         "Central Office",
+			Timezone:     "America/Chicago",
+			LocationType: models.AdminLocation,
 			DatabaseFields: models.DatabaseFields{
 				CreateUserID: &user.ID,
 			},

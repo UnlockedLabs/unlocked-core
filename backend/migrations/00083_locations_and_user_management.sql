@@ -12,8 +12,8 @@ ALTER TABLE public.facilities
     ADD CONSTRAINT facilities_location_type_check CHECK (location_type IN ('I', 'A')) NOT VALID;
 ALTER TABLE public.facilities VALIDATE CONSTRAINT facilities_location_type_check;
 
--- A database with no facility yet is a fresh one: core creates its default
--- facility on startup, and it must get the first id.
+-- A database with no facility yet is a fresh one: core creates Central
+-- Office itself on startup, with the first id.
 INSERT INTO public.facilities (name, timezone, location_type, created_at, updated_at)
 SELECT 'Central Office', timezone, 'A', now(), now()
 FROM public.facilities

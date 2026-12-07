@@ -41,6 +41,8 @@ export interface FacilityWithStats {
     total_residents: number;
     /** True when the facility has no records that block deletion. */
     can_delete: boolean;
+    /** The last Admin location, which can't be deleted. */
+    only_admin_location: boolean;
 }
 
 // Feature names are plain strings here: a product can register a feature

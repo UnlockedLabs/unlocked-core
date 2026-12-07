@@ -47,7 +47,15 @@ func (srv *Server) handleIndexFacilities(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return newDatabaseServiceError(database.NewDBError(err, "error getting facilities"))
 	}
+	adminLocations, err := srv.Db.CountAdminLocations()
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
 	for i := range facilities {
+		if facilities[i].LocationType == models.AdminLocation && adminLocations == 1 {
+			facilities[i].OnlyAdminLocation = true
+			facilities[i].CanDelete = false
+		}
 		p := progs[facilities[i].ID]
 		facilities[i].ActivePrograms = p.ActivePrograms
 		facilities[i].ActiveClasses = p.ActiveClasses
@@ -122,6 +130,19 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 			return err
 		}
 	}
+	if facility.LocationType == models.Institution {
+		current, err := srv.Db.GetFacilityByID(id)
+		if err != nil {
+			return newDatabaseServiceError(err)
+		}
+		last, err := srv.isLastAdminLocation(current)
+		if err != nil {
+			return err
+		}
+		if last {
+			return newBadRequestServiceError(nil, "The last Admin location can't become an institution")
+		}
+	}
 	err = srv.WithUserContext(r).UpdateFacility(&facility, uint(id))
 	if err != nil {
 		log.add("facilityName", facility.Name)
@@ -134,6 +155,19 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 // tries to choose a location's type: an A location sees every facility.
 func newLocationTypeForbiddenError() error {
 	return NewServiceError(errors.New("only system admins set location types"), http.StatusForbidden, "Only system admins can choose a location's type")
+}
+
+// isLastAdminLocation is whether f is the only A location left. Admins who see
+// every facility need one to belong to.
+func (srv *Server) isLastAdminLocation(f *models.Facility) (bool, error) {
+	if f.LocationType != models.AdminLocation {
+		return false, nil
+	}
+	count, err := srv.Db.CountAdminLocations()
+	if err != nil {
+		return false, newDatabaseServiceError(err)
+	}
+	return count == 1, nil
 }
 
 // checkCanBeAdminLocation refuses making a facility an A location while
@@ -211,6 +245,13 @@ func (srv *Server) facilityBlockers(ctx context.Context, id int) (models.Facilit
 	blockers, err := srv.Db.FacilityBlockingChildren(id)
 	if err != nil {
 		return blockers, newDatabaseServiceError(err)
+	}
+	facility, err := srv.Db.GetFacilityByID(id)
+	if err != nil {
+		return blockers, newDatabaseServiceError(err)
+	}
+	if blockers.OnlyAdminLocation, err = srv.isLastAdminLocation(facility); err != nil {
+		return blockers, err
 	}
 	progs, err := srv.programs.FacilityPrograms(ctx, []uint{uint(id)})
 	if err != nil {

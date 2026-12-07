@@ -3,6 +3,7 @@
     "blockers": {
       "classes": 0,
       "login_activity": 0,
+      "only_admin_location": false,
       "open_content_activity": 1,
       "open_content_favorites": 1,
       "programs": 0,

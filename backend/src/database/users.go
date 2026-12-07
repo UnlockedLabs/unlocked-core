@@ -649,6 +649,15 @@ func (db *DB) IncrementUserFAQClick(args *models.QueryContext, question string) 
 	return nil
 }
 
+// HasAccountHistory is whether the user's account history has this action.
+func (db *DB) HasAccountHistory(userID uint, action models.ActivityHistoryAction) (bool, error) {
+	var count int64
+	if err := db.Model(&models.UserAccountHistory{}).Where("user_id = ? AND action = ?", userID, action).Count(&count).Error; err != nil {
+		return false, newGetRecordsDBError(err, "user_account_history")
+	}
+	return count > 0, nil
+}
+
 func (db *DB) InsertUserAccountHistoryAction(ctx context.Context, accountHistory *models.UserAccountHistory) error {
 	if err := db.WithContext(ctx).Create(&accountHistory).Error; err != nil {
 		log.Errorf("Error inserting user account history action: %v", err)

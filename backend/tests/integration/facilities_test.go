@@ -21,6 +21,8 @@ func TestGetFacilityHandler(t *testing.T) {
 	defer env.CleanupTestEnv()
 
 	t.Run("Get facilities when facilities exists", func(t *testing.T) {
+		_, err := env.CreateTestFacility("North")
+		require.NoError(t, err)
 		var got []models.Facility
 
 		resp := NewRequest[[]models.Facility](env.Client, t, http.MethodGet, "/api/facilities", nil).
@@ -204,5 +206,71 @@ func TestFacilityLocationTypes(t *testing.T) {
 		}
 		require.Contains(t, engagementIDs, withResidents.ID)
 		require.NotContains(t, engagementIDs, office.ID)
+	})
+}
+
+// Admins who see every facility need an Admin location to belong to, so the
+// last one can't be deleted or made an institution.
+func TestLastAdminLocationStays(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.CleanupTestEnv()
+	admin := &handlers.Claims{Role: models.SystemAdmin}
+
+	var central models.Facility
+	require.NoError(t, env.DB.First(&central, 1).Error)
+	require.Equal(t, "Central Office", central.Name)
+	require.Equal(t, models.AdminLocation, central.LocationType)
+	regional, err := env.CreateTestFacility("Regional Office")
+	require.NoError(t, err)
+	require.NoError(t, env.DB.Model(regional).Update("location_type", models.AdminLocation).Error)
+
+	retype := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
+		body := models.Facility{Name: f.Name, Timezone: f.Timezone, LocationType: location}
+		return NewRequest[models.Facility](env.Client, t, http.MethodPatch, fmt.Sprintf("/api/facilities/%d", f.ID), body).
+			WithTestClaims(admin).Do()
+	}
+	onlyAdminLocation := func(f *models.Facility) bool {
+		check := NewRequest[struct {
+			Blockers models.FacilityBlockingChildren `json:"blockers"`
+		}](env.Client, t, http.MethodGet, fmt.Sprintf("/api/facilities/%d/delete-check", f.ID), nil).
+			WithTestClaims(admin).Do().ExpectStatus(http.StatusOK).GetData()
+		return check.Blockers.OnlyAdminLocation
+	}
+	listed := func(f *models.Facility) models.FacilityWithStats {
+		got := NewRequest[[]models.FacilityWithStats](env.Client, t, http.MethodGet, "/api/facilities?per_page=100&all_locations=true", nil).
+			WithTestClaims(admin).Do().ExpectStatus(http.StatusOK).GetData()
+		for _, row := range got {
+			if row.ID == f.ID {
+				return row
+			}
+		}
+		t.Fatalf("facility %d not listed", f.ID)
+		return models.FacilityWithStats{}
+	}
+
+	t.Run("one of two can become an institution", func(t *testing.T) {
+		require.False(t, onlyAdminLocation(regional))
+		retype(&central, models.Institution).ExpectStatus(http.StatusOK)
+	})
+	t.Run("the last one can't become an institution", func(t *testing.T) {
+		retype(regional, models.Institution).ExpectStatus(http.StatusBadRequest)
+		var stored models.Facility
+		require.NoError(t, env.DB.First(&stored, regional.ID).Error)
+		require.Equal(t, models.AdminLocation, stored.LocationType)
+	})
+	t.Run("the last one can't be deleted", func(t *testing.T) {
+		require.True(t, onlyAdminLocation(regional))
+		row := listed(regional)
+		require.True(t, row.OnlyAdminLocation)
+		require.False(t, row.CanDelete)
+		NewRequest[any](env.Client, t, http.MethodDelete, fmt.Sprintf("/api/facilities/%d", regional.ID), nil).
+			WithTestClaims(admin).Do().ExpectStatus(http.StatusConflict)
+	})
+	t.Run("once there's another, it can be deleted", func(t *testing.T) {
+		retype(&central, models.AdminLocation).ExpectStatus(http.StatusOK)
+		require.False(t, onlyAdminLocation(regional))
+		require.True(t, listed(regional).CanDelete)
+		NewRequest[any](env.Client, t, http.MethodDelete, fmt.Sprintf("/api/facilities/%d", regional.ID), nil).
+			WithTestClaims(admin).Do().ExpectStatus(http.StatusNoContent)
 	})
 }
