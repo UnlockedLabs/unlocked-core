@@ -14,7 +14,7 @@ require (
 )
 
 require (
-	github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261204173024-f050e65e6dc5 // indirect
+	github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261207212833-b7465e12849d // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
 	github.com/glebarez/go-sqlite v1.22.0 // indirect

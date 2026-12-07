@@ -1,7 +1,5 @@
-github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261204163212-2476ea31a5f9 h1:DpLc1Ny6dSFxdlQ+yVlv2ehkl+SS2m6hdcrfMfyrYjk=
-github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261204163212-2476ea31a5f9/go.mod h1:7mZZjaDFeqm2XmeV/zag/LMqHOjRm5IpawIuOoUidl0=
-github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261204173024-f050e65e6dc5 h1:yWQdAQ0t2DnZsnEHSqvOKh9IhvtFOalzR3buXkF1Gyw=
-github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261204173024-f050e65e6dc5/go.mod h1:7mZZjaDFeqm2XmeV/zag/LMqHOjRm5IpawIuOoUidl0=
+github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261207212833-b7465e12849d h1:LHIUJA/yCobxWFsu5ru8heseLNF6vidmO1I8d2Eiq5Y=
+github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261207212833-b7465e12849d/go.mod h1:7mZZjaDFeqm2XmeV/zag/LMqHOjRm5IpawIuOoUidl0=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
