@@ -78,8 +78,6 @@ func (w permissionWorld) changeLog(t *testing.T) []models.PermissionChangeLog {
 	return entries
 }
 
-// Only system admins manage permissions: every other admin is turned away by
-// every route.
 // Each route needs its security screen's permission, so an admin in no group
 // is refused with a 403 naming it, and residents get no further than the
 // admin check.
@@ -587,6 +585,10 @@ func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
 		permissions.SecurityGroups: full, permissions.SecurityGroupPermissions: full,
 		permissions.SecurityScreens: full, permissions.Programs: {},
 	}, keeper)
+	gridKeeper := createTestUser(t, w.srv, "gridkeeper", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Grid Keepers", map[permissions.Screen]permissions.Grant{
+		permissions.SecurityGroupPermissions: {Add: true},
+	}, gridKeeper)
 	empty := createGroupWith(t, w.srv, w.root, "Empty", nil, w.target)
 	screens := func(group uint) string { return fmt.Sprintf("/api/permission-groups/%d/screens", group) }
 	row := func(screen permissions.Screen, g permissions.Grant) groupScreenRequest {
@@ -602,7 +604,9 @@ func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
 	}{
 		{"Admins View lists groups", w.viewer, http.MethodGet, "/api/permission-groups", nil, http.StatusOK},
 		{"Admins View can't add a group", w.viewer, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Mine"}, http.StatusForbidden},
-		{"User Groups Add adds a group", w.root, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Theirs"}, http.StatusCreated},
+		{"User Groups Add adds a group", keeper, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Theirs"}, http.StatusCreated},
+		{"Group Permissions lists the screens to give", gridKeeper, http.MethodGet, "/api/permission-screens", nil, http.StatusOK},
+		{"Admins View can't list the screens", w.viewer, http.MethodGet, "/api/permission-screens", nil, http.StatusForbidden},
 		{"a held screen is given", keeper, http.MethodPost, screens(empty), row(permissions.Programs, permissions.Grant{}), http.StatusCreated},
 		{"an unheld screen isn't", keeper, http.MethodPost, screens(empty), row(permissions.Classes, permissions.Grant{}), http.StatusForbidden},
 		{"more than held isn't", keeper, http.MethodPatch, screens(empty), []groupScreenRequest{row(permissions.Programs, full)}, http.StatusForbidden},

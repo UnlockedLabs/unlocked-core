@@ -378,6 +378,8 @@ func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 		{"no grant lists admins", w.none, http.MethodGet, "/api/users?role=facility_admin", nil, permissions.View},
 		{"View lists admins", w.viewer, http.MethodGet, "/api/users?role=facility_admin", nil, ""},
 		{"no grant lists residents", w.none, http.MethodGet, "/api/users?role=student", nil, ""},
+		{"no grant lists users without a role", w.none, http.MethodGet, "/api/users", nil, permissions.View},
+		{"no grant lists users with an unknown role", w.none, http.MethodGet, "/api/users?role=anyone", nil, permissions.View},
 		{"no grant edits an admin", w.none, http.MethodPatch, user(w.target), rename, permissions.Edit},
 		{"View edits an admin", w.viewer, http.MethodPatch, user(w.target), rename, permissions.Edit},
 		{"Edit edits an admin", w.editor, http.MethodPatch, user(w.target), rename, ""},
@@ -629,8 +631,9 @@ func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 }
 
 // A new database starts with SuperAdmin at Central Office, an A location.
-// SuperAdmin's first password set takes Central Office's timezone from their
-// browser; later ones, and everyone else's, leave every location alone.
+// SuperAdmin's first password set, the database's first, takes Central
+// Office's timezone from their browser; later ones, and everyone else's,
+// leave every location alone.
 func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 	srv := newTestingServer()
 	fakeKratos(t, srv, http.StatusCreated)
@@ -645,6 +648,8 @@ func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 	north := createTestFacility(t, srv, "North")
 	northAdmin := createTestUser(t, srv, "northadmin", models.FacilityAdmin, north)
 	require.NoError(t, srv.Db.Model(northAdmin).Update("kratos_id", "kratos-2").Error)
+	northSysAdmin := createTestUser(t, srv, "northsysadmin", models.SystemAdmin, north)
+	require.NoError(t, srv.Db.Model(northSysAdmin).Update("kratos_id", "kratos-3").Error)
 
 	setPassword := func(t *testing.T, user *models.User, timezone string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -666,11 +671,6 @@ func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 		require.Equal(t, "America/Chicago", timezone(t, office.ID))
 	})
-	t.Run("an admin's password leaves their location alone", func(t *testing.T) {
-		rec := setPassword(t, northAdmin, "America/Anchorage")
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		require.Equal(t, "America/Chicago", timezone(t, north))
-	})
 	t.Run("SuperAdmin's first password sets Central Office's timezone", func(t *testing.T) {
 		rec := setPassword(t, root, "America/Anchorage")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -680,5 +680,15 @@ func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 		rec := setPassword(t, root, "America/New_York")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		require.Equal(t, "America/Anchorage", timezone(t, office.ID))
+	})
+	t.Run("an admin's password leaves their location alone", func(t *testing.T) {
+		rec := setPassword(t, northAdmin, "America/New_York")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, north))
+	})
+	t.Run("a new system admin's first password leaves their location alone", func(t *testing.T) {
+		rec := setPassword(t, northSysAdmin, "America/New_York")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, north))
 	})
 }

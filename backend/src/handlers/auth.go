@@ -455,10 +455,10 @@ func (srv *Server) userPermissions(user *models.User) (map[permissions.Screen]pe
 }
 
 // setFirstLoginTimezone gives a system admin's location their browser's
-// timezone the first time they set a password: on a new database, SuperAdmin
+// timezone when no one has set a password yet: on a new database, SuperAdmin
 // setting up Central Office.
 func (srv *Server) setFirstLoginTimezone(user *models.User, timezone string) error {
-	setBefore, err := srv.Db.HasAccountHistory(user.ID, models.SetPassword)
+	setBefore, err := srv.Db.AnyAccountHistory(models.SetPassword)
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}

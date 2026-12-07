@@ -20,11 +20,12 @@ import (
 // migration 00081).
 const maxPermissionNameLen = 255
 
-// Only system admins manage permissions. Permissions never govern them, so
-// no one can lock every manager out.
+// Each route needs its user management screen's permission. Permissions never
+// govern system admins, so no one can lock every manager out.
 func (srv *Server) registerPermissionRoutes() []routeDef {
 	return []routeDef{
-		withPermission(newAdminRoute("GET /api/permission-screens", srv.handleIndexPermissionScreens), permissions.View, permissions.SecurityScreens),
+		// Group Permissions lists the screens a group can be given.
+		withPermission(newAdminRoute("GET /api/permission-screens", srv.handleIndexPermissionScreens), permissions.View, permissions.SecurityScreens, permissions.SecurityGroupPermissions),
 		withPermission(newAdminRoute("GET /api/permission-screens/available", srv.handleIndexAvailableScreens), permissions.View, permissions.SecurityScreens),
 		withPermission(newAdminRoute("POST /api/permission-screens", srv.handleCreatePermissionScreen), permissions.Add, permissions.SecurityScreens),
 		withPermission(newAdminRoute("PATCH /api/permission-screens/{name}", srv.handleUpdatePermissionScreen), permissions.Edit, permissions.SecurityScreens),
