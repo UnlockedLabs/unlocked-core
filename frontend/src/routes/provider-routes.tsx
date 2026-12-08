@@ -1,7 +1,13 @@
 import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
 import { AdminRoles } from '@/auth/useAuth';
-import { FeatureAccess } from '@/types';
+import { FeatureAccess, RoutePermission } from '@/types';
 import Error from '@/pages/Error';
+
+// Every Learning Platforms page needs View on its screen.
+const platformsView = {
+    screen: 'learning_platforms',
+    action: 'view'
+} satisfies RoutePermission;
 
 const providerAdminRoutes = declareAuthenticatedRoutes(
     [
@@ -12,7 +18,10 @@ const providerAdminRoutes = declareAuthenticatedRoutes(
                     Component: m.ProviderUserManagement
                 })),
             errorElement: <Error />,
-            handle: { title: 'Learning Platform Users' }
+            handle: {
+                title: 'Learning Platform Users',
+                permission: platformsView
+            }
         }
     ],
     AdminRoles,
@@ -28,7 +37,10 @@ const providerDeptAdminRoutes = declareAuthenticatedRoutes(
                     Component: m.ProviderPlatformManagement
                 })),
             errorElement: <Error />,
-            handle: { title: 'Learning Platforms' }
+            handle: {
+                title: 'Learning Platforms',
+                permission: platformsView
+            }
         },
         {
             path: 'learning-platforms/:id',
@@ -37,7 +49,10 @@ const providerDeptAdminRoutes = declareAuthenticatedRoutes(
                     Component: m.ProviderPlatformDetail
                 })),
             errorElement: <Error />,
-            handle: { title: 'Learning Platform' }
+            handle: {
+                title: 'Learning Platform',
+                permission: platformsView
+            }
         }
     ],
     AdminRoles,

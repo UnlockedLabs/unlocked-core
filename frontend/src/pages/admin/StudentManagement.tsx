@@ -2,8 +2,19 @@ import { useState, useEffect, startTransition } from 'react';
 import useSWR from 'swr';
 import { useNavigate } from 'react-router-dom';
 import { useUrlPagination } from '@/hooks/useUrlPagination';
-import { useAuth, canSwitchFacility, ownInstitutionId } from '@/auth/useAuth';
-import { User, Facility, ServerResponseMany, ServerResponseOne } from '@/types';
+import {
+    useAuth,
+    canSwitchFacility,
+    hasPermission,
+    ownInstitutionId
+} from '@/auth/useAuth';
+import {
+    User,
+    Facility,
+    PermissionAction,
+    ServerResponseMany,
+    ServerResponseOne
+} from '@/types';
 import { formatLastActive } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -86,6 +97,18 @@ export default function StudentManagement() {
     const { page, perPage, setPage, setPerPage } = useUrlPagination(1, 20);
 
     const showFacilityColumn = user ? canSwitchFacility(user) : false;
+    // Buttons for what the user's groups don't allow are left out.
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'residents', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
+    const canDelete = can('delete');
+    const canTransfer = canEdit && showFacilityColumn;
+    // Selecting is for the bulk actions.
+    const canSelect = canEdit || canDelete;
+    const canOpenProfile =
+        !!user &&
+        hasPermission(user, { screen: 'resident_profile', action: 'view' });
 
     const [searchTerm, setSearchTerm] = useState('');
     const [facilityFilter, setFacilityFilter] = useState<string>('all');
@@ -246,24 +269,26 @@ export default function StudentManagement() {
                             Manage resident profiles and account information
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            onClick={() => setBulkImportOpen(true)}
-                            variant="outline"
-                            className="gap-2"
-                        >
-                            <Upload className="size-4" />
-                            Bulk Import
-                        </Button>
-                        <Button
-                            onClick={() => setAddDialogOpen(true)}
-                            variant="brand"
-                            className="gap-2"
-                        >
-                            <Plus className="size-4" />
-                            Add Resident
-                        </Button>
-                    </div>
+                    {canAdd && (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                onClick={() => setBulkImportOpen(true)}
+                                variant="outline"
+                                className="gap-2"
+                            >
+                                <Upload className="size-4" />
+                                Bulk Import
+                            </Button>
+                            <Button
+                                onClick={() => setAddDialogOpen(true)}
+                                variant="brand"
+                                className="gap-2"
+                            >
+                                <Plus className="size-4" />
+                                Add Resident
+                            </Button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -346,10 +371,12 @@ export default function StudentManagement() {
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-12">
-                                    <Checkbox
-                                        checked={allPageSelected}
-                                        onCheckedChange={toggleSelectAll}
-                                    />
+                                    {canSelect && (
+                                        <Checkbox
+                                            checked={allPageSelected}
+                                            onCheckedChange={toggleSelectAll}
+                                        />
+                                    )}
                                 </TableHead>
                                 <SortableHeader field="name_last">
                                     Name
@@ -369,7 +396,7 @@ export default function StudentManagement() {
                                     Last Active
                                 </SortableHeader>
                                 <TableHead className="text-right">
-                                    Actions
+                                    {(canEdit || canDelete) && 'Actions'}
                                 </TableHead>
                             </TableRow>
                         </TableHeader>
@@ -392,28 +419,36 @@ export default function StudentManagement() {
                                 userData.map((resident) => (
                                     <TableRow
                                         key={resident.id}
-                                        className="hover:bg-gray-50 cursor-pointer"
-                                        onClick={() =>
-                                            void navigate(
-                                                `/residents/${resident.id}`
-                                            )
+                                        className={
+                                            canOpenProfile
+                                                ? 'hover:bg-gray-50 cursor-pointer'
+                                                : undefined
+                                        }
+                                        onClick={
+                                            canOpenProfile
+                                                ? () =>
+                                                      void navigate(
+                                                          `/residents/${resident.id}`
+                                                      )
+                                                : undefined
                                         }
                                     >
                                         <TableCell
                                             onClick={(e) => e.stopPropagation()}
                                         >
-                                            {!resident.deactivated_at && (
-                                                <Checkbox
-                                                    checked={selectedResidents.has(
-                                                        resident.id
-                                                    )}
-                                                    onCheckedChange={() =>
-                                                        toggleSelectResident(
-                                                            resident
-                                                        )
-                                                    }
-                                                />
-                                            )}
+                                            {!resident.deactivated_at &&
+                                                canSelect && (
+                                                    <Checkbox
+                                                        checked={selectedResidents.has(
+                                                            resident.id
+                                                        )}
+                                                        onCheckedChange={() =>
+                                                            toggleSelectResident(
+                                                                resident
+                                                            )
+                                                        }
+                                                    />
+                                                )}
                                         </TableCell>
                                         <TableCell className="font-medium">
                                             <div className="flex items-center gap-2">
@@ -457,107 +492,130 @@ export default function StudentManagement() {
                                                 </span>
                                             ) : (
                                                 <div className="flex items-center justify-end gap-1">
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                                onClick={() =>
-                                                                    openAction(
-                                                                        resident,
-                                                                        setEditOpen
-                                                                    )
-                                                                }
+                                                    {canEdit && (
+                                                        <>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 w-8 p-0"
+                                                                        onClick={() =>
+                                                                            openAction(
+                                                                                resident,
+                                                                                setEditOpen
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Edit className="size-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Edit
+                                                                    resident
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="h-8 w-8 p-0"
+                                                                        onClick={() =>
+                                                                            openAction(
+                                                                                resident,
+                                                                                setResetConfirmOpen
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <KeyRound className="size-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Reset
+                                                                    password
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </>
+                                                    )}
+                                                    {(canDelete ||
+                                                        canTransfer) && (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger
+                                                                asChild
                                                             >
-                                                                <Edit className="size-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>
-                                                            Edit resident
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                                onClick={() =>
-                                                                    openAction(
-                                                                        resident,
-                                                                        setResetConfirmOpen
-                                                                    )
-                                                                }
-                                                            >
-                                                                <KeyRound className="size-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>
-                                                            Reset password
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger
-                                                            asChild
-                                                        >
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="h-8 w-8 p-0"
-                                                            >
-                                                                <MoreVertical className="size-4" />
-                                                                <span className="sr-only">
-                                                                    More actions
-                                                                </span>
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuItem
-                                                                onClick={() =>
-                                                                    openAction(
-                                                                        resident,
-                                                                        setDeactivateOpen
-                                                                    )
-                                                                }
-                                                                className="text-orange-600"
-                                                            >
-                                                                <UserX className="size-4 mr-2" />
-                                                                Deactivate
-                                                                Account
-                                                            </DropdownMenuItem>
-                                                            {showFacilityColumn && (
-                                                                <>
-                                                                    <DropdownMenuSeparator />
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    className="h-8 w-8 p-0"
+                                                                >
+                                                                    <MoreVertical className="size-4" />
+                                                                    <span className="sr-only">
+                                                                        More
+                                                                        actions
+                                                                    </span>
+                                                                </Button>
+                                                            </DropdownMenuTrigger>
+                                                            <DropdownMenuContent align="end">
+                                                                {canDelete && (
                                                                     <DropdownMenuItem
                                                                         onClick={() =>
                                                                             openAction(
                                                                                 resident,
-                                                                                setTransferOpen
+                                                                                setDeactivateOpen
                                                                             )
                                                                         }
+                                                                        className="text-orange-600"
                                                                     >
-                                                                        <UsersIcon className="size-4 mr-2" />
-                                                                        Transfer
-                                                                        Resident
+                                                                        <UserX className="size-4 mr-2" />
+                                                                        Deactivate
+                                                                        Account
                                                                     </DropdownMenuItem>
-                                                                </>
-                                                            )}
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem
-                                                                onClick={() =>
-                                                                    openAction(
-                                                                        resident,
-                                                                        setDeleteOpen
-                                                                    )
-                                                                }
-                                                                className="text-red-600"
-                                                            >
-                                                                <Trash2 className="size-4 mr-2" />
-                                                                Delete Resident
-                                                            </DropdownMenuItem>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
+                                                                )}
+                                                                {canTransfer && (
+                                                                    <>
+                                                                        {canDelete && (
+                                                                            <DropdownMenuSeparator />
+                                                                        )}
+                                                                        <DropdownMenuItem
+                                                                            onClick={() =>
+                                                                                openAction(
+                                                                                    resident,
+                                                                                    setTransferOpen
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <UsersIcon className="size-4 mr-2" />
+                                                                            Transfer
+                                                                            Resident
+                                                                        </DropdownMenuItem>
+                                                                    </>
+                                                                )}
+                                                                {canDelete && (
+                                                                    <>
+                                                                        <DropdownMenuSeparator />
+                                                                        <DropdownMenuItem
+                                                                            onClick={() =>
+                                                                                openAction(
+                                                                                    resident,
+                                                                                    setDeleteOpen
+                                                                                )
+                                                                            }
+                                                                            className="text-red-600"
+                                                                        >
+                                                                            <Trash2 className="size-4 mr-2" />
+                                                                            Delete
+                                                                            Resident
+                                                                        </DropdownMenuItem>
+                                                                    </>
+                                                                )}
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    )}
                                                 </div>
                                             )}
                                         </TableCell>
@@ -688,32 +746,42 @@ export default function StudentManagement() {
                                 >
                                     Clear Selection
                                 </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setBulkResetOpen(true)}
-                                >
-                                    <KeyRound className="size-4 mr-2" />
-                                    Reset Passwords
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setBulkDeactivateOpen(true)}
-                                    className="text-orange-600 border-orange-300 hover:bg-orange-50"
-                                >
-                                    <UserX className="size-4 mr-2" />
-                                    Deactivate
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => setBulkDeleteOpen(true)}
-                                    className="text-red-600 border-red-300 hover:bg-red-50"
-                                >
-                                    <UsersIcon className="size-4 mr-2" />
-                                    Delete
-                                </Button>
+                                {canEdit && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setBulkResetOpen(true)}
+                                    >
+                                        <KeyRound className="size-4 mr-2" />
+                                        Reset Passwords
+                                    </Button>
+                                )}
+                                {canDelete && (
+                                    <>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setBulkDeactivateOpen(true)
+                                            }
+                                            className="text-orange-600 border-orange-300 hover:bg-orange-50"
+                                        >
+                                            <UserX className="size-4 mr-2" />
+                                            Deactivate
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setBulkDeleteOpen(true)
+                                            }
+                                            className="text-red-600 border-red-300 hover:bg-red-50"
+                                        >
+                                            <UsersIcon className="size-4 mr-2" />
+                                            Delete
+                                        </Button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </div>

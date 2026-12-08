@@ -37,9 +37,14 @@ export default function PlatformInsightsPage() {
     const hasPrograms =
         !!user &&
         hasFeature(user, FeatureAccess.ProgramAccess) &&
-        hasPermission(user, { screen: 'program_reports', action: 'view' });
+        hasPermission(user, { screen: 'program_insights', action: 'view' });
     const hasKnowledgeCenter =
-        !!user && hasFeature(user, FeatureAccess.OpenContentAccess);
+        !!user &&
+        hasFeature(user, FeatureAccess.OpenContentAccess) &&
+        hasPermission(user, {
+            screen: 'knowledge_center_insights',
+            action: 'view'
+        });
 
     const links =
         hasPrograms || hasKnowledgeCenter ? (

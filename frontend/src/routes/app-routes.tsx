@@ -9,7 +9,6 @@ import {
 } from '@/auth/useAuth';
 import { RoutePermission } from '@/types/permissions';
 import { UserRole } from '@/types/user';
-import { getProviderPlatforms } from '@/loaders/routeLoaders';
 import Error from '@/pages/Error';
 import Login from '@/pages/auth/Login';
 import ResetPassword from '@/pages/auth/ResetPassword';
@@ -38,7 +37,13 @@ const deptAdminRoutes = declareAuthenticatedRoutes(
     [
         {
             path: 'facilities',
-            handle: { title: 'Facilities' },
+            handle: {
+                title: 'Facilities',
+                permission: {
+                    screen: 'facilities',
+                    action: 'view'
+                } satisfies RoutePermission
+            },
             element: <FacilityManagement />,
             errorElement: <Error />
         }
@@ -81,24 +86,32 @@ const adminRoutes = declareAuthenticatedRoutes(
         },
         {
             path: 'residents',
-            loader: getProviderPlatforms,
             element: <StudentManagement />,
             errorElement: <Error />,
-            handle: { title: 'Residents' }
+            handle: {
+                title: 'Residents',
+                permission: {
+                    screen: 'residents',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         },
         {
             path: 'residents/:user_id',
             element: <ResidentProfile />,
             handle: {
                 title: 'Resident Profile',
-                path: ['residents']
+                path: ['residents'],
+                permission: {
+                    screen: 'resident_profile',
+                    action: 'view'
+                } satisfies RoutePermission
             }
         },
         // User management: each page needs its screen's grant.
         {
             path: 'admins',
             element: <AdminManagement />,
-            loader: getProviderPlatforms,
             errorElement: <Error />,
             handle: {
                 title: 'Admins',

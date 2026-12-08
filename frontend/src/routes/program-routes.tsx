@@ -76,10 +76,9 @@ export const AdminProgramRoutes = declareAuthenticatedRoutes(
                     Component: m.default
                 })),
             errorElement: <Error />,
-            // Program Insights is a report.
             handle: {
                 permission: {
-                    screen: 'program_reports',
+                    screen: 'program_insights',
                     action: 'view'
                 } satisfies RoutePermission,
                 title: 'Program Tracking Insights'

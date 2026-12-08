@@ -219,12 +219,36 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 }
             },
             {
-                screen: 'program_reports',
+                screen: 'program_insights',
                 item: {
                     to: PROGRAM_INSIGHTS_PATH,
                     icon: PresentationChartLineIcon,
                     label: 'Insights',
                     active: isActive([PROGRAM_INSIGHTS_PATH])
+                }
+            }
+        ] satisfies { screen: ScreenName; item: CollapsibleItem }[]
+    )
+        .filter(({ screen }) => canView(screen))
+        .map(({ item }) => item);
+    const knowledgeCenterItems = (
+        [
+            {
+                screen: 'knowledge_center',
+                item: {
+                    to: '/knowledge-center-management',
+                    icon: BookOpenIcon,
+                    label: 'Knowledge Center',
+                    active: isActive(['/knowledge-center-management'])
+                }
+            },
+            {
+                screen: 'knowledge_center_insights',
+                item: {
+                    to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
+                    icon: PresentationChartLineIcon,
+                    label: 'Insights',
+                    active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
                 }
             }
         ] satisfies { screen: ScreenName; item: CollapsibleItem }[]
@@ -247,14 +271,16 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
 
             <SectionHeader label="Core" collapsed={collapsed} />
 
-            <NavLink
-                to="/residents"
-                icon={UsersIcon}
-                label="Residents"
-                active={isActive(['/residents'])}
-                collapsed={collapsed}
-                onClick={onNavigate}
-            />
+            {canView('residents') && (
+                <NavLink
+                    to="/residents"
+                    icon={UsersIcon}
+                    label="Residents"
+                    active={isActive(['/residents'])}
+                    collapsed={collapsed}
+                    onClick={onNavigate}
+                />
+            )}
             {adminHome && (
                 <NavLink
                     to={adminHome}
@@ -269,7 +295,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     onClick={onNavigate}
                 />
             )}
-            {canSwitchFacility(user) && (
+            {canSwitchFacility(user) && canView('facilities') && (
                 <NavLink
                     to="/facilities"
                     icon={BuildingOfficeIcon}
@@ -330,7 +356,8 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 )}
 
             {isAdministrator(user) &&
-                hasFeature(user, FeatureAccess.ProviderAccess) && (
+                hasFeature(user, FeatureAccess.ProviderAccess) &&
+                canView('learning_platforms') && (
                     <NavLink
                         to="/learning-platforms"
                         icon={CircleStackIcon}
@@ -344,33 +371,21 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     />
                 )}
 
-            {hasFeature(user, FeatureAccess.OpenContentAccess) && (
-                <CollapsibleSection
-                    id="knowledge-center"
-                    label="Knowledge Center"
-                    icon={BookOpenIcon}
-                    collapsed={collapsed}
-                    isActive={isActive([
-                        '/knowledge-center-management',
-                        KNOWLEDGE_CENTER_INSIGHTS_PATH
-                    ])}
-                    onNavigate={onNavigate}
-                    items={[
-                        {
-                            to: '/knowledge-center-management',
-                            icon: BookOpenIcon,
-                            label: 'Knowledge Center',
-                            active: isActive(['/knowledge-center-management'])
-                        },
-                        {
-                            to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
-                            icon: PresentationChartLineIcon,
-                            label: 'Insights',
-                            active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
-                        }
-                    ]}
-                />
-            )}
+            {hasFeature(user, FeatureAccess.OpenContentAccess) &&
+                knowledgeCenterItems.length > 0 && (
+                    <CollapsibleSection
+                        id="knowledge-center"
+                        label="Knowledge Center"
+                        icon={BookOpenIcon}
+                        collapsed={collapsed}
+                        isActive={isActive([
+                            '/knowledge-center-management',
+                            KNOWLEDGE_CENTER_INSIGHTS_PATH
+                        ])}
+                        onNavigate={onNavigate}
+                        items={knowledgeCenterItems}
+                    />
+                )}
         </>
     );
 }

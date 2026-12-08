@@ -13,9 +13,14 @@ import {
     Building2
 } from 'lucide-react';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility, isSysAdmin } from '@/auth/useAuth';
+import {
+    useAuth,
+    canSwitchFacility,
+    hasPermission,
+    isSysAdmin
+} from '@/auth/useAuth';
 import type { ServerResponseMany } from '../../types/server';
-import type { LocationType } from '@/types';
+import type { LocationType, PermissionAction } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
     Tooltip,
@@ -118,7 +123,10 @@ export default function FacilityManagement() {
     const { page, perPage, setPage, setPerPage } = useUrlPagination();
 
     const { user } = useAuth();
-    const canDeleteFacilities = user ? canSwitchFacility(user) : false;
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'facilities', action });
+    const canDeleteFacilities =
+        !!user && canSwitchFacility(user) && can('delete');
     // The server lets only system admins choose a location's type.
     const canSetLocationType = user ? isSysAdmin(user) : false;
 
@@ -266,16 +274,18 @@ export default function FacilityManagement() {
                                 configurations
                             </p>
                         </div>
-                        <Button
-                            onClick={() => {
-                                addForm.reset(EMPTY_FACILITY);
-                                setShowAddFacility(true);
-                            }}
-                            className="gap-2 bg-brand hover:bg-brand-dark text-white"
-                        >
-                            <Plus className="size-4" />
-                            Add Facility
-                        </Button>
+                        {can('add') && (
+                            <Button
+                                onClick={() => {
+                                    addForm.reset(EMPTY_FACILITY);
+                                    setShowAddFacility(true);
+                                }}
+                                className="gap-2 bg-brand hover:bg-brand-dark text-white"
+                            >
+                                <Plus className="size-4" />
+                                Add Facility
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -347,7 +357,8 @@ export default function FacilityManagement() {
                                     </div>
                                 </TableHead>
                                 <TableHead className="text-right">
-                                    Actions
+                                    {(can('edit') || canDeleteFacilities) &&
+                                        'Actions'}
                                 </TableHead>
                             </TableRow>
                         </TableHeader>
@@ -409,18 +420,20 @@ export default function FacilityManagement() {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        openEdit(facility);
-                                                    }}
-                                                    className="h-8 w-8 p-0"
-                                                    aria-label={`Edit ${facility.name}`}
-                                                >
-                                                    <Edit className="size-4" />
-                                                </Button>
+                                                {can('edit') && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openEdit(facility);
+                                                        }}
+                                                        className="h-8 w-8 p-0"
+                                                        aria-label={`Edit ${facility.name}`}
+                                                    >
+                                                        <Edit className="size-4" />
+                                                    </Button>
+                                                )}
                                                 {canDeleteFacilities &&
                                                     (() => {
                                                         const blocked =
