@@ -311,10 +311,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                         label="Learning Platforms"
                         icon={CircleStackIcon}
                         collapsed={collapsed}
-                        isActive={isActive([
-                            '/learning-platforms',
-                            '/provider-users'
-                        ])}
+                        isActive={isActive(['/learning-platforms'])}
                         onNavigate={onNavigate}
                         items={[
                             ...(isSysAdmin(user)
@@ -334,8 +331,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                                 icon: UsersIcon,
                                 label: 'Resident Enrollment',
                                 active: isActive([
-                                    '/learning-platforms/enrollment',
-                                    '/provider-users'
+                                    '/learning-platforms/enrollment'
                                 ])
                             }
                         ]}

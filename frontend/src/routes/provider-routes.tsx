@@ -64,15 +64,6 @@ export const ProviderPlatformRoutes = {
                         })),
                     errorElement: <Error />,
                     handle: { title: 'Resident Enrollment' }
-                },
-                {
-                    path: 'provider-users/:id',
-                    lazy: () =>
-                        import('@/features/provider-platforms').then((m) => ({
-                            Component: m.ProviderUserManagement
-                        })),
-                    errorElement: <Error />,
-                    handle: { title: 'Learning Platform Users' }
                 }
             ],
             AdminRoles,
