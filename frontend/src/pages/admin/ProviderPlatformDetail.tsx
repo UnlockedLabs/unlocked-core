@@ -30,7 +30,6 @@ import {
     EllipsisVerticalIcon,
     PencilSquareIcon,
     ArchiveBoxIcon,
-    UsersIcon,
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
 
@@ -162,15 +161,6 @@ export default function ProviderPlatformDetail() {
                     title={provider.name}
                     actions={
                         <div className="flex items-center gap-2">
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    navigate(`/provider-users/${provider.id}`)
-                                }
-                            >
-                                <UsersIcon className="size-4 mr-2" />
-                                Manage Users
-                            </Button>
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="outline">

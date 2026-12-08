@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import API from '@/api/api';
 import { useAuth, canSwitchFacility } from '@/auth/useAuth';
@@ -564,27 +563,6 @@ export default function LMSInstitution() {
                                 'Retry this resident and course to reconcile an interrupted request.'}
                         </p>
                     ))}
-                    {provider > 0 && (
-                        <Link
-                            className="text-sm underline"
-                            to={`/provider-users/${provider}`}
-                        >
-                            Review LMS account links
-                        </Link>
-                    )}
-                </details>
-            )}
-            {!providerRequests.length && provider > 0 && (
-                <details className="rounded-lg border bg-card p-5">
-                    <summary className="font-semibold cursor-pointer">
-                        Troubleshooting
-                    </summary>{' '}
-                    <Link
-                        className="text-sm underline"
-                        to={`/provider-users/${provider}`}
-                    >
-                        Review LMS account links
-                    </Link>
                 </details>
             )}
         </div>
