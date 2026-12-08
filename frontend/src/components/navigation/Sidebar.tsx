@@ -264,7 +264,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
             {hasFeature(user, FeatureAccess.ProgramAccess) && (
                 <CollapsibleSection
                     id="program-management"
-                    label="Program Management"
+                    label="Program Tracking"
                     icon={AcademicCapIcon}
                     collapsed={collapsed}
                     isActive={isActive([

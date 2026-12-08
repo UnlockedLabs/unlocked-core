@@ -6,7 +6,6 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: stable
   GOLANGCI_LINT_VERSION: latest
 
 jobs:
@@ -18,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.work
       - id: set-modules
         run: |
           modules=$(go list -m -json | jq -sc '[.[] | select(.Dir != null and (.Dir | test("backend/migrations") | not) and (.Dir | test("backend/seeder") | not)) | .Dir]')
@@ -34,7 +33,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.work
       - name: golangci-lint ${{ matrix.modules }}
         uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         with:
