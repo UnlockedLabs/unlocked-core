@@ -24,7 +24,7 @@ import {
     UserMatchResult
 } from '@/types';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import { AddResidentDialog } from '@/components/residents/AddResidentDialog';
 import { FormModal } from '@/components/shared/FormModal';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -828,6 +828,20 @@ export default function ProviderUserManagement() {
     );
 
     const showFacilityColumn = authUser ? canSwitchFacility(authUser) : false;
+    // Matching users needs Add on the Learning Platforms screen, and
+    // unlinking Delete. Without Add the page lists the linked residents only.
+    const canMatch =
+        !!authUser &&
+        hasPermission(authUser, {
+            screen: 'learning_platforms',
+            action: 'add'
+        });
+    const canUnlink =
+        !!authUser &&
+        hasPermission(authUser, {
+            screen: 'learning_platforms',
+            action: 'delete'
+        });
     const { data: facilitiesResp } = useSWR<ServerResponseMany<Facility>>(
         showCreateResidentDialog && showFacilityColumn
             ? '/api/facilities'
@@ -1453,9 +1467,9 @@ export default function ProviderUserManagement() {
                                 Learning Platform Users
                             </h1>
                             <p className="mt-1 text-gray-600">
-                                Match external users to residents in your
-                                system. Review each group below, then apply your
-                                changes.
+                                {canMatch
+                                    ? 'Match external users to residents in your system. Review each group below, then apply your changes.'
+                                    : 'External users linked to residents in your system.'}
                             </p>
                             {lastSynced ? (
                                 <p className="mt-1 text-sm text-gray-500">
@@ -1477,14 +1491,14 @@ export default function ProviderUserManagement() {
                     </div>
                 </div>
 
-                {showWorkflowHint && (
+                {canMatch && showWorkflowHint && (
                     <WorkflowGuide
                         onDismiss={dismissWorkflowHint}
                         onStepClick={scrollToWorkflowTarget}
                     />
                 )}
 
-                {matchState && (
+                {matchState && canMatch && (
                     <div
                         id="section-apply"
                         ref={summaryRef}
@@ -1563,7 +1577,7 @@ export default function ProviderUserManagement() {
                     </div>
                 )}
 
-                {matchLoading && !matchState ? (
+                {!canMatch ? null : matchLoading && !matchState ? (
                     <div className="space-y-3">
                         <Skeleton className="h-12 w-full rounded-lg" />
                         <Skeleton className="h-32 w-full rounded-lg" />
@@ -1689,17 +1703,19 @@ export default function ProviderUserManagement() {
                                 ) : null}
                             </div>
                         </div>
-                        <ApplyMatchesAction
-                            pendingApplyCount={pendingApplyCount}
-                            applySubmitting={applySubmitting}
-                            onApplyClick={requestApplyMatches}
-                        />
+                        {canMatch && (
+                            <ApplyMatchesAction
+                                pendingApplyCount={pendingApplyCount}
+                                applySubmitting={applySubmitting}
+                                onApplyClick={requestApplyMatches}
+                            />
+                        )}
                     </div>
                     {linkedCount === 0 ? (
                         <p className="px-6 py-4 text-sm text-muted-foreground">
                             No residents are linked to this platform yet.
-                            Confirm or link users above — they will appear here
-                            as pending until you apply.
+                            {canMatch &&
+                                ' Confirm or link users above — they will appear here as pending until you apply.'}
                         </p>
                     ) : (
                         <div className="px-6 pb-4">
@@ -1708,7 +1724,9 @@ export default function ProviderUserManagement() {
                                 highlightedIds={highlightedIds}
                                 appliedFlashIds={appliedFlashIds}
                                 applySubmitting={applySubmitting}
-                                onUnlink={setUserToUnlink}
+                                onUnlink={
+                                    canUnlink ? setUserToUnlink : undefined
+                                }
                                 onCancelPending={handleCancelPendingLink}
                             />
                         </div>
@@ -2305,7 +2323,8 @@ function LinkedResidentsTable({
     highlightedIds: Set<string>;
     appliedFlashIds: Set<string>;
     applySubmitting: boolean;
-    onUnlink: (user: User) => void;
+    // The Unlink button shows only when it's given.
+    onUnlink?: (user: User) => void;
     onCancelPending: (
         externalUserId: string,
         source: PendingLinkSource,
@@ -2393,17 +2412,19 @@ function LinkedResidentsTable({
                                 </TableCell>
                                 <TableCell className="text-right pr-0">
                                     {entry.mappedUser ? (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() =>
-                                                onUnlink(entry.mappedUser!)
-                                            }
-                                            className="text-destructive hover:text-destructive"
-                                        >
-                                            <LinkSlashIcon className="size-4" />
-                                            Unlink
-                                        </Button>
+                                        onUnlink && (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() =>
+                                                    onUnlink(entry.mappedUser!)
+                                                }
+                                                className="text-destructive hover:text-destructive"
+                                            >
+                                                <LinkSlashIcon className="size-4" />
+                                                Unlink
+                                            </Button>
+                                        )
                                     ) : entry.isPending &&
                                       entry.externalUserId &&
                                       entry.source ? (
@@ -2456,15 +2477,17 @@ function LinkedResidentsTable({
                             {entry.residentUsername}
                         </div>
                         {entry.mappedUser ? (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                className="mt-2 text-destructive hover:text-destructive"
-                                onClick={() => onUnlink(entry.mappedUser!)}
-                            >
-                                <LinkSlashIcon className="size-4" />
-                                Unlink
-                            </Button>
+                            onUnlink && (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="mt-2 text-destructive hover:text-destructive"
+                                    onClick={() => onUnlink(entry.mappedUser!)}
+                                >
+                                    <LinkSlashIcon className="size-4" />
+                                    Unlink
+                                </Button>
+                            )
                         ) : entry.isPending &&
                           entry.externalUserId &&
                           entry.source ? (

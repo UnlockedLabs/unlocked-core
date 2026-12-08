@@ -9,8 +9,8 @@ import {
     OidcClient,
     ServerResponseOne
 } from '@/types';
-import { useAuth, hasFeature } from '@/auth/useAuth';
-import { FeatureAccess } from '@/types';
+import { useAuth, hasFeature, hasPermission } from '@/auth/useAuth';
+import { FeatureAccess, PermissionAction } from '@/types';
 import API from '@/api/api';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { FormModal } from '@/components/shared/FormModal';
@@ -61,6 +61,10 @@ export default function ProviderPlatformDetail() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const { user } = useAuth();
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'learning_platforms', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
 
     const [editProvider, setEditProvider] = useState<ProviderPlatform | null>(
         null
@@ -223,71 +227,87 @@ export default function ProviderPlatformDetail() {
                                 <UsersIcon className="size-4 mr-2" />
                                 Manage Users
                             </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline">
-                                        <EllipsisVerticalIcon className="size-5" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem
-                                        onClick={() => {
-                                            setEditProvider(provider);
-                                            setShowEditModal(true);
-                                        }}
-                                    >
-                                        <PencilSquareIcon className="size-4 mr-2" />
-                                        Edit
-                                    </DropdownMenuItem>
-                                    {!provider.oidc_id && (
-                                        <DropdownMenuItem
-                                            onClick={() => {
-                                                setEditProvider(provider);
-                                                setShowOidcModal(true);
-                                            }}
-                                        >
-                                            <KeyIcon className="size-4 mr-2" />
-                                            Register OIDC Client
-                                        </DropdownMenuItem>
-                                    )}
-                                    {provider.oidc_id > 0 && (
-                                        <>
+                            {(canEdit || canAdd || provider.oidc_id > 0) && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline">
+                                            <EllipsisVerticalIcon className="size-5" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        {canEdit && (
                                             <DropdownMenuItem
-                                                onClick={() =>
-                                                    void handleShowAuthInfo()
-                                                }
+                                                onClick={() => {
+                                                    setEditProvider(provider);
+                                                    setShowEditModal(true);
+                                                }}
                                             >
-                                                <InformationCircleIcon className="size-4 mr-2" />
-                                                Authorization Info
+                                                <PencilSquareIcon className="size-4 mr-2" />
+                                                Edit
                                             </DropdownMenuItem>
+                                        )}
+                                        {!provider.oidc_id && canAdd && (
                                             <DropdownMenuItem
-                                                onClick={() =>
-                                                    setShowRecreateConfirm(true)
-                                                }
+                                                onClick={() => {
+                                                    setEditProvider(provider);
+                                                    setShowOidcModal(true);
+                                                }}
                                             >
-                                                <ArrowPathIcon className="size-4 mr-2" />
-                                                Recreate OIDC Client
+                                                <KeyIcon className="size-4 mr-2" />
+                                                Register OIDC Client
                                             </DropdownMenuItem>
-                                        </>
-                                    )}
-                                    <DropdownMenuItem
-                                        onClick={() =>
-                                            void handleRefreshToken()
-                                        }
-                                    >
-                                        <ArrowPathIcon className="size-4 mr-2" />
-                                        Refresh Token
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onClick={() =>
-                                            setShowArchiveConfirm(true)
-                                        }
-                                    >
-                                        <ArchiveBoxIcon className="size-4 mr-2" />
-                                        {isArchived ? 'Enable' : 'Archive'}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                                        )}
+                                        {provider.oidc_id > 0 && (
+                                            <>
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        void handleShowAuthInfo()
+                                                    }
+                                                >
+                                                    <InformationCircleIcon className="size-4 mr-2" />
+                                                    Authorization Info
+                                                </DropdownMenuItem>
+                                                {canEdit && (
+                                                    <DropdownMenuItem
+                                                        onClick={() =>
+                                                            setShowRecreateConfirm(
+                                                                true
+                                                            )
+                                                        }
+                                                    >
+                                                        <ArrowPathIcon className="size-4 mr-2" />
+                                                        Recreate OIDC Client
+                                                    </DropdownMenuItem>
+                                                )}
+                                            </>
+                                        )}
+                                        {canEdit && (
+                                            <>
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        void handleRefreshToken()
+                                                    }
+                                                >
+                                                    <ArrowPathIcon className="size-4 mr-2" />
+                                                    Refresh Token
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        setShowArchiveConfirm(
+                                                            true
+                                                        )
+                                                    }
+                                                >
+                                                    <ArchiveBoxIcon className="size-4 mr-2" />
+                                                    {isArchived
+                                                        ? 'Enable'
+                                                        : 'Archive'}
+                                                </DropdownMenuItem>
+                                            </>
+                                        )}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
                         </div>
                     }
                 />
@@ -333,16 +353,18 @@ export default function ProviderPlatformDetail() {
                                 sign-on.
                             </p>
                         </div>
-                        <Button
-                            variant="outline"
-                            onClick={() => {
-                                setEditProvider(provider);
-                                setShowOidcModal(true);
-                            }}
-                        >
-                            <KeyIcon className="size-4 mr-2" />
-                            Register OIDC Client
-                        </Button>
+                        {canAdd && (
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setEditProvider(provider);
+                                    setShowOidcModal(true);
+                                }}
+                            >
+                                <KeyIcon className="size-4 mr-2" />
+                                Register OIDC Client
+                            </Button>
+                        )}
                     </div>
                 )}
             </div>

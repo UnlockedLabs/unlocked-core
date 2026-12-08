@@ -58,6 +58,15 @@ export default function ResidentProfile() {
     const canViewAttendance =
         user !== undefined &&
         hasPermission(user, { screen: 'program_attendance', action: 'view' });
+    // Changing the account is on the Residents screen; notes are on this one.
+    const canResidents = (action: 'edit' | 'delete') =>
+        user !== undefined &&
+        hasPermission(user, { screen: 'residents', action });
+    const canEdit = canResidents('edit');
+    const canDelete = canResidents('delete');
+    const canAddNote =
+        user !== undefined &&
+        hasPermission(user, { screen: 'resident_profile', action: 'add' });
 
     const { data: programsResp, mutate: mutatePrograms } = useSWR<
         ServerResponseMany<ResidentProgramOverview>
@@ -217,12 +226,19 @@ export default function ResidentProfile() {
                 joinedDate={engagement?.joined ?? ''}
                 lastActiveDate={engagement?.last_active_date ?? ''}
                 isDeactivated={isDeactivated}
-                isDeptAdmin={userIsDeptAdmin}
-                onEditProfile={() => setEditOpen(true)}
-                onResetPassword={() => setResetPwOpen(true)}
-                onDeactivate={() => setDeactivateOpen(true)}
-                onTransfer={() => setTransferOpen(true)}
-                onDelete={() => setDeleteOpen(true)}
+                onEditProfile={canEdit ? () => setEditOpen(true) : undefined}
+                onResetPassword={
+                    canEdit ? () => setResetPwOpen(true) : undefined
+                }
+                onDeactivate={
+                    canDelete ? () => setDeactivateOpen(true) : undefined
+                }
+                onTransfer={
+                    canEdit && userIsDeptAdmin
+                        ? () => setTransferOpen(true)
+                        : undefined
+                }
+                onDelete={canDelete ? () => setDeleteOpen(true) : undefined}
             />
 
             <ResidentMetrics
@@ -285,7 +301,7 @@ export default function ResidentProfile() {
             <HistoricalNotes
                 notes={notes}
                 isDeactivated={isDeactivated}
-                onAddNote={() => setAddNoteOpen(true)}
+                onAddNote={canAddNote ? () => setAddNoteOpen(true) : undefined}
             />
 
             <ActivityHistoryCard residentId={residentId} />
