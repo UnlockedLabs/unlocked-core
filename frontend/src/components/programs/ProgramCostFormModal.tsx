@@ -130,8 +130,27 @@ function ProgramCostForm({
         setState((s) => ({ ...s, ...patch }));
     }
 
+    function changeRows(rows: FacilityRow[]) {
+        const changed = new Set(
+            rows
+                .filter((row, i) => row !== state.rows[i])
+                .map((row) => String(row.facilityId))
+        );
+        setRowErrors((errs) =>
+            Object.fromEntries(
+                Object.entries(errs).filter(([key]) => !changed.has(key))
+            )
+        );
+        change({ rows });
+    }
+
+    function changeShared(patch: Partial<CostFormState>) {
+        setRowErrors({});
+        change(patch);
+    }
+
     function changeStart(startDate: string) {
-        change(
+        changeShared(
             endTouched
                 ? { startDate }
                 : { startDate, endDate: defaultEndDate(startDate) }
@@ -207,6 +226,7 @@ function ProgramCostForm({
         setSaving(true);
         savingRef.current = true;
         setFormError('');
+        setRowErrors({});
         let done = false;
         try {
             done = await (cost ? saveEdit(cost) : saveNew());
@@ -279,7 +299,7 @@ function ProgramCostForm({
                             key={method}
                             selected={state.method === method}
                             title={label}
-                            onClick={() => change({ method })}
+                            onClick={() => changeShared({ method })}
                         />
                     ))}
                 </div>
@@ -332,7 +352,7 @@ function ProgramCostForm({
                         multiple={!fixedScope}
                         statuses={statuses}
                         errors={rowErrors}
-                        onChange={(rows: FacilityRow[]) => change({ rows })}
+                        onChange={changeRows}
                     />
                     {!fixedScope && (
                         <p className="text-xs text-muted-foreground">
@@ -359,7 +379,7 @@ function ProgramCostForm({
                         disabled={saving}
                         onChange={(endDate) => {
                             setEndTouched(true);
-                            change({ endDate });
+                            changeShared({ endDate });
                         }}
                     />
                 </div>
