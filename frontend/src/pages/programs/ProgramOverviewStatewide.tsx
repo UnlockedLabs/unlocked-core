@@ -192,9 +192,9 @@ export default function ProgramOverviewStatewide() {
         return 'Cannot delete program';
     })();
 
-    const { data: classesResp } = useSWR<ServerResponseMany<Cohort>>(
-        `/api/programs/${program_id}/classes?all=true&order_by=ps.start_dt asc`
-    );
+    const { data: classesResp, isLoading: classesLoading } = useSWR<
+        ServerResponseMany<Cohort>
+    >(`/api/programs/${program_id}/classes?all=true&order_by=ps.start_dt asc`);
     const classes = useMemo(() => classesResp?.data ?? [], [classesResp?.data]);
     const isCanvasProgram = (program?.id ?? 0) >= 100_000_000;
     const sourceLabel = externalSourceLabel(program?.source);
@@ -611,6 +611,10 @@ export default function ProgramOverviewStatewide() {
                             <Button
                                 variant="outline"
                                 onClick={() => setShowCostDialog(true)}
+                                disabled={
+                                    classesLoading &&
+                                    !program?.facilities?.length
+                                }
                                 className="gap-2 border-gray-300 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
                             >
                                 <DollarSign className="size-4" />
