@@ -73,9 +73,6 @@ var platProRoutes = []struct {
 	{"POST " + platProPrefix + "providers/{id}/courses/{course}/resume/{user}", module.Admin},
 	{"POST " + platProPrefix + "providers/{id}/enroll", module.Admin},
 	{"POST " + platProPrefix + "providers/{id}/operations/{operation}/retry", module.Admin},
-	{"POST " + platProPrefix + "providers/{id}/org-units", module.Admin},
-	{"GET " + platProPrefix + "providers/{id}/facility-org-units", module.Admin},
-	{"PUT " + platProPrefix + "providers/{id}/facility-org-units", module.Admin},
 	{"POST " + platProPrefix + "providers/{id}/residents/{user}/end-access", module.Admin},
 }
 
