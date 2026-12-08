@@ -16,6 +16,8 @@ interface Platform {
     available: number;
     policy: string;
     enrollment_paused?: boolean;
+    // Why no resident can be enrolled, such as an agreement outside its term.
+    enrollment_blocked?: string;
 }
 interface Resident {
     id: number;
@@ -261,6 +263,15 @@ export default function LMSInstitution() {
                 s.user_id === resident &&
                 s.status !== 'released'
         );
+    // The service refuses to enroll a resident whose access is still ending.
+    const seatClosing =
+        resident > 0 &&
+        (data?.seats ?? []).some(
+            (s) =>
+                s.provider_id === provider &&
+                s.user_id === resident &&
+                s.status === 'ending'
+        );
     // Seats that still give access: ended seats (released, or used up under a
     // one-resident-per-seat agreement) aren't listed.
     const currentSeats = (data?.seats ?? []).filter(
@@ -454,11 +465,24 @@ export default function LMSInstitution() {
                                     course.
                                 </p>
                             )}
-                            {platform.available === 0 && (
+                            {platform.enrollment_blocked ? (
                                 <p className="text-sm">
-                                    No seats remain for a new resident.
-                                    Residents with an active seat may use it for
-                                    additional approved courses.
+                                    {platform.enrollment_blocked}
+                                </p>
+                            ) : (
+                                platform.available === 0 && (
+                                    <p className="text-sm">
+                                        No seats remain for a new resident.
+                                        Residents with an active seat may use it
+                                        for additional approved courses.
+                                    </p>
+                                )
+                            )}
+                            {seatClosing && (
+                                <p className="text-sm">
+                                    This resident&apos;s access is still
+                                    closing. Enroll them again once it has
+                                    ended.
                                 </p>
                             )}
 
@@ -472,6 +496,8 @@ export default function LMSInstitution() {
                                     !course ||
                                     alreadyEnrolled ||
                                     !!platform.enrollment_paused ||
+                                    !!platform.enrollment_blocked ||
+                                    seatClosing ||
                                     (needsNewSeat && platform.available === 0)
                                 }
                                 onClick={() => void enroll()}
