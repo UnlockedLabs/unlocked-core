@@ -427,7 +427,7 @@ func (srv *Server) handleSetUserPermissionGroups(w http.ResponseWriter, r *http.
 		return newBadRequestServiceError(fmt.Errorf("role %q", user.Role), "Only facility and department admins can be in groups")
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if err := srv.checkManageAdmin(claims, user, permissions.Edit); err != nil {
+	if err := srv.checkManageUser(claims, user, permissions.Edit); err != nil {
 		return err
 	}
 	slices.Sort(req.GroupIDs)

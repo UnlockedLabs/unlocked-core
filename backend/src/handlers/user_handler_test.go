@@ -300,6 +300,9 @@ type adminsWorld struct {
 	none, viewer, editor, officeEditor      *models.User
 	target, target2, boss, resident         *models.User
 	viewersGroup, editorsGroup, coordsGroup uint
+	// residentViewer can view residents and their profiles, residentStaff
+	// can do everything with them. Neither is on the Admins screen.
+	residentViewer, residentStaff *models.User
 }
 
 func seedAdminsWorld(t *testing.T) adminsWorld {
@@ -325,6 +328,9 @@ func seedAdminsWorld(t *testing.T) adminsWorld {
 	w.viewersGroup = createGroupWith(t, srv, root, "Admin Viewers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}}, w.viewer, w.target, w.target2)
 	w.editorsGroup = createGroupWith(t, srv, root, "Admin Editors", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: full}, w.editor, w.officeEditor)
 	w.coordsGroup = createGroupWith(t, srv, root, "Coordinators", map[permissions.Screen]permissions.Grant{permissions.Programs: full, permissions.SecurityUsers: {}}, w.boss)
+	w.residentViewer, w.residentStaff = admin("resviewer", w.north), admin("resstaff", w.north)
+	createGroupWith(t, srv, root, "Resident Viewers", map[permissions.Screen]permissions.Grant{permissions.Residents: {}, permissions.ResidentProfile: {}}, w.residentViewer)
+	createGroupWith(t, srv, root, "Resident Staff", map[permissions.Screen]permissions.Grant{permissions.Residents: full, permissions.ResidentProfile: full}, w.residentStaff)
 	return w
 }
 
@@ -341,6 +347,13 @@ func (w adminsWorld) send(t *testing.T, by *models.User, method, path string, bo
 // was missing when it was a missing permission.
 func requireRefused(t *testing.T, rec *httptest.ResponseRecorder, action permissions.Action) {
 	t.Helper()
+	requireRefusedOn(t, rec, permissions.SecurityUsers, action)
+}
+
+// requireRefusedOn checks screen refused the request, naming what was
+// missing when it was a missing permission.
+func requireRefusedOn(t *testing.T, rec *httptest.ResponseRecorder, screen permissions.Screen, action permissions.Action) {
+	t.Helper()
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	if action == "" {
 		return
@@ -349,7 +362,7 @@ func requireRefused(t *testing.T, rec *httptest.ResponseRecorder, action permiss
 		Data permissionDenied `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.Equal(t, permissionDenied{Screen: permissions.SecurityUsers, Action: action}, body.Data)
+	assert.Equal(t, permissionDenied{Screen: screen, Action: action}, body.Data)
 }
 
 // requirePassed checks the request got past every access check. Some handlers
@@ -377,17 +390,17 @@ func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 	}{
 		{"no grant lists admins", w.none, http.MethodGet, "/api/users?role=facility_admin", nil, permissions.View},
 		{"View lists admins", w.viewer, http.MethodGet, "/api/users?role=facility_admin", nil, ""},
-		{"no grant lists residents", w.none, http.MethodGet, "/api/users?role=student", nil, ""},
+		{"no Admins grant lists residents", w.residentStaff, http.MethodGet, "/api/users?role=student", nil, ""},
 		{"no grant lists users without a role", w.none, http.MethodGet, "/api/users", nil, permissions.View},
 		{"no grant lists users with an unknown role", w.none, http.MethodGet, "/api/users?role=anyone", nil, permissions.View},
 		{"no grant edits an admin", w.none, http.MethodPatch, user(w.target), rename, permissions.Edit},
 		{"View edits an admin", w.viewer, http.MethodPatch, user(w.target), rename, permissions.Edit},
 		{"Edit edits an admin", w.editor, http.MethodPatch, user(w.target), rename, ""},
-		{"no grant edits a resident", w.none, http.MethodPatch, user(w.resident), map[string]any{"name_first": "Changed", "doc_id": "R9"}, ""},
+		{"no Admins grant edits a resident", w.residentStaff, http.MethodPatch, user(w.resident), map[string]any{"name_first": "Changed", "doc_id": "R9"}, ""},
 		{"no grant edits themself", w.none, http.MethodPatch, user(w.none), rename, ""},
 		{"View resets an admin's password", w.viewer, http.MethodPost, user(w.target) + "/student-password", nil, permissions.Edit},
 		{"Edit resets an admin's password", w.editor, http.MethodPost, user(w.target) + "/student-password", nil, ""},
-		{"no grant resets a resident's password", w.none, http.MethodPost, user(w.resident) + "/student-password", nil, ""},
+		{"no Admins grant resets a resident's password", w.residentStaff, http.MethodPost, user(w.resident) + "/student-password", nil, ""},
 		{"View deactivates an admin", w.viewer, http.MethodPost, user(w.target) + "/deactivate", nil, permissions.Delete},
 		{"Delete deactivates an admin", w.editor, http.MethodPost, user(w.target2) + "/deactivate", nil, ""},
 		{"View deletes an admin", w.viewer, http.MethodDelete, user(w.target), nil, permissions.Delete},
@@ -397,10 +410,10 @@ func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 		{"no grant reads an admin's account history", w.none, http.MethodGet, user(w.target) + "/account-history", nil, permissions.View},
 		{"View reads an admin's account history", w.viewer, http.MethodGet, user(w.target) + "/account-history", nil, ""},
 		{"no grant reads their own account history", w.none, http.MethodGet, user(w.none) + "/account-history", nil, ""},
-		{"no grant reads a resident's account history", w.none, http.MethodGet, user(w.resident) + "/account-history", nil, ""},
+		{"no Admins grant reads a resident's account history", w.residentStaff, http.MethodGet, user(w.resident) + "/account-history", nil, ""},
 		{"no grant reads an admin's notes", w.none, http.MethodGet, user(w.target) + "/notes", nil, permissions.View},
 		{"View reads an admin's notes", w.viewer, http.MethodGet, user(w.target) + "/notes", nil, ""},
-		{"no grant reads a resident's notes", w.none, http.MethodGet, user(w.resident) + "/notes", nil, ""},
+		{"no Admins grant reads a resident's notes", w.residentStaff, http.MethodGet, user(w.resident) + "/notes", nil, ""},
 		{"no grant lists an admin's groups", w.none, http.MethodGet, user(w.target) + "/permission-groups", nil, permissions.View},
 		{"View lists an admin's groups", w.viewer, http.MethodGet, user(w.target) + "/permission-groups", nil, ""},
 	}
@@ -414,6 +427,102 @@ func TestAdminsScreenGovernsAdminAccounts(t *testing.T) {
 			requirePassed(t, rec)
 		})
 	}
+}
+
+// Residents are managed on the Residents screen and looked at on the
+// Resident Profile screen. Admins aren't on either.
+func TestResidentScreensGovernResidents(t *testing.T) {
+	w := seedAdminsWorld(t)
+	w.srv.register(w.srv.registerDashboardRoutes)
+	res := func(name string) *models.User { return createTestUser(t, w.srv, name, models.Student, w.north) }
+	toDeactivate, toDelete := res("deactivateme"), res("deleteme")
+	user := func(u *models.User) string { return "/api/users/" + strconv.Itoa(int(u.ID)) }
+	newResident := func(username, docID string) map[string]any {
+		return map[string]any{"user": map[string]any{
+			"username": username, "name_first": "Pat", "name_last": "Lee", "role": models.Student, "facility_id": w.north, "doc_id": docID,
+		}}
+	}
+	edit := map[string]any{"name_first": "Changed", "doc_id": "R9"}
+	transfer := map[string]int{"user_id": int(w.resident.ID), "trans_facility_id": int(w.south), "curr_facility_id": int(w.north)}
+	verify := fmt.Sprintf("/api/users/resident-verify?user_id=%d&facility_id=%d&doc_id=x", w.resident.ID, w.south)
+	bulkRows := []models.ValidatedUserRow{{RowNumber: 1, FirstName: "Sam", LastName: "Ray", ResidentID: "1001", Username: "samnorth"}}
+	bulkCreate := "/api/users/bulk/create?facility_id=" + strconv.Itoa(int(w.north))
+	ids := map[string]any{"user_ids": []uint{w.resident.ID}}
+	note := map[string]string{"note": "Doing well"}
+	exporter := createTestUser(t, w.srv, "exporter", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Exporters", map[permissions.Screen]permissions.Grant{permissions.Reports: {}}, exporter)
+	const residents, profile = permissions.Residents, permissions.ResidentProfile
+	tests := []struct {
+		name    string
+		by      *models.User
+		method  string
+		path    string
+		body    any
+		screen  permissions.Screen
+		refused permissions.Action
+	}{
+		{"no grant lists residents", w.none, http.MethodGet, "/api/users?role=student", nil, residents, permissions.View},
+		{"View lists residents", w.residentViewer, http.MethodGet, "/api/users?role=student", nil, "", ""},
+		{"Reports lists residents for exports", exporter, http.MethodGet, "/api/users?role=student&search=a", nil, "", ""},
+		{"no grant reads resident stats", w.none, http.MethodGet, "/api/users/stats", nil, residents, permissions.View},
+		{"View reads resident stats", w.residentViewer, http.MethodGet, "/api/users/stats", nil, "", ""},
+		{"Residents doesn't list unmapped residents", w.residentStaff, http.MethodGet, "/api/users?include=only_unmapped&provider_id=1", nil, permissions.LearningPlatforms, permissions.View},
+		{"View adds a resident", w.residentViewer, http.MethodPost, "/api/users", newResident("resview", "2001"), residents, permissions.Add},
+		{"Add adds a resident", w.residentStaff, http.MethodPost, "/api/users", newResident("resstaff1", "2002"), "", ""},
+		{"View bulk uploads", w.residentViewer, http.MethodPost, "/api/users/bulk/upload", nil, residents, permissions.Add},
+		{"View bulk creates", w.residentViewer, http.MethodPost, bulkCreate, bulkRows, residents, permissions.Add},
+		{"Add bulk creates", w.residentStaff, http.MethodPost, bulkCreate, bulkRows, "", ""},
+		{"View edits a resident", w.residentViewer, http.MethodPatch, user(w.resident), edit, residents, permissions.Edit},
+		{"Edit edits a resident", w.residentStaff, http.MethodPatch, user(w.resident), edit, "", ""},
+		{"View resets a resident's password", w.residentViewer, http.MethodPost, user(w.resident) + "/student-password", nil, residents, permissions.Edit},
+		{"Edit resets a resident's password", w.residentStaff, http.MethodPost, user(w.resident) + "/student-password", nil, "", ""},
+		{"View checks a transfer", w.residentViewer, http.MethodGet, verify, nil, residents, permissions.Edit},
+		{"Edit checks a transfer", w.residentStaff, http.MethodGet, verify, nil, "", ""},
+		{"no Residents grant transfers a resident", w.officeEditor, http.MethodPatch, "/api/users/resident-transfer", transfer, residents, permissions.Edit},
+		{"View deactivates a resident", w.residentViewer, http.MethodPost, user(toDeactivate) + "/deactivate", nil, residents, permissions.Delete},
+		{"Delete deactivates a resident", w.residentStaff, http.MethodPost, user(toDeactivate) + "/deactivate", nil, "", ""},
+		{"View bulk deactivates residents", w.residentViewer, http.MethodPost, "/api/users/bulk/deactivate", ids, residents, permissions.Delete},
+		{"View deletes a resident", w.residentViewer, http.MethodDelete, user(toDelete), nil, residents, permissions.Delete},
+		{"Delete deletes a resident", w.residentStaff, http.MethodDelete, user(toDelete), nil, "", ""},
+		{"no grant views a resident", w.none, http.MethodGet, user(w.resident), nil, profile, permissions.View},
+		{"View views a resident", w.residentViewer, http.MethodGet, user(w.resident), nil, "", ""},
+		{"no grant opens a resident's profile", w.none, http.MethodGet, user(w.resident) + "/profile", nil, profile, permissions.View},
+		{"no grant reads a resident's notes", w.none, http.MethodGet, user(w.resident) + "/notes", nil, profile, permissions.View},
+		{"View reads a resident's notes", w.residentViewer, http.MethodGet, user(w.resident) + "/notes", nil, "", ""},
+		{"View adds a note", w.residentViewer, http.MethodPost, user(w.resident) + "/notes", note, profile, permissions.Add},
+		{"Add adds a note", w.residentStaff, http.MethodPost, user(w.resident) + "/notes", note, "", ""},
+		{"Resident Profile adds a note to an admin", w.residentStaff, http.MethodPost, user(w.target) + "/notes", note, permissions.SecurityUsers, permissions.Edit},
+		{"no grant reads a resident's account history", w.none, http.MethodGet, user(w.resident) + "/account-history", nil, profile, permissions.View},
+		{"View reads a resident's account history", w.residentViewer, http.MethodGet, user(w.resident) + "/account-history", nil, "", ""},
+		{"no grant gets a resident's usage report", w.none, http.MethodGet, user(w.resident) + "/usage-report", nil, profile, permissions.View},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := w.send(t, tt.by, tt.method, tt.path, tt.body)
+			if tt.refused != "" {
+				requireRefusedOn(t, rec, tt.screen, tt.refused)
+				return
+			}
+			requirePassed(t, rec)
+		})
+	}
+	t.Run("Reports lets an admin list residents only when their groups give it", func(t *testing.T) {
+		// Residents on, Reports off: Reports would let anyone through.
+		claims := enforcedClaims(t, w.srv, w.none)
+		claims.EnforcedScreens = []permissions.Screen{permissions.Residents}
+		rec := httptest.NewRecorder()
+		w.srv.Mux.ServeHTTP(rec, featureControlRequest(t, http.MethodGet, "/api/users?role=student", "", claims))
+		requireRefusedOn(t, rec, permissions.Residents, permissions.View)
+	})
+	t.Run("bulk reset and delete skip residents without the grant", func(t *testing.T) {
+		for _, path := range []string{"/api/users/bulk/reset-password", "/api/users/bulk/delete"} {
+			rec := w.send(t, w.residentViewer, http.MethodPost, path, ids)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"reason":"not authorized to`, path)
+		}
+		_, err := w.srv.Db.GetUserByID(w.resident.ID)
+		require.NoError(t, err, "not deleted")
+	})
 }
 
 // No one but a system admin can manage an admin whose groups give them more

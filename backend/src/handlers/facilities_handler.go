@@ -11,6 +11,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	ocapi "github.com/UnlockedLabs/unlocked-contracts/opencontent"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 )
 
@@ -18,10 +19,10 @@ func (srv *Server) registerFacilitiesRoutes() []routeDef {
 	return []routeDef{
 		newAdminRoute("GET /api/facilities", srv.handleIndexFacilities),
 		newAdminRoute("GET /api/facilities/{id}", srv.handleShowFacility),
-		newDeptAdminRoute("POST /api/facilities", srv.handleCreateFacility),
-		newDeptAdminRoute("GET /api/facilities/{id}/delete-check", srv.handleGetFacilityDeleteCheck),
-		newDeptAdminRoute("DELETE /api/facilities/{id}", srv.handleDeleteFacility),
-		newDeptAdminRoute("PATCH /api/facilities/{id}", srv.handleUpdateFacility),
+		withPermission(newDeptAdminRoute("POST /api/facilities", srv.handleCreateFacility), permissions.Add, permissions.Facilities),
+		withPermission(newDeptAdminRoute("GET /api/facilities/{id}/delete-check", srv.handleGetFacilityDeleteCheck), permissions.Delete, permissions.Facilities),
+		withPermission(newDeptAdminRoute("DELETE /api/facilities/{id}", srv.handleDeleteFacility), permissions.Delete, permissions.Facilities),
+		withPermission(newDeptAdminRoute("PATCH /api/facilities/{id}", srv.handleUpdateFacility), permissions.Edit, permissions.Facilities),
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/UnlockedLabs/unlocked-contracts/features"
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 
 	"github.com/nats-io/nats.go"
 	"github.com/pressly/goose/v3"
@@ -56,6 +57,10 @@ type Route struct {
 	Allow func(r *http.Request, c *identity.Claims) bool
 	// Features turns the route off unless every listed feature is enabled.
 	Features []features.Access
+	// Screen and Action, when set, are what the caller's groups must allow.
+	// They work only with admin access levels.
+	Screen permissions.Screen
+	Action permissions.Action
 }
 
 // AccessLevel is who may call a route. Core enforces each level with the same
