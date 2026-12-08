@@ -11,7 +11,7 @@ require (
 )
 
 require (
-	github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261207212833-b7465e12849d // indirect
+	github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261208022842-dd41346a6942 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
