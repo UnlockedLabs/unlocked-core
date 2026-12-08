@@ -211,6 +211,8 @@ export default function LMSAllocations({
                 else setSubscriptionMessage('Unable to load facilities.');
             })
         ]).finally(() => setLoading(false));
+        // Loads once when the page opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     function choose(p: number, f: number) {
         if (p !== providerId) return;

@@ -100,6 +100,8 @@ export default function LMSInstitution() {
         setError('');
         setNotice('');
         if (facility) void refresh();
+        // Only a facility change reloads; refresh reads the new facility.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [facility]);
     async function loadCourses(nextProvider: number, keepSelection = false) {
         const request = ++courseRequest.current;

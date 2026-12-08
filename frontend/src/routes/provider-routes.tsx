@@ -1,38 +1,22 @@
 import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
-import {
-    AdminRoles,
-    useAuth,
-    isAdministrator,
-    isSysAdmin
-} from '@/auth/useAuth';
+import { AdminRoles } from '@/auth/useAuth';
 import { FeatureAccess, UserRole } from '@/types';
-import { Navigate } from 'react-router-dom';
 import Error from '@/pages/Error';
-import { withLearningPlatformsGate } from '@/components/LearningPlatformsGate';
-
-// /learning-platforms sends each user to their own Learning Platforms page.
-function Landing() {
-    const { user } = useAuth();
-    return (
-        <Navigate
-            replace
-            to={
-                !user || !isAdministrator(user)
-                    ? '/learning-platforms/my-learning'
-                    : isSysAdmin(user)
-                      ? '/learning-platforms/setup'
-                      : '/learning-platforms/enrollment'
-            }
-        />
-    );
-}
+import { withLearningPlatformsGate } from '@/components/withLearningPlatformsGate';
+import LearningPlatformsLanding from '@/pages/LearningPlatformsLanding';
 
 export const ProviderPlatformRoutes = {
     children: [
         declareAuthenticatedRoutes(
             [
-                { path: 'learning-platforms', element: <Landing /> },
-                { path: 'learning-platforms/:id', element: <Landing /> }
+                {
+                    path: 'learning-platforms',
+                    element: <LearningPlatformsLanding />
+                },
+                {
+                    path: 'learning-platforms/:id',
+                    element: <LearningPlatformsLanding />
+                }
             ],
             undefined,
             [FeatureAccess.ProviderAccess]

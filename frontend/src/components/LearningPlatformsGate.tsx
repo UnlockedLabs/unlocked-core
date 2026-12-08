@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import useSWR from 'swr';
 import PlatformProviderStatus from '@/pages/PlatformProviderStatus';
 import { ServerResponseOne } from '@/types';
@@ -20,18 +20,4 @@ export default function LearningPlatformsGate({
         return <PlatformProviderStatus title={title} />;
     }
     return <>{children}</>;
-}
-
-export function withLearningPlatformsGate(
-    title: string,
-    Page: ComponentType
-): ComponentType {
-    function Gated() {
-        return (
-            <LearningPlatformsGate title={title}>
-                <Page />
-            </LearningPlatformsGate>
-        );
-    }
-    return Gated;
 }
