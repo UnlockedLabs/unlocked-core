@@ -105,7 +105,9 @@ export default function ProviderPlatformDetail() {
         );
     }
 
-    if (error || !provider) {
+    // A failed reload keeps the last platform loaded, so the setup forms
+    // open below stay mounted; only a platform never loaded shows this.
+    if (!provider) {
         return (
             <div className="bg-[#E2E7EA] min-h-screen p-6">
                 <div className="max-w-7xl mx-auto">
@@ -157,6 +159,16 @@ export default function ProviderPlatformDetail() {
                     </Button>
                 </div>
 
+                {error && (
+                    <p
+                        role="alert"
+                        className="mb-4 rounded-md border border-destructive p-3 text-sm text-destructive"
+                    >
+                        This platform&apos;s latest details couldn&apos;t be
+                        loaded. What&apos;s shown may be out of date; reload the
+                        page to try again.
+                    </p>
+                )}
                 <PageHeader
                     title={provider.name}
                     actions={
