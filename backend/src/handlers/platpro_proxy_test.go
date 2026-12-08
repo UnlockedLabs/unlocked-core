@@ -65,8 +65,8 @@ func TestPlatProProxyServiceDown(t *testing.T) {
 }
 
 // TestPlatProRoutesCheckTheCallerBeforeForwarding sends requests through
-// core's router, so the session, CSRF and Learning Platforms feature checks
-// run before anything reaches the service.
+// core's router, so the session, CSRF, role and Learning Platforms feature
+// checks run before anything reaches the service.
 func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	var forwarded []*http.Request
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,13 +86,17 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	srv.registerPlatProRoutes()
 
 	north := createTestFacility(t, srv, "North")
+	as := func(u *models.User) *Claims {
+		return &Claims{UserID: u.ID, Role: u.Role, FacilityID: u.FacilityID}
+	}
 	resident := createTestUser(t, srv, "ppresident", models.Student, north)
-	as := Claims{UserID: resident.ID, Role: resident.Role, FacilityID: resident.FacilityID}
-	noFeature := as
+	student := as(resident)
+	facilityAdmin := as(createTestUser(t, srv, "ppfacadmin", models.FacilityAdmin, north))
+	systemAdmin := as(createTestUser(t, srv, "ppsysadmin", models.SystemAdmin, north))
+	noFeature := *student
 	noFeature.FeatureAccess = []models.FeatureAccess{}
-	path := "/api/platform-provider/my-learning"
-	post := func(claims *Claims, csrf bool) *http.Request {
-		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
+	call := func(method, path string, claims *Claims, csrf bool) *http.Request {
+		r := httptest.NewRequest(method, platProPrefix+path, strings.NewReader("{}"))
 		if claims != nil {
 			body, err := json.Marshal(claims)
 			require.NoError(t, err)
@@ -105,14 +109,23 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 		return r
 	}
 	tests := []struct {
-		name string
-		req  *http.Request
-		want int
+		name   string
+		req    *http.Request
+		want   int
+		caller *Claims
 	}{
-		{"signed out", post(nil, true), http.StatusUnauthorized},
-		{"no CSRF token", post(&as, false), http.StatusForbidden},
-		{"Learning Platforms off", post(&noFeature, true), http.StatusUnauthorized},
-		{"resident", post(&as, true), http.StatusOK},
+		{"signed out", call("GET", "my-learning", nil, true), http.StatusUnauthorized, nil},
+		{"no CSRF token", call("POST", "providers/1/enroll", facilityAdmin, false), http.StatusForbidden, nil},
+		{"Learning Platforms off", call("GET", "my-learning", &noFeature, true), http.StatusUnauthorized, nil},
+		{"resident's own page", call("GET", "my-learning", student, true), http.StatusOK, student},
+		{"resident opens a course", call("GET", "providers/1/courses/5/launch", student, true), http.StatusOK, student},
+		{"resident on Resident Enrollment", call("POST", "providers/1/enroll", student, true), http.StatusUnauthorized, nil},
+		{"resident on Platform Setup", call("GET", "platforms", student, true), http.StatusUnauthorized, nil},
+		{"facility admin on Resident Enrollment", call("POST", "providers/1/enroll", facilityAdmin, true), http.StatusOK, facilityAdmin},
+		{"facility admin on Platform Setup", call("PUT", "subscriptions", facilityAdmin, true), http.StatusUnauthorized, nil},
+		{"facility admin on a route core doesn't list", call("GET", "something-new", facilityAdmin, true), http.StatusUnauthorized, nil},
+		{"system admin on Platform Setup", call("PUT", "subscriptions", systemAdmin, true), http.StatusOK, systemAdmin},
+		{"system admin on a route core doesn't list", call("GET", "something-new", systemAdmin, true), http.StatusOK, systemAdmin},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,11 +138,11 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 				return
 			}
 			require.Len(t, forwarded, 1)
-			assert.Equal(t, path, forwarded[0].URL.Path)
+			assert.Equal(t, tt.req.URL.Path, forwarded[0].URL.Path)
 			claims, ok := identity.ClaimsFromRequest(forwarded[0])
 			require.True(t, ok)
-			assert.Equal(t, resident.ID, claims.UserID)
-			assert.Equal(t, "student", string(claims.Role))
+			assert.Equal(t, tt.caller.UserID, claims.UserID)
+			assert.Equal(t, string(tt.caller.Role), string(claims.Role))
 		})
 	}
 }
