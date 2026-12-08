@@ -185,6 +185,10 @@ define canvas_bootstrap
 		echo "       base_url   http://canvas   (NOT localhost:3001)"; \
 		echo "       account_id 1"; \
 		echo "       access_key the token from step 1"; \
+		echo "     With make platform-provider, Learning Platforms needs Canvas's"; \
+		echo "     API at an https address instead, since the access key goes with"; \
+		echo "     every call: put Canvas behind a TLS proxy, add that address to"; \
+		echo "     PLATFORM_PROVIDER_ALLOWED_ORIGINS and save it in Platform Setup."; \
 		echo "=============================================================="; \
 		echo; \
 	else \
