@@ -48,6 +48,12 @@ func (mr moduleRouter) Handle(rt module.Route) {
 		// server instead of leaving a route open.
 		panic(fmt.Sprintf("module route %q: unknown access level %d", rt.Pattern, rt.Access))
 	}
+	if rt.Screen != "" {
+		if !def.admin {
+			panic(fmt.Sprintf("module route %q: Screen works only on admin routes", rt.Pattern))
+		}
+		def = withPermission(def, rt.Action, rt.Screen)
+	}
 	if rt.UserParam != "" {
 		checks = append(checks, userResolver(rt))
 	}

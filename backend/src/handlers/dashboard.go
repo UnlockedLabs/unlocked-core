@@ -23,13 +23,12 @@ func (srv *Server) registerDashboardRoutes() []routeDef {
 		newAdminRoute("GET /api/department-metrics", srv.handleDepartmentMetrics),
 		newAdminRoute("GET /api/department-metrics/login-trend", srv.handleDepartmentLoginTrend),
 		newAdminRoute("GET /api/department-metrics/facility-comparison", srv.handleFacilityEngagementComparison),
-		newAdminRoute("GET /api/department-metrics/knowledge-center", srv.handleKnowledgeCenterMetrics),
-		// Program Insights is a report.
-		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/engagement-overview", srv.handleProgramEngagementOverview, models.ProgramAccess), permissions.View, permissions.Reports),
-		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/second-enrollment", srv.handleSecondProgramEnrollment, models.ProgramAccess), permissions.View, permissions.Reports),
-		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/completion-matrix", srv.handleProgramCompletionMatrix, models.ProgramAccess), permissions.View, permissions.Reports),
-		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/load-distribution", srv.handleProgramLoadDistribution, models.ProgramAccess), permissions.View, permissions.Reports),
-		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/enrollment-by-type", srv.handleEnrollmentByProgramType, models.ProgramAccess), permissions.View, permissions.Reports),
+		withPermission(newAdminRoute("GET /api/department-metrics/knowledge-center", srv.handleKnowledgeCenterMetrics), permissions.View, permissions.KnowledgeCenterInsights),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/engagement-overview", srv.handleProgramEngagementOverview, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/second-enrollment", srv.handleSecondProgramEnrollment, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/completion-matrix", srv.handleProgramCompletionMatrix, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/load-distribution", srv.handleProgramLoadDistribution, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
+		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/enrollment-by-type", srv.handleEnrollmentByProgramType, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
 		newAdminFeatureRoute("GET /api/dashboard/class-metrics", srv.handleClassDashboardMetrics, models.ProgramAccess),
 		newAdminFeatureRoute("GET /api/dashboard/facility-health", srv.handleFacilityHealthSummary, models.ProgramAccess),
 		newAdminRoute("GET /api/users/{id}/admin-layer2", srv.handleAdminLayer2),
@@ -45,6 +44,9 @@ func (srv *Server) handleResidentProfile(w http.ResponseWriter, r *http.Request,
 	user, err := srv.Db.GetUserByID(uint(userID))
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	if err := checkViewUser(r.Context().Value(ClaimsKey).(*Claims), user); err != nil {
+		return err
 	}
 	days, err := strconv.Atoi(r.URL.Query().Get("days"))
 	if err != nil {

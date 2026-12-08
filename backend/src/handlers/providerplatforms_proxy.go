@@ -17,7 +17,7 @@ import (
 
 // registerProviderPlatformsRoutes forwards Provider Platforms' /api routes to
 // its service (EN-206). Core stays the public edge: each route goes through the
-// same session, role, feature and user checks it had in core
+// same session, role, feature, user and screen checks it had in core
 // (providerplatforms.Routes), then the service gets the request with the
 // service token and the caller's claims.
 func (srv *Server) registerProviderPlatformsRoutes() {
@@ -45,6 +45,8 @@ func providerPlatformsRoutes(proxy http.Handler) []module.Route {
 			Access:    access,
 			UserParam: r.UserParam,
 			Features:  []features.Access{r.Feature},
+			Screen:    r.Screen,
+			Action:    r.Action,
 		}
 	}
 	return routes

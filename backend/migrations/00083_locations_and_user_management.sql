@@ -74,6 +74,28 @@ SELECT g.id, 'program_costs', true, true, true
 FROM public.permission_groups g
 WHERE g.name = 'Program Coordinators';
 
+-- Program Insights gets its own screen. It was part of Reports, so it starts
+-- on wherever Reports is, for every group that has Reports.
+INSERT INTO public.permission_screens (name, title, description, enforced)
+SELECT 'program_insights', 'Program Insights', 'Program Tracking Insights: engagement, completions and enrollment trends', enforced
+FROM public.permission_screens
+WHERE name = 'program_reports';
+
+INSERT INTO public.permission_group_screens (group_id, screen_name)
+SELECT group_id, 'program_insights'
+FROM public.permission_group_screens
+WHERE screen_name = 'program_reports';
+
+-- The rest of the app's screens. They start off, so every admin keeps what
+-- they can do today until a system admin switches a screen on.
+INSERT INTO public.permission_screens (name, title, description) VALUES
+    ('facilities', 'Facilities', 'Adding, editing and deleting facilities'),
+    ('residents', 'Residents', 'Resident accounts: adding, editing, transfers, passwords and deactivating'),
+    ('resident_profile', 'Resident Profile', 'A resident''s profile, notes and account history'),
+    ('knowledge_center', 'Knowledge Center', 'Libraries, videos and helpful links: adding, showing, featuring and removing'),
+    ('knowledge_center_insights', 'Knowledge Center Insights', 'Knowledge Center usage and engagement'),
+    ('learning_platforms', 'Learning Platforms', 'Learning platforms, their sign-in clients and user accounts');
+
 -- Every admin manages admins today, but only those whose facility has Program
 -- Tracking on joined Program Coordinators, so the rest join it now. It stays
 -- on Down: no one can tell them apart from members added since.
@@ -137,8 +159,12 @@ DELETE FROM public.permission_group_screens WHERE group_id IN (
 DELETE FROM public.permission_groups
 WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL;
 
-DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%' OR screen_name = 'program_costs';
-DELETE FROM public.permission_screens WHERE name LIKE 'security\_%' OR name = 'program_costs';
+DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%' OR screen_name IN (
+    'program_costs', 'program_insights', 'facilities', 'residents', 'resident_profile',
+    'knowledge_center', 'knowledge_center_insights', 'learning_platforms');
+DELETE FROM public.permission_screens WHERE name LIKE 'security\_%' OR name IN (
+    'program_costs', 'program_insights', 'facilities', 'residents', 'resident_profile',
+    'knowledge_center', 'knowledge_center_insights', 'learning_platforms');
 
 UPDATE public.users
 SET role = CASE WHEN role = 'facility_admin' THEN 'department_admin' ELSE role END,

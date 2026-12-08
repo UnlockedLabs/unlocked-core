@@ -15,6 +15,7 @@ import (
 
 	"github.com/UnlockedLabs/unlocked-contracts/coreapi"
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 	"github.com/UnlockedLabs/unlocked-contracts/users"
 	ory "github.com/ory/kratos-client-go"
@@ -66,6 +67,40 @@ func TestModuleRouterAccess(t *testing.T) {
 		w := httptest.NewRecorder()
 		srv.Mux.ServeHTTP(w, requestAs(t, "/api/test-module/feature", Claims{UserID: 1, FacilityID: 1, Role: models.SystemAdmin, FeatureAccess: []models.FeatureAccess{}}))
 		assert.Equal(t, denied, w.Code, w.Body.String())
+	})
+}
+
+// A module route that names a screen needs the caller's groups to allow its
+// action there, once the screen is on.
+func TestModuleRouterPermission(t *testing.T) {
+	srv := newTestingServer()
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	moduleRouter{srv}.Handle(module.Route{Pattern: "GET /api/test-module/screen", Handler: ok, Access: module.Admin,
+		Screen: permissions.LearningPlatforms, Action: permissions.Edit})
+	admin := func(grants map[permissions.Screen]permissions.Grant) Claims {
+		return Claims{UserID: 1, FacilityID: 1, Role: models.FacilityAdmin, Permissions: grants, EnforcedScreens: []permissions.Screen{permissions.LearningPlatforms}}
+	}
+	tests := []struct {
+		name   string
+		claims Claims
+		want   int
+	}{
+		{"no grant", admin(map[permissions.Screen]permissions.Grant{}), http.StatusForbidden},
+		{"View only", admin(map[permissions.Screen]permissions.Grant{permissions.LearningPlatforms: {}}), http.StatusForbidden},
+		{"Edit", admin(map[permissions.Screen]permissions.Grant{permissions.LearningPlatforms: {Edit: true}}), http.StatusOK},
+		{"screen off", Claims{UserID: 1, FacilityID: 1, Role: models.FacilityAdmin}, http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			srv.Mux.ServeHTTP(w, requestAs(t, "/api/test-module/screen", tt.claims))
+			assert.Equal(t, tt.want, w.Code, w.Body.String())
+		})
+	}
+	t.Run("only on admin routes", func(t *testing.T) {
+		assert.Panics(t, func() {
+			moduleRouter{srv}.Handle(module.Route{Pattern: "GET /api/test-module/any-screen", Handler: ok, Screen: permissions.LearningPlatforms, Action: permissions.View})
+		})
 	})
 }
 

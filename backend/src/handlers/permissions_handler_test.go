@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -623,4 +624,48 @@ func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
 			require.Equal(t, tt.want, rec.Code, rec.Body.String())
 		})
 	}
+}
+
+// Facilities and Knowledge Center Insights are each a screen: their routes name it,
+// and the permission middleware refuses an admin without the grant.
+func TestPageRoutesNameTheirScreen(t *testing.T) {
+	srv := newTestingServer()
+	routes := map[string]*routePermission{}
+	for _, register := range []func() []routeDef{srv.registerFacilitiesRoutes, srv.registerDashboardRoutes} {
+		for _, rt := range register() {
+			routes[rt.routeMethod] = rt.permission
+		}
+	}
+	tests := []struct {
+		pattern string
+		screen  permissions.Screen
+		action  permissions.Action
+	}{
+		{"POST /api/facilities", permissions.Facilities, permissions.Add},
+		{"PATCH /api/facilities/{id}", permissions.Facilities, permissions.Edit},
+		{"GET /api/facilities/{id}/delete-check", permissions.Facilities, permissions.Delete},
+		{"DELETE /api/facilities/{id}", permissions.Facilities, permissions.Delete},
+		{"GET /api/department-metrics/knowledge-center", permissions.KnowledgeCenterInsights, permissions.View},
+	}
+	for _, tt := range tests {
+		t.Run(tt.pattern, func(t *testing.T) {
+			got, ok := routes[tt.pattern]
+			require.True(t, ok, "no route")
+			require.NotNil(t, got, "no screen")
+			assert.Equal(t, routePermission{screens: []permissions.Screen{tt.screen}, action: tt.action}, *got)
+		})
+	}
+	t.Run("the facility picker stays open", func(t *testing.T) {
+		assert.Nil(t, routes["GET /api/facilities"])
+	})
+
+	srv.register(srv.registerFacilitiesRoutes)
+	office := createAdminLocation(t, srv, "Central Office")
+	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
+	claims := Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation,
+		Permissions: map[permissions.Screen]permissions.Grant{permissions.Facilities: {Add: true}}, EnforcedScreens: permissions.All}
+	rec := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, featureControlRequest(t, http.MethodPatch, "/api/facilities/"+strconv.Itoa(int(office)), `{"name":"Renamed"}`, claims))
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"screen":"facilities","action":"edit"`)
 }
