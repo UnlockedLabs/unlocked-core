@@ -13,6 +13,8 @@ x-platform-provider: &platform-provider
   image: unlocked-platform-provider:dev
   build: *platform-provider-source
   environment: &platform-provider-env
+    # Lets `app migrate-reset` run, for `make migrate-fresh`.
+    APP_ENV: dev
     PLATFORM_PROVIDER_TOKEN: dev-platform-provider-token
     PLATFORM_PROVIDER_DSN: postgres://unlocked:dev@postgres:5432/unlocked
     PLATFORM_PROVIDER_LISTEN: ":8080"
