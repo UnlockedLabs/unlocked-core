@@ -50,6 +50,17 @@ interface SetupResult {
     field_errors: Record<string, string>;
     checks: { id: string; label: string; status: string; message: string }[];
 }
+// The agreement details a confirmed seat policy must record, as the platform
+// provider requires.
+const verifiedDetails = [
+    'customer_reference',
+    'contract_reference',
+    'counting_rules',
+    'reassignment_rules',
+    'evidence_reference',
+    'verified_on'
+] as const;
+
 function subscriptionErrors(s: Subscription): Record<string, string> {
     const e: Record<string, string> = {};
     if (!s.provider_id) e.provider_id = 'Select a learning platform.';
@@ -71,6 +82,9 @@ function subscriptionErrors(s: Subscription): Record<string, string> {
         if (!s.vendor_confirmed)
             e.vendor_confirmed =
                 'Confirm that the rules were checked against vendor evidence.';
+        for (const key of verifiedDetails)
+            if (!s[key]?.trim())
+                e[key] = 'Required for a confirmed seat policy.';
     }
     return e;
 }
@@ -138,6 +152,13 @@ export default function LMSAllocations({
     const shownErrors: Record<string, string> = touched
         ? { ...errors, ...testResult?.field_errors }
         : {};
+    // Open the agreement details when one of them needs filling in; never
+    // close them for the admin.
+    const detailsRef = useRef<HTMLDetailsElement>(null);
+    const detailsNeeded = verifiedDetails.some((k) => shownErrors[k]);
+    useEffect(() => {
+        if (detailsNeeded && detailsRef.current) detailsRef.current.open = true;
+    }, [detailsNeeded]);
     const fieldError = (key: string) =>
         shownErrors[key] ? (
             <p
@@ -583,9 +604,14 @@ export default function LMSAllocations({
                                     </label>
                                 ))}
                         </div>
-                        <details className="rounded-md border p-3">
+                        <details
+                            className="rounded-md border p-3"
+                            ref={detailsRef}
+                        >
                             <summary className="cursor-pointer font-medium">
-                                Agreement details (optional)
+                                {form.policy === 'unverified'
+                                    ? 'Agreement details (optional)'
+                                    : 'Agreement details (required for a confirmed seat policy)'}
                             </summary>
                             <p className="text-sm text-muted-foreground mt-2">
                                 Manual records from the vendor agreement. These
@@ -762,7 +788,7 @@ export default function LMSAllocations({
                             <p className="text-sm text-muted-foreground">
                                 Confirmed seat reuse requires agreement dates,
                                 covered facilities, and confirmation against the
-                                vendor terms. Agreement details are optional.
+                                vendor terms, and the agreement details.
                                 Otherwise save with seat reuse “Not confirmed.”
                                 Selecting a policy later does not automatically
                                 release historical seats. Rule notes document
