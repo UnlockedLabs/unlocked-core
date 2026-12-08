@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import API from '@/api/api';
+import { loadAllFacilities } from '@/lms/providers/facilities';
 import { useAuth, canSwitchFacility } from '@/auth/useAuth';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -82,10 +83,8 @@ export default function LMSInstitution() {
     }
     useEffect(() => {
         if (user && canSwitchFacility(user))
-            void API.get<{ id: number; name: string }>(
-                'facilities?per_page=100'
-            ).then((r) => {
-                if (r.success && r.type === 'many') setFacilities(r.data);
+            void loadAllFacilities().then((all) => {
+                if (all) setFacilities(all);
             });
     }, [user]);
     useEffect(() => {
@@ -203,6 +202,7 @@ export default function LMSInstitution() {
                         'Enrollment was not confirmed. Review the request status before retrying.'
                 );
             await refresh();
+            setAccessChanged((n) => n + 1);
         } finally {
             setBusy(false);
         }
@@ -238,10 +238,17 @@ export default function LMSInstitution() {
                         'LMS suspension was not confirmed. The seat remains held; retry after reviewing the account link.'
                 );
             await refresh();
+            setAccessChanged((n) => n + 1);
         } finally {
             setBusy(false);
         }
     }
+    // Counts enrollments and ended access, so the course manager reads
+    // residents' course access again.
+    const [accessChanged, setAccessChanged] = useState(0);
+    // The course manager reads the platform's courses itself, so it's
+    // mounted only once opened.
+    const [coursesOpen, setCoursesOpen] = useState(false);
     const platform = data?.platforms.find((p) => p.provider_id === provider);
     const alreadyEnrolled =
         resident > 0 &&
@@ -544,31 +551,41 @@ export default function LMSInstitution() {
                 </section>
             )}
             {!!provider && (
-                <details className="rounded-lg border bg-card p-5">
+                <details
+                    className="rounded-lg border bg-card p-5"
+                    onToggle={(e) => setCoursesOpen(e.currentTarget.open)}
+                >
                     <summary className="font-semibold cursor-pointer">
                         Manage approved courses
                     </summary>
                     <div className="mt-4">
-                        <LMSConnectorCourses
-                            key={scope}
-                            providerId={provider}
-                            facilityId={facility}
-                            wording={
-                                platform
-                                    ? profileFor(platform.type).catalogWording
-                                    : undefined
-                            }
-                            onApprovalChange={(
-                                changedProvider,
-                                changedFacility
-                            ) => {
-                                if (
-                                    current.current ===
-                                    `${changedFacility}/${changedProvider}`
-                                )
-                                    return loadCourses(changedProvider, true);
-                            }}
-                        />
+                        {coursesOpen && (
+                            <LMSConnectorCourses
+                                key={scope}
+                                providerId={provider}
+                                facilityId={facility}
+                                refreshSignal={accessChanged}
+                                wording={
+                                    platform
+                                        ? profileFor(platform.type)
+                                              .catalogWording
+                                        : undefined
+                                }
+                                onApprovalChange={(
+                                    changedProvider,
+                                    changedFacility
+                                ) => {
+                                    if (
+                                        current.current ===
+                                        `${changedFacility}/${changedProvider}`
+                                    )
+                                        return loadCourses(
+                                            changedProvider,
+                                            true
+                                        );
+                                }}
+                            />
+                        )}
                     </div>
                 </details>
             )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import API from '@/api/api';
+import { loadAllFacilities } from '@/lms/providers/facilities';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 import { Button } from '@/components/ui/button';
 import { canSwitchFacility, useAuth } from '@/auth/useAuth';
@@ -68,10 +69,14 @@ export default function LMSConnectorCourses({
     providerId,
     facilityId,
     onApprovalChange,
+    refreshSignal = 0,
     wording = courseWording
 }: {
     providerId: number;
     facilityId?: number;
+    // Changes when the page enrolls a resident or ends access, so the
+    // residents' course access shown here is read again.
+    refreshSignal?: number;
     wording?: CatalogWording;
     onApprovalChange?: (
         providerId: number,
@@ -109,9 +114,10 @@ export default function LMSConnectorCourses({
         if (!facility) return;
         const response = await API.get<AccessState>(scoped('/access'));
         if (currentScope.current !== scopeKey) return;
-        if (response.success && response.type === 'one')
+        if (response.success && response.type === 'one') {
             setState(response.data);
-        else
+            setError('');
+        } else
             setError(
                 response.message || 'Unable to load course approval status.'
             );
@@ -121,11 +127,8 @@ export default function LMSConnectorCourses({
     }, [providerId]);
     useEffect(() => {
         if (canChooseFacility) {
-            void API.get<{ id: number; name: string }>(
-                'facilities?per_page=100'
-            ).then((response) => {
-                if (response.success && response.type === 'many')
-                    setFacilities(response.data);
+            void loadAllFacilities().then((all) => {
+                if (all) setFacilities(all);
             });
         }
     }, [canChooseFacility]);
@@ -138,6 +141,12 @@ export default function LMSConnectorCourses({
         // Scope changes discard the previous facility's review and controls.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [providerId, facility]);
+
+    useEffect(() => {
+        if (refreshSignal) void refreshState();
+        // Only a new signal reads again; scope changes reload above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [refreshSignal]);
 
     async function load() {
         setBusy(true);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import API from '@/api/api';
+import { loadAllFacilities } from '@/lms/providers/facilities';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
@@ -63,11 +64,9 @@ export default function EssentialEdSetupSection({
     }
 
     useEffect(() => {
-        void API.get<{ id: number; name: string }>(
-            'facilities?per_page=100'
-        ).then((response) => {
-            if (response.success && response.type === 'many')
-                setFacilities(response.data);
+        void loadAllFacilities().then((all) => {
+            if (all) setFacilities(all);
+            else setError('Unable to load facilities.');
         });
         void loadMappings();
         // eslint-disable-next-line react-hooks/exhaustive-deps
