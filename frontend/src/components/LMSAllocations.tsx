@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import API from '@/api/api';
+import { loadAllFacilities } from '@/lms/providers/facilities';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
 import { Button } from '@/components/ui/button';
 import { checkStatusLabel } from '@/lms/providers/labels';
@@ -171,7 +172,10 @@ export default function LMSAllocations({
     const [busy, setBusy] = useState(false),
         [loading, setLoading] = useState(true),
         [subscriptionMessage, setSubscriptionMessage] = useState(''),
-        [allocationMessage, setAllocationMessage] = useState('');
+        [allocationMessage, setAllocationMessage] = useState(''),
+        // What the last read of agreements and seats couldn't load; cleared
+        // when a later read succeeds.
+        [loadError, setLoadError] = useState('');
     async function refresh() {
         const [s, a] = await Promise.all([
             API.get<Subscription>(
@@ -181,49 +185,38 @@ export default function LMSAllocations({
                 `platform-provider/allocations?provider_id=${providerId}`
             )
         ]);
+        const errors: string[] = [];
         if (s.success && s.type === 'many')
             setSubscriptions(
                 s.data.filter((row) => row.provider_id === providerId)
             );
-        else setSubscriptionMessage(s.message || 'Unable to load agreements.');
+        else errors.push(s.message || 'Unable to load agreements.');
         if (a.success && a.type === 'many')
             setRows(a.data.filter((row) => row.provider_id === providerId));
-        else
-            setAllocationMessage(a.message || 'Unable to load facility seats.');
-        if (
-            initialLoad.current &&
-            s.success &&
-            s.type === 'many' &&
-            a.success &&
-            a.type === 'many'
-        ) {
-            initialLoad.current = false;
+        else errors.push(a.message || 'Unable to load facility seats.');
+        setLoadError(errors.join(' '));
+        // The first read picks the agreement and allocation to show; a later
+        // read, such as after a save, keeps what the admin chose.
+        const first = initialLoad.current;
+        initialLoad.current = false;
+        if (first && s.success && s.type === 'many')
             setForm(
                 s.data.find((row) => row.provider_id === providerId) ??
                     blankSubscription(providerId)
             );
-            const first = a.data.find((row) => row.provider_id === providerId);
-            if (first) {
-                setFacility(first.facility_id);
-                setSubscription(first.subscription_id ?? 0);
-                setQuantity(first.quantity);
-                setEnabled(first.enabled);
-            }
+        const firstRow =
+            first && a.success && a.type === 'many'
+                ? a.data.find((row) => row.provider_id === providerId)
+                : undefined;
+        if (firstRow) {
+            setFacility(firstRow.facility_id);
+            setSubscription(firstRow.subscription_id ?? 0);
+            setQuantity(firstRow.quantity);
+            setEnabled(firstRow.enabled);
         }
     }
     // Every facility, page by page: a deployment can have more than one
     // page of them.
-    async function loadAllFacilities(): Promise<Choice[] | undefined> {
-        const all: Choice[] = [];
-        for (let page = 1; ; page++) {
-            const r = await API.get<Choice>(
-                `facilities?per_page=100&page=${page}`
-            );
-            if (!r.success || r.type !== 'many') return undefined;
-            all.push(...r.data);
-            if (!r.meta || page >= r.meta.last_page) return all;
-        }
-    }
     useEffect(() => {
         void Promise.all([
             refresh(),
@@ -459,6 +452,11 @@ export default function LMSAllocations({
                         Record purchased seats and the reuse rules in your
                         vendor agreement.
                     </p>
+                    {loadError && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {loadError} Reload the page to try again.
+                        </p>
+                    )}
                     <label className="grid gap-1 max-w-xl">
                         Purchase agreement
                         <select
