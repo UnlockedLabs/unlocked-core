@@ -12,11 +12,13 @@ export default function LearningPlatformsGate({
     title: string;
     children: ReactNode;
 }) {
-    const { data, error, isLoading } = useSWR<
-        ServerResponseOne<{ status?: string }>,
-        Error
-    >('/api/platform-provider/status');
-    if (isLoading || error || data?.data?.status !== 'connected') {
+    // SWR keeps the last answer when a later check fails, so a page already
+    // open, such as a form being filled in, stays open; only a page that
+    // never saw the service connected shows the status page.
+    const { data } = useSWR<ServerResponseOne<{ status?: string }>, Error>(
+        '/api/platform-provider/status'
+    );
+    if (data?.data?.status !== 'connected') {
         return <PlatformProviderStatus title={title} />;
     }
     return <>{children}</>;
