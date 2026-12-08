@@ -275,7 +275,7 @@ export default function ProgramOverviewStatewide() {
         const resp = await API.delete(`programs/${program.id}`);
         if (resp.success) {
             toast.success(`Program "${program.name}" has been deleted`);
-            navigate('/programs');
+            void navigate('/programs');
             return true;
         }
         if (resp.status === 409) {
@@ -452,7 +452,7 @@ export default function ProgramOverviewStatewide() {
 
     const handleViewAtFacility = (facilityId: number) => {
         if (!program) return;
-        navigate(`/programs/${program.id}?facility_id=${facilityId}`);
+        void navigate(`/programs/${program.id}?facility_id=${facilityId}`);
     };
 
     if (!program) {
@@ -1171,7 +1171,7 @@ export default function ProgramOverviewStatewide() {
                                                                                             event
                                                                                         ) => {
                                                                                             event.stopPropagation();
-                                                                                            navigate(
+                                                                                            void navigate(
                                                                                                 `/program-classes/${cls.id}/detail`
                                                                                             );
                                                                                         }}

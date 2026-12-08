@@ -32,7 +32,7 @@ export function useUrlPagination(
         (newPage: number, options?: { replace?: boolean }) => {
             const params = new URLSearchParams(searchRef.current);
             params.set(pageKey, newPage.toString());
-            navigate(
+            void navigate(
                 { search: params.toString() },
                 { replace: options?.replace ?? false }
             );
@@ -45,7 +45,7 @@ export function useUrlPagination(
             const params = new URLSearchParams(searchRef.current);
             params.set(perPageKey, newPerPage.toString());
             params.set(pageKey, '1');
-            navigate({ search: params.toString() }, { replace: false });
+            void navigate({ search: params.toString() }, { replace: false });
         },
         [navigate, pageKey, perPageKey]
     );

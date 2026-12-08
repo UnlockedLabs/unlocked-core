@@ -1437,7 +1437,7 @@ export default function ProviderUserManagement() {
                     <button
                         type="button"
                         onClick={() =>
-                            navigate(`/learning-platforms/${providerId}`)
+                            void navigate(`/learning-platforms/${providerId}`)
                         }
                         className="flex items-center gap-1 hover:text-foreground transition-colors"
                     >

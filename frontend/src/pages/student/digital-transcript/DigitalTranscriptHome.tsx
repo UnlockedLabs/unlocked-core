@@ -618,7 +618,7 @@ export default function DigitalTranscriptHome() {
 
     const handleStartNewClick = useCallback(() => {
         setViewAllOpen(false);
-        navigate(`${entryPath}?intent=new`);
+        void navigate(`${entryPath}?intent=new`);
     }, [entryPath, navigate]);
 
     if (!hydrated) {

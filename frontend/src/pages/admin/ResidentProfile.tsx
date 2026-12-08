@@ -94,9 +94,9 @@ export default function ResidentProfile() {
 
     useEffect(() => {
         if (error?.message === 'Not Found') {
-            navigate('/404');
+            void navigate('/404');
         } else if (error) {
-            navigate('/error');
+            void navigate('/error');
         }
     }, [error, navigate]);
 
@@ -181,7 +181,7 @@ export default function ResidentProfile() {
         <div className="max-w-7xl mx-auto px-6 py-8">
             <div className="flex items-center gap-2 text-sm text-gray-600 mb-6">
                 <button
-                    onClick={() => navigate('/residents')}
+                    onClick={() => void navigate('/residents')}
                     className="hover:text-brand transition-colors"
                 >
                     Residents
@@ -265,7 +265,7 @@ export default function ResidentProfile() {
                 open={deleteOpen}
                 onOpenChange={setDeleteOpen}
                 resident={residentUser}
-                onSuccess={() => navigate('/residents')}
+                onSuccess={() => void navigate('/residents')}
             />
             <TransferDialog
                 open={transferOpen}

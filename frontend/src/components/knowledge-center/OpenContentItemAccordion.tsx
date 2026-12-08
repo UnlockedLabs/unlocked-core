@@ -10,9 +10,9 @@ function ContentCard({ content }: { content: OpenContentItem }) {
 
     const handleClick = () => {
         if (content.content_type === 'video') {
-            navigate(`/viewer/videos/${content.content_id}`);
+            void navigate(`/viewer/videos/${content.content_id}`);
         } else if (content.content_type === 'library') {
-            navigate(`/viewer/libraries/${content.content_id}`);
+            void navigate(`/viewer/libraries/${content.content_id}`);
         } else if (content.content_type === 'helpful_link') {
             window.open(content.url, '_blank');
         }

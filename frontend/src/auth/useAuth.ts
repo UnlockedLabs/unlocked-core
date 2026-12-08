@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction, createContext, useContext } from 'react';
-import { LoaderFunction, json, redirect, useMatches } from 'react-router-dom';
+import { LoaderFunction, redirect, useMatches } from 'react-router-dom';
 import {
     AuthFlow,
     AuthResponse,
@@ -263,9 +263,9 @@ export const isKnowledgeCenterOnly = (user: User): boolean => {
 export const checkDefaultFacility: LoaderFunction = async () => {
     const resp = await API.get<Facility>('facilities/1');
     if (resp.success && resp.type == 'one') {
-        return json<Facility>(resp.data);
+        return resp.data;
     } else {
-        return json<null>(null);
+        return null;
     }
 };
 
@@ -286,29 +286,29 @@ export const checkExistingFlow: LoaderFunction = async ({ request }) => {
     // INIT_KRATOS_LOGIN_FLOW, which lands here again. Stopping on /login with
     // an explanation avoids both the silent lockout and the loop (EN-80).
     if (!isSessionStorageAvailable()) {
-        return json<AuthFlow>({
+        return {
             flow_id: '',
             csrf_token: '',
             storage_blocked: true
-        });
+        };
     }
     const url = new URL(request.url);
     const queryParams = new URLSearchParams(url.search);
     const flow = queryParams.get('flow');
     if (!flow) {
-        return json<AuthFlow>(redirectTo(INIT_KRATOS_LOGIN_FLOW));
+        return redirectTo(INIT_KRATOS_LOGIN_FLOW);
     }
     const attributes = await initFlow(flow);
     if (attributes.redirect_to || attributes.flow_error) {
-        return json<AuthFlow>(attributes);
+        return attributes;
     }
     if (!tabSessionManager.hasLocalSession()) {
-        return json<AuthFlow>({
+        return {
             flow_id: attributes.flow_id,
             challenge: attributes.challenge,
             csrf_token: attributes.csrf_token,
             flow_expired: attributes.flow_expired
-        });
+        };
     }
     try {
         const checkResp = await fetch(SESSION_URL, {
@@ -318,7 +318,7 @@ export const checkExistingFlow: LoaderFunction = async ({ request }) => {
             const jsonResp = (await checkResp.json()) as OrySessionWhoami;
             if (jsonResp.active && jsonResp.identity.traits) {
                 if (!attributes.challenge) {
-                    return json<AuthFlow>(redirectTo(AUTHCALLBACK));
+                    return redirectTo(AUTHCALLBACK);
                 }
                 const reqBody = {
                     username: jsonResp.identity.traits.username,
@@ -331,14 +331,13 @@ export const checkExistingFlow: LoaderFunction = async ({ request }) => {
                     'auth/refresh',
                     reqBody
                 )) as ServerResponseOne<AuthResponse>;
-                if (resp.success)
-                    return json<AuthFlow>(redirectTo(resp.data.redirect_to));
+                if (resp.success) return redirectTo(resp.data.redirect_to);
             }
         }
     } catch {
         // no active sessions found
     }
-    return json<AuthFlow>(attributes);
+    return attributes;
 };
 
 /**

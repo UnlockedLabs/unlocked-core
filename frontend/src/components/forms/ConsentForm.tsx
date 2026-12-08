@@ -22,7 +22,7 @@ export default function ConsentForm() {
         const urlParams = new URLSearchParams(window.location.search);
         const consent = urlParams.get('consent_challenge');
         if (!consent) {
-            navigate('/error');
+            void navigate('/error');
             return;
         }
         const resp = await API.post<AuthResponse, ConsentPayload>(

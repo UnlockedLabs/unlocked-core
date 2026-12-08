@@ -754,7 +754,7 @@ export default function KnowledgeCenterManagement() {
             void handleToggleFeatured(id, type, isFeatured),
         onToggleVisibility: (id, type, isVisible) =>
             void handleToggleVisibility(id, type, isVisible),
-        onNavigate: (path) => navigate(path)
+        onNavigate: (path) => void navigate(path)
     };
 
     return (

@@ -84,7 +84,7 @@ export default function EventAttendance() {
         date: string;
     }>();
     const navigate = useNavigate();
-    const loaderData = useLoaderData() as ClassLoaderData;
+    const loaderData = useLoaderData<ClassLoaderData>();
     const className = loaderData?.class?.class_name ?? '';
     const classFacilityId = loaderData?.class?.facility_id;
     const [rows, setRows] = useState<RowState[]>([]);
@@ -383,7 +383,7 @@ export default function EventAttendance() {
             });
 
             void mutate();
-            navigate(`/program-classes/${class_id}/detail`);
+            void navigate(`/program-classes/${class_id}/detail`);
         } catch {
             toast.error('Failed to save attendance');
         } finally {
@@ -490,7 +490,7 @@ export default function EventAttendance() {
                     <Button
                         variant="outline"
                         onClick={() =>
-                            navigate(`/program-classes/${class_id}/detail`)
+                            void navigate(`/program-classes/${class_id}/detail`)
                         }
                         className="border-gray-300"
                     >

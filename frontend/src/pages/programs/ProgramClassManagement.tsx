@@ -30,7 +30,7 @@ export default function ProgramClassManagement() {
 
     function handleTabChange(value: string) {
         setActiveTab(value);
-        navigate(`${class_id}/${value}`);
+        void navigate(`${class_id}/${value}`);
     }
 
     return (

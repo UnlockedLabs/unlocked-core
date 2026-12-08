@@ -173,7 +173,7 @@ export default function ClassDetailPage() {
     if (isLoading) return <LoadingSkeleton />;
 
     if (!cls) {
-        return <ClassNotFoundCard onBack={() => navigate('/classes')} />;
+        return <ClassNotFoundCard onBack={() => void navigate('/classes')} />;
     }
 
     return (
@@ -420,7 +420,7 @@ export default function ClassDetailPage() {
                 onClose={() => setShowDeleteModal(false)}
                 classId={cls.id}
                 className={cls.class_name}
-                onDeleted={() => navigate(`/programs/${cls.program_id}`)}
+                onDeleted={() => void navigate(`/programs/${cls.program_id}`)}
             />
 
             <EditClassModal

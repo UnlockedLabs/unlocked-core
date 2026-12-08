@@ -59,7 +59,7 @@ export default function VideoViewer() {
                     Video currently unavailable or unauthorized to view
                 </p>
                 <Button
-                    onClick={() => navigate(backPath)}
+                    onClick={() => void navigate(backPath)}
                     className="btn-brand-dark"
                 >
                     Back to Knowledge Center
@@ -85,7 +85,7 @@ export default function VideoViewer() {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => navigate(backPath)}
+                        onClick={() => void navigate(backPath)}
                     >
                         <ArrowLeft className="size-4 mr-2" />
                         Back

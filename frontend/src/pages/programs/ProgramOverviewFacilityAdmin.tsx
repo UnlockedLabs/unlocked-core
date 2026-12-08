@@ -445,7 +445,7 @@ export default function ProgramOverviewFacilityAdmin() {
         const resp = await API.delete(`programs/${program.id}`);
         if (resp.success) {
             toast.success(`Program "${program.name}" has been deleted`);
-            navigate('/programs');
+            void navigate('/programs');
             return true;
         }
         if (resp.status === 409) {
@@ -494,7 +494,7 @@ export default function ProgramOverviewFacilityAdmin() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() =>
-                                    navigate(`/programs/${program.id}`)
+                                    void navigate(`/programs/${program.id}`)
                                 }
                                 className="text-blue-700 border-blue-300 hover:bg-blue-100"
                             >
@@ -1009,7 +1009,7 @@ function ClassesTab({
                                     cls={cls}
                                     onOpenStatusModal={onOpenStatusModal}
                                     onClick={() =>
-                                        navigate(
+                                        void navigate(
                                             `/program-classes/${cls.id}/detail`
                                         )
                                     }
@@ -1036,7 +1036,7 @@ function ClassesTab({
                                     cls={cls}
                                     onOpenStatusModal={onOpenStatusModal}
                                     onClick={() =>
-                                        navigate(
+                                        void navigate(
                                             `/program-classes/${cls.id}/detail`
                                         )
                                     }
@@ -1061,7 +1061,7 @@ function ClassesTab({
                                     cls={cls}
                                     onOpenStatusModal={onOpenStatusModal}
                                     onClick={() =>
-                                        navigate(
+                                        void navigate(
                                             `/program-classes/${cls.id}/detail`
                                         )
                                     }
@@ -1085,7 +1085,7 @@ function ClassesTab({
                                     cls={cls}
                                     onOpenStatusModal={onOpenStatusModal}
                                     onClick={() =>
-                                        navigate(
+                                        void navigate(
                                             `/program-classes/${cls.id}/detail`
                                         )
                                     }

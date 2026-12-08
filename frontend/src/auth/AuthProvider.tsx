@@ -124,7 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     useEffect(() => {
         if (user?.password_reset && window.location.pathname !== passReset) {
-            navigate(passReset);
+            void navigate(passReset);
         }
     }, [user, navigate]);
 

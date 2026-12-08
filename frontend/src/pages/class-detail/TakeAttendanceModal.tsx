@@ -99,7 +99,7 @@ export function TakeAttendanceModal({
 
     const handleSelectSession = (session: SessionItem) => {
         onOpenChange(false);
-        navigate(
+        void navigate(
             `/program-classes/${classId}/events/${session.eventId}/attendance/${session.date}`
         );
     };
@@ -114,7 +114,7 @@ export function TakeAttendanceModal({
         const event = (eventsResp?.data ?? []).find((e) => !e.is_cancelled);
         if (event) {
             onOpenChange(false);
-            navigate(
+            void navigate(
                 `/program-classes/${classId}/events/${event.event_id ?? event.id}/attendance/${value}`
             );
         }
