@@ -249,6 +249,17 @@ export default function LMSInstitution() {
                 e.user_id === resident &&
                 e.course_id === course
         );
+    // A resident with a seat on this platform that hasn't been released
+    // enrolls on it; anyone else needs one of the seats remaining, as the
+    // service checks.
+    const needsNewSeat =
+        resident > 0 &&
+        !(data?.seats ?? []).some(
+            (s) =>
+                s.provider_id === provider &&
+                s.user_id === resident &&
+                s.status !== 'released'
+        );
     // Seats that still give access: ended seats (released, or used up under a
     // one-resident-per-seat agreement) aren't listed.
     const currentSeats = (data?.seats ?? []).filter(
@@ -459,7 +470,8 @@ export default function LMSInstitution() {
                                     !resident ||
                                     !course ||
                                     alreadyEnrolled ||
-                                    !!platform.enrollment_paused
+                                    !!platform.enrollment_paused ||
+                                    (needsNewSeat && platform.available === 0)
                                 }
                                 onClick={() => void enroll()}
                             >
