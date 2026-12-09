@@ -304,8 +304,24 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 />
             )}
 
+            {/* Collapsed, the section's pages can't show, so Learning
+                Platforms is one link; its landing page sends each admin to
+                theirs. */}
             {isAdministrator(user) &&
-                hasFeature(user, FeatureAccess.ProviderAccess) && (
+                hasFeature(user, FeatureAccess.ProviderAccess) &&
+                collapsed && (
+                    <NavLink
+                        to="/learning-platforms"
+                        icon={CircleStackIcon}
+                        label="Learning Platforms"
+                        active={isActive(['/learning-platforms'])}
+                        collapsed={collapsed}
+                        onClick={onNavigate}
+                    />
+                )}
+            {isAdministrator(user) &&
+                hasFeature(user, FeatureAccess.ProviderAccess) &&
+                !collapsed && (
                     <CollapsibleSection
                         id="learning-platforms"
                         label="Learning Platforms"
