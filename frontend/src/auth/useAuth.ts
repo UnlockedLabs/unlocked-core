@@ -302,7 +302,12 @@ export const checkExistingFlow: LoaderFunction = async ({ request }) => {
     if (attributes.redirect_to || attributes.flow_error) {
         return json<AuthFlow>(attributes);
     }
-    if (!tabSessionManager.hasLocalSession()) {
+    // validateSession, not hasLocalSession: a window UnlockEd opened for a
+    // platform sign-on (Open course, opened with noopener) starts with empty
+    // sessionStorage, so it asks the other open UnlockEd tabs, the same check
+    // AuthProvider makes. A browser with no signed-in UnlockEd tab still gets
+    // the login form, as shared facility workstations require.
+    if (!(await tabSessionManager.validateSession())) {
         return json<AuthFlow>({
             flow_id: attributes.flow_id,
             challenge: attributes.challenge,

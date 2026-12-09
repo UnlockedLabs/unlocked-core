@@ -1,0 +1,79 @@
+# The platform provider service (unlocked-platform-provider), which runs
+# Learning Platforms. Start everything with
+# `make platform-provider`. Every value here is for local development only;
+# a real deployment generates its own secrets.
+#
+# The service is built from GitHub (PLATFORM_PROVIDER_REF, default main), or
+# from your checkout when PLATFORM_PROVIDER_DIR is set, such as
+# ../unlocked-platform-provider.
+x-platform-provider-source: &platform-provider-source
+  context: ${PLATFORM_PROVIDER_DIR:-https://github.com/UnlockedLabs/unlocked-platform-provider.git#${PLATFORM_PROVIDER_REF:-main}}
+
+x-platform-provider: &platform-provider
+  image: unlocked-platform-provider:dev
+  build: *platform-provider-source
+  environment: &platform-provider-env
+    # Lets `app migrate-reset` run, for `make migrate-fresh`.
+    APP_ENV: dev
+    PLATFORM_PROVIDER_TOKEN: dev-platform-provider-token
+    PLATFORM_PROVIDER_DSN: postgres://unlocked:dev@postgres:5432/unlocked
+    PLATFORM_PROVIDER_LISTEN: ":8080"
+    # Provider Platforms' key for the platform access keys it stored.
+    APP_KEY: base64:NTQxODNmNDMyM2YzNzdiNzM3NDMzYTFlOTgyMjllYWQwZmRjNjg2ZjkzYmFiMDU3ZWNiNjEyZGFhOTQwMDJiNSAgLQo=
+    # Canvas sign-on registration with UnlockEd's Hydra.
+    APP_URL: http://127.0.0.1
+    HYDRA_ADMIN_URL: http://hydra:4445
+    HYDRA_PUBLIC_URL: http://hydra:4444
+    ORY_TOKEN: eyJvZmZzZXQiOiItMjUwIiwidmo8iV*@
+    # The SAML identity provider's permanent name for this test setup
+    # (APP_URL here is only 127.0.0.1).
+    SAML_IDP_ENTITY_ID: https://unlockedlabs.org/saml/idp/test
+    # The learning platform API addresses the service may call, comma
+    # separated, exactly as saved in Learning Platforms.
+    UNLOCKED_PLATFORM_PROVIDER_ALLOWED_ORIGINS: ${PLATFORM_PROVIDER_ALLOWED_ORIGINS:-https://api.essentialed.com/v20181129}
+  networks:
+    - intranet
+
+services:
+  # Core forwards /api/platform-provider/* to the service.
+  server:
+    environment:
+      - PLATFORM_PROVIDER_URL=http://unlocked-platform-provider:8080
+      - PLATFORM_PROVIDER_TOKEN=dev-platform-provider-token
+
+  # Its first migration moves tables core's migrations create, so it runs
+  # after core's.
+  unlocked-platform-provider-migrate:
+    <<: *platform-provider
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      server-migrate:
+        condition: service_completed_successfully
+      # Provider Platforms' migrate runs the same first migration on the same
+      # ledger; running both at once fails on a fresh database.
+      providerplatforms-migrate:
+        condition: service_completed_successfully
+
+  # The API core forwards to.
+  unlocked-platform-provider:
+    <<: *platform-provider
+    command: ["serve"]
+    ports:
+      # This machine only: the service trusts any caller with its dev token.
+      - 127.0.0.1:8086:8080
+    restart: unless-stopped
+    depends_on:
+      unlocked-platform-provider-migrate:
+        condition: service_completed_successfully
+
+  # The worker: queued platform changes, the sweeps and Kolibri sign-in
+  # password rotation.
+  unlocked-platform-provider-worker:
+    <<: *platform-provider
+    command: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      unlocked-platform-provider-migrate:
+        condition: service_completed_successfully
