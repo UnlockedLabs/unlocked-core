@@ -342,7 +342,20 @@ export default function LMSAllocations({
             setEnabled(false);
         }
     }, [subscriptions, provider, facility, loading]);
-    const selected = subscriptions.find((s) => s.id === subscription);
+    // The chosen agreement counts only while it covers the facility, as the
+    // agreement picker lists them; one that no longer does is cleared, so
+    // the admin picks another before saving seats.
+    const selected = subscriptions.find(
+        (s) =>
+            s.id === subscription &&
+            s.provider_id === provider &&
+            s.covered_facility_ids.includes(facility)
+    );
+    useEffect(() => {
+        if (!loading && subscription && !selected) setSubscription(0);
+    }, [loading, subscription, selected]);
+    // The agreement as last saved, for its summary: the form may hold edits.
+    const savedAgreement = subscriptions.find((s) => s.id === form.id);
     const currentAllocation = rows.find(
         (a) => a.provider_id === provider && a.facility_id === facility
     );
@@ -806,8 +819,9 @@ export default function LMSAllocations({
                     </p>
                     {!!form.id && (
                         <p className="text-sm">
-                            {form.allocated} of {form.quantity} purchased seats
-                            assigned to facilities.{' '}
+                            {savedAgreement?.allocated ?? form.allocated} of{' '}
+                            {savedAgreement?.quantity ?? form.quantity}{' '}
+                            purchased seats assigned to facilities.{' '}
                             {form.verified_by
                                 ? form.verified_on
                                     ? `Vendor rules verified on ${dateValue(form.verified_on)}.`
