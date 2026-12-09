@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
-import { ArrowPathIcon, KeyIcon } from '@heroicons/react/24/outline';
+import { KeyIcon } from '@heroicons/react/24/outline';
 import type { OidcClient, ProviderPlatform, ServerResponseOne } from '@/types';
 import API from '@/api/api';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import SetupCard from './SetupCard';
@@ -20,8 +19,6 @@ export default function CanvasSignOn({
     onChanged: () => void;
 }) {
     const [busy, setBusy] = useState(false);
-    const [showRecreate, setShowRecreate] = useState(false);
-    const [detailsKey, setDetailsKey] = useState(0);
 
     const register = async () => {
         setBusy(true);
@@ -39,26 +36,6 @@ export default function CanvasSignOn({
             toast.error(resp.message || 'Unable to register resident sign-in.');
     };
 
-    const recreate = async () => {
-        setShowRecreate(false);
-        setBusy(true);
-        const resp = await API.post<OidcClient, object>(
-            `platform-provider/oidc/clients/${provider.oidc_id}/recreate`,
-            {},
-            undefined,
-            CANVAS_REQUEST_TIMEOUT_MS
-        );
-        setBusy(false);
-        if (resp.success) {
-            toast.success('Sign-in client recreated.');
-            setDetailsKey((k) => k + 1);
-            onChanged();
-        } else
-            toast.error(
-                resp.message || 'Unable to recreate the sign-in client.'
-            );
-    };
-
     return (
         <SetupCard
             title="Resident sign-in (OpenID Connect)"
@@ -70,20 +47,11 @@ export default function CanvasSignOn({
             </p>
             {provider.oidc_id > 0 && (
                 <SignInClientDetails
-                    key={`${provider.oidc_id}/${detailsKey}`}
+                    key={provider.oidc_id}
                     oidcId={provider.oidc_id}
                 />
             )}
-            {provider.oidc_id > 0 ? (
-                <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setShowRecreate(true)}
-                >
-                    <ArrowPathIcon className="size-4 mr-2" />
-                    {busy ? 'Working…' : 'Recreate sign-in client'}
-                </Button>
-            ) : (
+            {provider.oidc_id === 0 && (
                 <>
                     <p className="text-sm text-muted-foreground">
                         Saving the resident browser address below registers it.
@@ -99,15 +67,6 @@ export default function CanvasSignOn({
                     </Button>
                 </>
             )}
-            <ConfirmDialog
-                open={showRecreate}
-                onOpenChange={setShowRecreate}
-                title="Recreate sign-in client"
-                description={`This deletes ${provider.name}'s current sign-in client, creates a new one and registers it in Canvas. Use this only if resident sign-in has stopped working. Continue?`}
-                confirmLabel="Recreate"
-                onConfirm={() => void recreate()}
-                variant="destructive"
-            />
         </SetupCard>
     );
 }
@@ -124,7 +83,7 @@ function SignInClientDetails({ oidcId }: { oidcId: number }) {
         return (
             <p className="text-sm text-destructive">
                 Unable to load the sign-in client&apos;s details. Reload the
-                page, or recreate the sign-in client if it was deleted.
+                page.
             </p>
         );
 
