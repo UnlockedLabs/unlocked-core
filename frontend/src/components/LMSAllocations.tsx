@@ -133,7 +133,13 @@ export default function LMSAllocations({
 }) {
     const providers: Choice[] = [{ id: providerId, name: providerName }];
     const [facilities, setFacilities] = useState<Choice[]>([]);
-    const initialLoad = useRef(true);
+    // Each list picks what the page shows the first time it loads, not
+    // merely the first time it's asked for: after a failed first read, a
+    // later good one still does. Until the agreements have loaded, a new
+    // one can't be saved, since it may duplicate one not shown.
+    const agreementsPicked = useRef(false);
+    const allocationsPicked = useRef(false);
+    const [agreementsLoaded, setAgreementsLoaded] = useState(false);
     const [subscriptions, setSubscriptions] = useState<Subscription[]>([]),
         [rows, setRows] = useState<Allocation[]>([]);
     const [form, setForm] = useState<Subscription>(() =>
@@ -195,19 +201,23 @@ export default function LMSAllocations({
             setRows(a.data.filter((row) => row.provider_id === providerId));
         else errors.push(a.message || 'Unable to load facility seats.');
         setLoadError(errors.join(' '));
-        // The first read picks the agreement and allocation to show; a later
-        // read, such as after a save, keeps what the admin chose.
-        const first = initialLoad.current;
-        initialLoad.current = false;
-        if (first && s.success && s.type === 'many')
-            setForm(
-                s.data.find((row) => row.provider_id === providerId) ??
-                    blankSubscription(providerId)
-            );
-        const firstRow =
-            first && a.success && a.type === 'many'
-                ? a.data.find((row) => row.provider_id === providerId)
-                : undefined;
+        // The first good read picks the agreement and allocation to show; a
+        // later one, such as after a save, keeps what the admin chose.
+        if (s.success && s.type === 'many') {
+            setAgreementsLoaded(true);
+            if (!agreementsPicked.current) {
+                agreementsPicked.current = true;
+                setForm(
+                    s.data.find((row) => row.provider_id === providerId) ??
+                        blankSubscription(providerId)
+                );
+            }
+        }
+        let firstRow: Allocation | undefined;
+        if (a.success && a.type === 'many' && !allocationsPicked.current) {
+            allocationsPicked.current = true;
+            firstRow = a.data.find((row) => row.provider_id === providerId);
+        }
         if (firstRow) {
             setFacility(firstRow.facility_id);
             setSubscription(firstRow.subscription_id ?? 0);
@@ -466,8 +476,18 @@ export default function LMSAllocations({
                         vendor agreement.
                     </p>
                     {loadError && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {loadError} Reload the page to try again.
+                        <p
+                            role="alert"
+                            className="flex flex-wrap items-center gap-2 text-sm text-destructive"
+                        >
+                            {loadError}
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void refresh()}
+                            >
+                                Retry
+                            </Button>
                         </p>
                     )}
                     <label className="grid gap-1 max-w-xl">
@@ -809,6 +829,7 @@ export default function LMSAllocations({
                         </details>
                         <Button
                             variant="brand"
+                            disabled={!agreementsLoaded}
                             onClick={() => void saveSubscription()}
                         >
                             {busy && !checking ? 'Saving…' : 'Save agreement'}
