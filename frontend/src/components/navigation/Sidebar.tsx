@@ -186,75 +186,10 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
     const adminHome = userManagementHome(user);
-    // Links to pages the user's groups don't let them open are left out.
+    // Links behind a feature show whenever the feature is on; the page itself
+    // still checks the user's groups. The other links follow the groups.
     const canView = (screen: ScreenName) =>
         hasPermission(user, { screen, action: 'view' });
-    const programItems = (
-        [
-            {
-                screen: 'programs',
-                item: {
-                    to: '/programs',
-                    icon: RectangleStackIcon,
-                    label: 'Programs',
-                    active: isActive(['/programs'])
-                }
-            },
-            {
-                screen: 'program_classes',
-                item: {
-                    to: '/classes',
-                    icon: AcademicCapIcon,
-                    label: 'Classes',
-                    active: isActive(['/classes', '/program-classes'])
-                }
-            },
-            {
-                screen: 'program_schedule',
-                item: {
-                    to: '/schedule',
-                    icon: CalendarIcon,
-                    label: 'Schedule',
-                    active: isActive(['/schedule'])
-                }
-            },
-            {
-                screen: 'program_insights',
-                item: {
-                    to: PROGRAM_INSIGHTS_PATH,
-                    icon: PresentationChartLineIcon,
-                    label: 'Insights',
-                    active: isActive([PROGRAM_INSIGHTS_PATH])
-                }
-            }
-        ] satisfies { screen: ScreenName; item: CollapsibleItem }[]
-    )
-        .filter(({ screen }) => canView(screen))
-        .map(({ item }) => item);
-    const knowledgeCenterItems = (
-        [
-            {
-                screen: 'knowledge_center',
-                item: {
-                    to: '/knowledge-center-management',
-                    icon: BookOpenIcon,
-                    label: 'Knowledge Center',
-                    active: isActive(['/knowledge-center-management'])
-                }
-            },
-            {
-                screen: 'knowledge_center_insights',
-                item: {
-                    to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
-                    icon: PresentationChartLineIcon,
-                    label: 'Insights',
-                    active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
-                }
-            }
-        ] satisfies { screen: ScreenName; item: CollapsibleItem }[]
-    )
-        .filter(({ screen }) => canView(screen))
-        .map(({ item }) => item);
 
     return (
         <>
@@ -324,8 +259,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 onClick={onNavigate}
             />
             {isAdministrator(user) &&
-                hasFeature(user, FeatureAccess.ProgramAccess) &&
-                canView('program_reports') && (
+                hasFeature(user, FeatureAccess.ProgramAccess) && (
                     <NavLink
                         to="/exports"
                         icon={ArrowDownTrayIcon}
@@ -336,28 +270,51 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     />
                 )}
 
-            {hasFeature(user, FeatureAccess.ProgramAccess) &&
-                programItems.length > 0 && (
-                    <CollapsibleSection
-                        id="program-management"
-                        label="Program Tracking"
-                        icon={AcademicCapIcon}
-                        collapsed={collapsed}
-                        isActive={isActive([
-                            '/programs',
-                            '/program-classes',
-                            '/classes',
-                            '/schedule',
-                            PROGRAM_INSIGHTS_PATH
-                        ])}
-                        onNavigate={onNavigate}
-                        items={programItems}
-                    />
-                )}
+            {hasFeature(user, FeatureAccess.ProgramAccess) && (
+                <CollapsibleSection
+                    id="program-management"
+                    label="Program Tracking"
+                    icon={AcademicCapIcon}
+                    collapsed={collapsed}
+                    isActive={isActive([
+                        '/programs',
+                        '/program-classes',
+                        '/classes',
+                        '/schedule',
+                        PROGRAM_INSIGHTS_PATH
+                    ])}
+                    onNavigate={onNavigate}
+                    items={[
+                        {
+                            to: '/programs',
+                            icon: RectangleStackIcon,
+                            label: 'Programs',
+                            active: isActive(['/programs'])
+                        },
+                        {
+                            to: '/classes',
+                            icon: AcademicCapIcon,
+                            label: 'Classes',
+                            active: isActive(['/classes', '/program-classes'])
+                        },
+                        {
+                            to: '/schedule',
+                            icon: CalendarIcon,
+                            label: 'Schedule',
+                            active: isActive(['/schedule'])
+                        },
+                        {
+                            to: PROGRAM_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([PROGRAM_INSIGHTS_PATH])
+                        }
+                    ]}
+                />
+            )}
 
             {isAdministrator(user) &&
-                hasFeature(user, FeatureAccess.ProviderAccess) &&
-                canView('learning_platforms') && (
+                hasFeature(user, FeatureAccess.ProviderAccess) && (
                     <NavLink
                         to="/learning-platforms"
                         icon={CircleStackIcon}
@@ -371,21 +328,33 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     />
                 )}
 
-            {hasFeature(user, FeatureAccess.OpenContentAccess) &&
-                knowledgeCenterItems.length > 0 && (
-                    <CollapsibleSection
-                        id="knowledge-center"
-                        label="Knowledge Center"
-                        icon={BookOpenIcon}
-                        collapsed={collapsed}
-                        isActive={isActive([
-                            '/knowledge-center-management',
-                            KNOWLEDGE_CENTER_INSIGHTS_PATH
-                        ])}
-                        onNavigate={onNavigate}
-                        items={knowledgeCenterItems}
-                    />
-                )}
+            {hasFeature(user, FeatureAccess.OpenContentAccess) && (
+                <CollapsibleSection
+                    id="knowledge-center"
+                    label="Knowledge Center"
+                    icon={BookOpenIcon}
+                    collapsed={collapsed}
+                    isActive={isActive([
+                        '/knowledge-center-management',
+                        KNOWLEDGE_CENTER_INSIGHTS_PATH
+                    ])}
+                    onNavigate={onNavigate}
+                    items={[
+                        {
+                            to: '/knowledge-center-management',
+                            icon: BookOpenIcon,
+                            label: 'Knowledge Center',
+                            active: isActive(['/knowledge-center-management'])
+                        },
+                        {
+                            to: KNOWLEDGE_CENTER_INSIGHTS_PATH,
+                            icon: PresentationChartLineIcon,
+                            label: 'Insights',
+                            active: isActive([KNOWLEDGE_CENTER_INSIGHTS_PATH])
+                        }
+                    ]}
+                />
+            )}
         </>
     );
 }
