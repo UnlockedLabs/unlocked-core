@@ -210,27 +210,29 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                 collapsed={collapsed}
                 onClick={onNavigate}
             />
-            <NavLink
-                to={userManagementHome(user) ?? '/admins'}
-                icon={UserGroupIcon}
-                label="Admins"
-                active={isActive([
-                    '/admins',
-                    '/permission-groups',
-                    '/permission-screens'
-                ])}
-                collapsed={collapsed}
-                onClick={onNavigate}
-            />
             {canSwitchFacility(user) && (
-                <NavLink
-                    to="/facilities"
-                    icon={BuildingOfficeIcon}
-                    label="Facilities"
-                    active={isActive(['/facilities'])}
-                    collapsed={collapsed}
-                    onClick={onNavigate}
-                />
+                <>
+                    <NavLink
+                        to={userManagementHome(user) ?? '/admins'}
+                        icon={UserGroupIcon}
+                        label="Admins"
+                        active={isActive([
+                            '/admins',
+                            '/permission-groups',
+                            '/permission-screens'
+                        ])}
+                        collapsed={collapsed}
+                        onClick={onNavigate}
+                    />
+                    <NavLink
+                        to="/facilities"
+                        icon={BuildingOfficeIcon}
+                        label="Facilities"
+                        active={isActive(['/facilities'])}
+                        collapsed={collapsed}
+                        onClick={onNavigate}
+                    />
+                </>
             )}
             {isSysAdmin(user) && (
                 <NavLink
