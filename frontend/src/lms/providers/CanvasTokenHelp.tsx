@@ -1,7 +1,7 @@
 export function canvasTokenHelp(baseUrl: string) {
     const site = baseUrl.replace(/\/$/, '');
-    // An address only the server reaches, such as http://canvas on a local
-    // network, isn't offered as a link.
+    // The written directions always show: the API address may be one only
+    // the server reaches. An https address is also offered as a link.
     const linkable = site.startsWith('https://');
     return (
         <div className="mt-2 rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
@@ -10,27 +10,24 @@ export function canvasTokenHelp(baseUrl: string) {
             </p>
             <ol className="mt-1 list-decimal space-y-0.5 pl-4">
                 <li>
-                    Open{' '}
-                    {linkable ? (
-                        <a
-                            href={`${site}/profile/settings`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-primary underline"
-                        >
-                            {site}
-                            /profile/settings
-                        </a>
-                    ) : site ? (
-                        <span>
-                            Account, then Settings, in Canvas in your browser
-                        </span>
-                    ) : (
-                        <span className="italic">
-                            (enter the platform address above) /profile/settings
-                        </span>
-                    )}{' '}
-                    while logged in as an admin.
+                    In Canvas, signed in as an admin, open{' '}
+                    <strong>Account</strong>, then <strong>Settings</strong>.
+                    {linkable && (
+                        <>
+                            {' '}
+                            If this is the address you use in your browser, that
+                            page is{' '}
+                            <a
+                                href={`${site}/profile/settings`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-primary underline"
+                            >
+                                {site}/profile/settings
+                            </a>
+                            .
+                        </>
+                    )}
                 </li>
                 <li>
                     Scroll to <strong>Approved Integrations</strong> and click{' '}

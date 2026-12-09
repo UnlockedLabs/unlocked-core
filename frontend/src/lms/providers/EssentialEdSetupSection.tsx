@@ -44,6 +44,9 @@ export default function EssentialEdSetupSection({
     >([]);
     const [found, setFound] = useState<OrgUnit[]>();
     const [mapped, setMapped] = useState<FacilityOrgUnit[]>([]);
+    // The school ID can be edited once the saved schools have been read, so
+    // a late read can't replace what the admin typed.
+    const [mappingsRead, setMappingsRead] = useState(false);
     const [facility, setFacility] = useState(0);
     const [school, setSchool] = useState('');
     const [busy, setBusy] = useState(false);
@@ -58,9 +61,10 @@ export default function EssentialEdSetupSection({
         const response = await API.get<{
             facility_org_units: FacilityOrgUnit[];
         }>(`${root}/facility-org-units`);
-        if (response.success && response.type === 'one')
+        if (response.success && response.type === 'one') {
             setMapped(response.data.facility_org_units);
-        else setError(response.message || 'Unable to load facility schools.');
+            setMappingsRead(true);
+        } else setError(response.message || 'Unable to load facility schools.');
     }
 
     useEffect(() => {
@@ -170,7 +174,7 @@ export default function EssentialEdSetupSection({
                                     inputMode="numeric"
                                     list={`ee-schools-${provider.id}`}
                                     value={school}
-                                    disabled={busy}
+                                    disabled={busy || !mappingsRead}
                                     onChange={(e) => setSchool(e.target.value)}
                                 />
                             </label>
