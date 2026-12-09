@@ -191,8 +191,6 @@ export default function AdminManagement() {
     const canAdd = can('add');
     const canEdit = can('edit');
     const canDelete = can('delete');
-    // An admin elsewhere, or with access this admin lacks, can only be viewed.
-    const manages = (admin: User) => admin.can_manage !== false;
 
     const [searchQuery, setSearchQuery] = useState('');
     const [sortColumn, setSortColumn] = useState<SortColumn>('name');
@@ -260,8 +258,7 @@ export default function AdminManagement() {
         selectedAdmin.id !== user?.id &&
         selectedAdmin.role !== UserRole.SystemAdmin;
     const isSelf = selectedAdmin?.id === user?.id;
-    const outOfReach = !!selectedAdmin && !manages(selectedAdmin);
-    const readOnly = (!canEdit || outOfReach) && !isSelf;
+    const readOnly = !canEdit && !isSelf;
     const { data: allGroupsResp, isLoading: allGroupsLoading } = useSWR<
         ServerResponseMany<PermissionGroup>
     >(canAdd && showAddAdmin ? '/api/permission-groups' : null);
@@ -387,18 +384,16 @@ export default function AdminManagement() {
     const canBulk = canEdit || canDelete;
     const columnCount = canBulk ? 7 : 6;
 
-    const selectable = admins.filter(manages);
     const allOnPageSelected =
-        selectable.length > 0 &&
-        selectable.every((a) => selectedAdmins.has(a.id));
+        admins.length > 0 && admins.every((a) => selectedAdmins.has(a.id));
 
     const toggleSelectAll = () => {
         setSelectedAdmins((prev) => {
             const next = new Map(prev);
             if (allOnPageSelected) {
-                selectable.forEach((a) => next.delete(a.id));
+                admins.forEach((a) => next.delete(a.id));
             } else {
-                selectable.forEach((a) => next.set(a.id, a));
+                admins.forEach((a) => next.set(a.id, a));
             }
             return next;
         });
@@ -791,7 +786,6 @@ export default function AdminManagement() {
                                                 onCheckedChange={() =>
                                                     toggleSelectAdmin(admin)
                                                 }
-                                                disabled={!manages(admin)}
                                                 aria-label={`Select ${admin.username}`}
                                             />
                                         </TableCell>
@@ -823,21 +817,20 @@ export default function AdminManagement() {
                                                 }
                                                 className="h-8 w-8 p-0"
                                                 title={
-                                                    (canEdit &&
-                                                        manages(admin)) ||
+                                                    canEdit ||
                                                     admin.id === user?.id
                                                         ? 'Edit admin'
                                                         : 'View admin'
                                                 }
                                             >
-                                                {(canEdit && manages(admin)) ||
+                                                {canEdit ||
                                                 admin.id === user?.id ? (
                                                     <Edit className="size-4" />
                                                 ) : (
                                                     <Eye className="size-4" />
                                                 )}
                                             </Button>
-                                            {canEdit && manages(admin) && (
+                                            {canEdit && (
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -852,7 +845,7 @@ export default function AdminManagement() {
                                                     <KeyRound className="size-4" />
                                                 </Button>
                                             )}
-                                            {canDelete && manages(admin) && (
+                                            {canDelete && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger
                                                         asChild
@@ -1057,11 +1050,9 @@ export default function AdminManagement() {
                 onOpenChange={setShowEditAdmin}
                 title={readOnly ? 'Admin' : 'Edit Admin'}
                 description={
-                    !readOnly
-                        ? 'Update administrator information'
-                        : canEdit && outOfReach
-                          ? "This admin has access you don't, so you can view their account but not change it"
-                          : "You can view this admin's account but not change it"
+                    readOnly
+                        ? "You can view this admin's account but not change it"
+                        : 'Update administrator information'
                 }
                 className="max-h-[90vh] overflow-y-auto"
                 titleClassName="text-foreground"
