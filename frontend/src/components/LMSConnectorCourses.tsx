@@ -110,15 +110,23 @@ export default function LMSConnectorCourses({
     }, [scopeKey]);
     const scoped = (path: string) => `${root}${path}?facility_id=${facility}`;
 
+    // Reads of the approval status are numbered, so an older read that
+    // answers late doesn't replace a newer one. Its error is kept apart from
+    // the course list's, so a good status read doesn't hide why the list
+    // is missing.
+    const accessRead = useRef(0);
+    const [accessError, setAccessError] = useState('');
     async function refreshState() {
         if (!facility) return;
+        const read = ++accessRead.current;
         const response = await API.get<AccessState>(scoped('/access'));
-        if (currentScope.current !== scopeKey) return;
+        if (currentScope.current !== scopeKey || read !== accessRead.current)
+            return;
         if (response.success && response.type === 'one') {
             setState(response.data);
-            setError('');
+            setAccessError('');
         } else
-            setError(
+            setAccessError(
                 response.message || 'Unable to load course approval status.'
             );
     }
@@ -136,6 +144,7 @@ export default function LMSConnectorCourses({
         setState(undefined);
         setReview(undefined);
         setError('');
+        setAccessError('');
         setNotice('');
         if (facility) void load();
         // Scope changes discard the previous facility's review and controls.
@@ -342,6 +351,9 @@ export default function LMSConnectorCourses({
             </div>
             <div role="status" aria-live="polite">
                 {error && <p className="text-sm text-destructive">{error}</p>}
+                {accessError && (
+                    <p className="text-sm text-destructive">{accessError}</p>
+                )}
                 {notice && <p className="text-sm">{notice}</p>}
             </div>
             {courses &&
