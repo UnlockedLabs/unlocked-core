@@ -52,6 +52,9 @@ export default function EssentialEdSetupSection({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    // What the facilities or saved schools couldn't load, kept apart from a
+    // facility's own messages so choosing a facility doesn't hide it.
+    const [loadError, setLoadError] = useState('');
 
     const savedSchool = mapped.find(
         (m) => m.facility_id === facility
@@ -64,15 +67,28 @@ export default function EssentialEdSetupSection({
         if (response.success && response.type === 'one') {
             setMapped(response.data.facility_org_units);
             setMappingsRead(true);
-        } else setError(response.message || 'Unable to load facility schools.');
+            return true;
+        }
+        return false;
+    }
+
+    async function loadAll() {
+        setLoadError('');
+        const [all, mappings] = await Promise.all([
+            loadAllFacilities(),
+            loadMappings()
+        ]);
+        if (all) setFacilities(all);
+        if (!all || !mappings)
+            setLoadError(
+                !all
+                    ? 'Unable to load facilities.'
+                    : 'Unable to load facility schools.'
+            );
     }
 
     useEffect(() => {
-        void loadAllFacilities().then((all) => {
-            if (all) setFacilities(all);
-            else setError('Unable to load facilities.');
-        });
-        void loadMappings();
+        void loadAll();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [provider.id]);
 
@@ -122,7 +138,8 @@ export default function EssentialEdSetupSection({
                 setNotice(
                     "School saved. Approve this facility's products on Resident Enrollment."
                 );
-                await loadMappings();
+                if (!(await loadMappings()))
+                    setLoadError('Unable to load facility schools.');
             } else setError(response.message || 'Could not save the school.');
         } finally {
             setBusy(false);
@@ -232,6 +249,18 @@ export default function EssentialEdSetupSection({
                     </div>
                 )}
                 <div role="status" aria-live="polite">
+                    {loadError && (
+                        <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                            {loadError}
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void loadAll()}
+                            >
+                                Retry
+                            </Button>
+                        </p>
+                    )}
                     {error && (
                         <p className="text-sm text-destructive">{error}</p>
                     )}

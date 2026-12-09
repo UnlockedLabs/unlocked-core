@@ -40,6 +40,13 @@ export default function EssentialEdSignOn({
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const spPath = `platform-provider/providers/${providerId}/saml`;
+    // The saved settings must load before the fields can be edited, so a
+    // slow read can't replace what the admin typed, and a failed one isn't
+    // shown as "Not registered".
+    const [savedState, setSavedState] = useState<
+        'loading' | 'failed' | 'loaded'
+    >('loading');
+    const [savedAttempt, setSavedAttempt] = useState(0);
 
     useEffect(() => {
         void API.get<Metadata>('platform-provider/saml/metadata').then(
@@ -53,14 +60,23 @@ export default function EssentialEdSignOn({
                     );
             }
         );
+    }, [spPath]);
+    useEffect(() => {
+        let current = true;
+        setSavedState('loading');
         void API.get<ServiceProvider>(spPath).then((response) => {
+            if (!current) return;
             if (response.success && response.type === 'one') {
                 setSaved(response.data);
                 setEntityId(response.data.entity_id ?? '');
                 setAcsUrl(response.data.acs_url ?? '');
-            }
+                setSavedState('loaded');
+            } else setSavedState('failed');
         });
-    }, [spPath]);
+        return () => {
+            current = false;
+        };
+    }, [spPath, savedAttempt]);
 
     function download() {
         if (!metadata) return;
@@ -162,9 +178,27 @@ export default function EssentialEdSignOn({
             <p className="text-sm">
                 Status:{' '}
                 <strong>
-                    {saved?.configured ? 'Registered' : 'Not registered'}
+                    {savedState === 'loading'
+                        ? 'Loading…'
+                        : savedState === 'failed'
+                          ? 'Unknown'
+                          : saved?.configured
+                            ? 'Registered'
+                            : 'Not registered'}
                 </strong>
             </p>
+            {savedState === 'failed' && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                    Unable to load the saved sign-in settings.
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSavedAttempt((n) => n + 1)}
+                    >
+                        Retry
+                    </Button>
+                </p>
+            )}
             {saved?.configured && (
                 <p className="text-sm text-muted-foreground">
                     {saved.certificate_source === 'metadata'
@@ -229,7 +263,7 @@ export default function EssentialEdSignOn({
                     <input
                         className="rounded-md border border-border bg-background p-2"
                         value={entityId}
-                        disabled={busy}
+                        disabled={busy || savedState !== 'loaded'}
                         onChange={(e) => {
                             setEntityId(e.target.value);
                             setError('');
@@ -241,7 +275,7 @@ export default function EssentialEdSignOn({
                     <input
                         className="rounded-md border border-border bg-background p-2"
                         value={acsUrl}
-                        disabled={busy}
+                        disabled={busy || savedState !== 'loaded'}
                         placeholder="https://"
                         onChange={(e) => {
                             setAcsUrl(e.target.value);
@@ -255,7 +289,7 @@ export default function EssentialEdSignOn({
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={busy}
+                            disabled={busy || savedState !== 'loaded'}
                             onClick={() => fileInput.current?.click()}
                         >
                             Choose certificate file
@@ -288,7 +322,7 @@ export default function EssentialEdSignOn({
                 )}
                 <Button
                     variant="brand"
-                    disabled={busy || !!unchanged}
+                    disabled={busy || !!unchanged || savedState !== 'loaded'}
                     onClick={() => void save()}
                 >
                     {busy ? 'Working…' : 'Save sign-in settings'}
