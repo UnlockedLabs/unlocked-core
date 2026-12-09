@@ -20,9 +20,9 @@ import (
 func (srv *Server) registerDashboardRoutes() []routeDef {
 	resolver := UserRoleResolver("id")
 	return []routeDef{
-		newAdminRoute("GET /api/department-metrics", srv.handleDepartmentMetrics),
-		newAdminRoute("GET /api/department-metrics/login-trend", srv.handleDepartmentLoginTrend),
-		newAdminRoute("GET /api/department-metrics/facility-comparison", srv.handleFacilityEngagementComparison),
+		withPermission(newAdminRoute("GET /api/department-metrics", srv.handleDepartmentMetrics), permissions.View, permissions.PlatformInsights),
+		withPermission(newAdminRoute("GET /api/department-metrics/login-trend", srv.handleDepartmentLoginTrend), permissions.View, permissions.PlatformInsights),
+		withPermission(newAdminRoute("GET /api/department-metrics/facility-comparison", srv.handleFacilityEngagementComparison), permissions.View, permissions.PlatformInsights),
 		withPermission(newAdminRoute("GET /api/department-metrics/knowledge-center", srv.handleKnowledgeCenterMetrics), permissions.View, permissions.KnowledgeCenterInsights),
 		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/engagement-overview", srv.handleProgramEngagementOverview, models.ProgramAccess), permissions.View, permissions.ProgramInsights),
 		withPermission(newAdminFeatureRoute("GET /api/department-metrics/programs/second-enrollment", srv.handleSecondProgramEnrollment, models.ProgramAccess), permissions.View, permissions.ProgramInsights),

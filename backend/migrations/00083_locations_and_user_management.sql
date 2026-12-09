@@ -94,7 +94,8 @@ INSERT INTO public.permission_screens (name, title, description) VALUES
     ('resident_profile', 'Resident Profile', 'A resident''s profile, notes and account history'),
     ('knowledge_center', 'Knowledge Center', 'Libraries, videos and helpful links: adding, showing, featuring and removing'),
     ('knowledge_center_insights', 'Knowledge Center Insights', 'Knowledge Center usage and engagement'),
-    ('learning_platforms', 'Learning Platforms', 'Learning platforms, their sign-in clients and user accounts');
+    ('learning_platforms', 'Learning Platforms', 'Learning platforms, their sign-in clients and user accounts'),
+    ('platform_insights', 'Platform Insights', 'Logins and engagement across every feature');
 
 -- Every admin manages admins today, but only those whose facility has Program
 -- Tracking on joined Program Coordinators, so the rest join it now. It stays
@@ -161,10 +162,10 @@ WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_use
 
 DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%' OR screen_name IN (
     'program_costs', 'program_insights', 'facilities', 'residents', 'resident_profile',
-    'knowledge_center', 'knowledge_center_insights', 'learning_platforms');
+    'knowledge_center', 'knowledge_center_insights', 'learning_platforms', 'platform_insights');
 DELETE FROM public.permission_screens WHERE name LIKE 'security\_%' OR name IN (
     'program_costs', 'program_insights', 'facilities', 'residents', 'resident_profile',
-    'knowledge_center', 'knowledge_center_insights', 'learning_platforms');
+    'knowledge_center', 'knowledge_center_insights', 'learning_platforms', 'platform_insights');
 
 UPDATE public.users
 SET role = CASE WHEN role = 'facility_admin' THEN 'department_admin' ELSE role END,

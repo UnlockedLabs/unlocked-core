@@ -627,8 +627,9 @@ func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
 	}
 }
 
-// Facilities and Knowledge Center Insights are each a screen: their routes name it,
-// and the permission middleware refuses an admin without the grant.
+// Facilities, Knowledge Center Insights and Platform Insights are each a
+// screen: their routes name it, and the permission middleware refuses an admin
+// without the grant.
 func TestPageRoutesNameTheirScreen(t *testing.T) {
 	srv := newTestingServer()
 	routes := map[string]*routePermission{}
@@ -647,6 +648,9 @@ func TestPageRoutesNameTheirScreen(t *testing.T) {
 		{"GET /api/facilities/{id}/delete-check", permissions.Facilities, permissions.Delete},
 		{"DELETE /api/facilities/{id}", permissions.Facilities, permissions.Delete},
 		{"GET /api/department-metrics/knowledge-center", permissions.KnowledgeCenterInsights, permissions.View},
+		{"GET /api/department-metrics", permissions.PlatformInsights, permissions.View},
+		{"GET /api/department-metrics/login-trend", permissions.PlatformInsights, permissions.View},
+		{"GET /api/department-metrics/facility-comparison", permissions.PlatformInsights, permissions.View},
 	}
 	for _, tt := range tests {
 		t.Run(tt.pattern, func(t *testing.T) {

@@ -250,14 +250,16 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     onClick={onNavigate}
                 />
             )}
-            <NavLink
-                to={PLATFORM_INSIGHTS_PATH}
-                icon={PresentationChartLineIcon}
-                label="Platform Insights"
-                active={isActive([PLATFORM_INSIGHTS_PATH])}
-                collapsed={collapsed}
-                onClick={onNavigate}
-            />
+            {canView('platform_insights') && (
+                <NavLink
+                    to={PLATFORM_INSIGHTS_PATH}
+                    icon={PresentationChartLineIcon}
+                    label="Platform Insights"
+                    active={isActive([PLATFORM_INSIGHTS_PATH])}
+                    collapsed={collapsed}
+                    onClick={onNavigate}
+                />
+            )}
             {isAdministrator(user) &&
                 hasFeature(user, FeatureAccess.ProgramAccess) && (
                     <NavLink
