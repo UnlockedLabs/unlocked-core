@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import useSWR, { mutate as refreshKey } from 'swr';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -46,6 +47,12 @@ export default function PlatformProviderStatus({ title }: { title: string }) {
         readStatus('/api/platform-provider/status')
     );
     const status = data?.data;
+    // Shown by the gate when its own check failed: once this one finds the
+    // service connected, the gate checks again and shows the page.
+    useEffect(() => {
+        if (status?.status === 'connected')
+            void refreshKey('/api/platform-provider/status');
+    }, [status?.status]);
 
     return (
         <div className="space-y-6 p-6">

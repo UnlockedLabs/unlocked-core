@@ -175,7 +175,11 @@ export default function EssentialEdSetupSection({
                             return (
                                 <option key={f.id} value={f.id}>
                                     {f.name}
-                                    {s ? ` — school ${s}` : ' — no school'}
+                                    {s
+                                        ? ` — school ${s}`
+                                        : mappingsRead
+                                          ? ' — no school'
+                                          : ''}
                                 </option>
                             );
                         })}
@@ -206,6 +210,7 @@ export default function EssentialEdSetupSection({
                                 variant="brand"
                                 disabled={
                                     busy ||
+                                    !mappingsRead ||
                                     !school.trim() ||
                                     school.trim() === savedSchool
                                 }
@@ -229,7 +234,7 @@ export default function EssentialEdSetupSection({
                                             <Button
                                                 variant="link"
                                                 className="h-auto p-0"
-                                                disabled={busy}
+                                                disabled={busy || !mappingsRead}
                                                 onClick={() => setSchool(u.id)}
                                             >
                                                 {u.id}

@@ -214,7 +214,15 @@ export default function LMSAllocations({
             }
         }
         let firstRow: Allocation | undefined;
-        if (a.success && a.type === 'many' && !allocationsPicked.current) {
+        // The facility and agreement chosen need the agreements too, or the
+        // coverage check clears them; both reads must have succeeded.
+        if (
+            a.success &&
+            a.type === 'many' &&
+            s.success &&
+            s.type === 'many' &&
+            !allocationsPicked.current
+        ) {
             allocationsPicked.current = true;
             firstRow = a.data.find((row) => row.provider_id === providerId);
         }
