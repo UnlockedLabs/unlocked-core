@@ -81,11 +81,21 @@ export default function LMSInstitution() {
         if (r.success && r.type === 'one') setData(r.data);
         else setError(r.message || "Unable to load this facility's platforms.");
     }
+    // The facility list's state: loading, failed (with a retry) or loaded.
+    const [facilitiesState, setFacilitiesState] = useState<
+        'loading' | 'failed' | 'loaded'
+    >('loading');
+    function loadFacilities() {
+        setFacilitiesState('loading');
+        void loadAllFacilities().then((all) => {
+            if (all) {
+                setFacilities(all);
+                setFacilitiesState('loaded');
+            } else setFacilitiesState('failed');
+        });
+    }
     useEffect(() => {
-        if (user && canSwitchFacility(user))
-            void loadAllFacilities().then((all) => {
-                if (all) setFacilities(all);
-            });
+        if (user && canSwitchFacility(user)) loadFacilities();
     }, [user]);
     useEffect(() => {
         courseRequest.current++;
@@ -148,13 +158,17 @@ export default function LMSInstitution() {
                     .filter((p) => p.decision === 'approved')
                     .map((p) => p.course_id);
                 setApproved(approvedIds);
-                if (
-                    keepSelection &&
-                    !r.data.courses.some(
-                        (c) => c.id === course && approvedIds.includes(c.id)
-                    )
-                )
-                    setCourse('');
+                // The course selected now, which may have changed while
+                // this read ran, stays only if it's still approved.
+                if (keepSelection)
+                    setCourse((selected) =>
+                        r.data.courses.some(
+                            (c) =>
+                                c.id === selected && approvedIds.includes(c.id)
+                        )
+                            ? selected
+                            : ''
+                    );
             } else
                 setError(
                     (!r.success && r.message) ||
@@ -313,13 +327,29 @@ export default function LMSInstitution() {
                         disabled={busy}
                         onChange={(e) => setFacility(Number(e.target.value))}
                     >
-                        <option value={0}>Select facility</option>
+                        <option value={0}>
+                            {facilitiesState === 'loading'
+                                ? 'Loading facilities…'
+                                : 'Select facility'}
+                        </option>
                         {facilities.map((f) => (
                             <option key={f.id} value={f.id}>
                                 {f.name}
                             </option>
                         ))}
                     </select>
+                    {facilitiesState === 'failed' && (
+                        <span className="flex items-center gap-2 text-sm text-destructive">
+                            Unable to load facilities.
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={loadFacilities}
+                            >
+                                Retry
+                            </Button>
+                        </span>
+                    )}
                 </label>
             ) : (
                 <p>Facility: {user?.facility?.name ?? 'Assigned facility'}</p>
