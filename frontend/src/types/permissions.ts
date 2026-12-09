@@ -54,6 +54,7 @@ const SCREEN_LABELS = {
     knowledge_center: 'the knowledge center',
     knowledge_center_insights: 'knowledge center insights',
     learning_platforms: 'learning platforms',
+    platform_insights: 'platform insights',
     security_users: 'admins',
     security_groups: 'user groups',
     security_group_permissions: 'group permissions',

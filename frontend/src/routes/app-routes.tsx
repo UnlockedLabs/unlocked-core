@@ -77,7 +77,13 @@ const adminRoutes = declareAuthenticatedRoutes(
             path: 'platform-insights',
             element: <PlatformInsights />,
             errorElement: <Error />,
-            handle: { title: 'Platform Insights' }
+            handle: {
+                title: 'Platform Insights',
+                permission: {
+                    screen: 'platform_insights',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         },
         {
             // The old single Insights page (EN-349).
