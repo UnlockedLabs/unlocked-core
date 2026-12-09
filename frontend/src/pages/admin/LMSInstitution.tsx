@@ -69,6 +69,10 @@ export default function LMSInstitution() {
         },
         []
     );
+    // A failed read's retry, shown beside its error; and whether the course
+    // list failed, so course names don't wait for it forever.
+    const [retryLoad, setRetryLoad] = useState<(() => void) | null>(null);
+    const [coursesFailed, setCoursesFailed] = useState(false);
     const scope = `${facility}/${provider}`;
     const current = useRef(scope);
     current.current = scope;
@@ -78,8 +82,16 @@ export default function LMSInstitution() {
             `platform-provider/institution?facility_id=${facility}`
         );
         if (Number(current.current.split('/')[0]) !== expectedFacility) return;
-        if (r.success && r.type === 'one') setData(r.data);
-        else setError(r.message || "Unable to load this facility's platforms.");
+        if (r.success && r.type === 'one') {
+            setData(r.data);
+            setRetryLoad(null);
+        } else {
+            setError(r.message || "Unable to load this facility's platforms.");
+            setRetryLoad(() => () => {
+                setError('');
+                void refresh();
+            });
+        }
     }
     // The facility list's state: loading, failed (with a retry) or loaded.
     const [facilitiesState, setFacilitiesState] = useState<
@@ -122,6 +134,8 @@ export default function LMSInstitution() {
         setApproved([]);
         setCoursesLoaded(false);
         setError('');
+        setRetryLoad(null);
+        setCoursesFailed(false);
         setNotice('');
         setLoadingCourses(!!nextProvider);
         if (!nextProvider) return;
@@ -169,19 +183,18 @@ export default function LMSInstitution() {
                             ? selected
                             : ''
                     );
-            } else
+                setCoursesFailed(false);
+            } else {
                 setError(
                     (!r.success && r.message) ||
+                        (!a.success && a.message) ||
                         'Unable to retrieve approved courses.'
                 );
-        } catch {
-            if (
-                request === courseRequest.current &&
-                current.current === expected
-            )
-                setError(
-                    'Unable to retrieve approved courses. Select the platform again to retry.'
+                setCoursesFailed(true);
+                setRetryLoad(
+                    () => () => void loadCourses(nextProvider, keepSelection)
                 );
+            }
         } finally {
             if (
                 request === courseRequest.current &&
@@ -546,7 +559,20 @@ export default function LMSInstitution() {
                 </section>
             )}
             <div role="status">
-                {error && <p className="text-destructive">{error}</p>}
+                {error && (
+                    <p className="flex flex-wrap items-center gap-2 text-destructive">
+                        {error}
+                        {retryLoad && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={retryLoad}
+                            >
+                                Retry
+                            </Button>
+                        )}
+                    </p>
+                )}
                 {notice && <p>{notice}</p>}
             </div>
             {provider > 0 && currentSeats.length > 0 && (
@@ -630,7 +656,9 @@ export default function LMSInstitution() {
                             {courses.find((c) => c.id === r.course_id)?.name ??
                                 (coursesLoaded
                                     ? 'A course the platform no longer lists'
-                                    : 'Loading course name…')}{' '}
+                                    : coursesFailed
+                                      ? 'Course name unavailable'
+                                      : 'Loading course name…')}{' '}
                             · {requestStatus(r.status)}:{' '}
                             {r.message ||
                                 'Retry this resident and course to reconcile an interrupted request.'}
