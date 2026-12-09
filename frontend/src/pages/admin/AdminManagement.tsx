@@ -237,11 +237,15 @@ export default function AdminManagement() {
             group_ids: []
         }
     });
-    const editRequireFacility =
-        canSwitchFac && selectedAdmin?.role === UserRole.FacilityAdmin;
+    // Admins who see every facility move other admins. No one moves
+    // themselves.
+    const canMove =
+        canSwitchFac &&
+        selectedAdmin?.role === UserRole.FacilityAdmin &&
+        selectedAdmin.id !== user?.id;
     const editResolver = useMemo(
-        () => zodResolver(buildAdminEditSchema(editRequireFacility)),
-        [editRequireFacility]
+        () => zodResolver(buildAdminEditSchema(canMove)),
+        [canMove]
     );
     const editForm = useForm<AdminEditInput>({
         resolver: editResolver,
@@ -473,9 +477,7 @@ export default function AdminManagement() {
             name_last: data.name_last,
             username: selectedAdmin.username,
             email: selectedAdmin.email,
-            ...(canSwitchFac &&
-            selectedAdmin.role === UserRole.FacilityAdmin &&
-            data.facility_id
+            ...(canMove && data.facility_id
                 ? { facility_id: Number(data.facility_id) }
                 : {})
         };
@@ -975,54 +977,48 @@ export default function AdminManagement() {
                                     </FormItem>
                                 )}
                             />
-                            <FormField
-                                control={addForm.control}
-                                name="facility_id"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Facility</FormLabel>
-                                        {canSwitchFac ? (
-                                            <>
-                                                <Select
-                                                    value={field.value}
-                                                    onValueChange={
-                                                        field.onChange
-                                                    }
-                                                >
-                                                    <FormControl>
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="Select facility" />
-                                                        </SelectTrigger>
-                                                    </FormControl>
-                                                    <SelectContent>
-                                                        {facilities.map(
-                                                            (facility) => (
-                                                                <SelectItem
-                                                                    key={
-                                                                        facility.id
-                                                                    }
-                                                                    value={String(
-                                                                        facility.id
-                                                                    )}
-                                                                >
-                                                                    {locationLabel(
-                                                                        facility
-                                                                    )}
-                                                                </SelectItem>
-                                                            )
-                                                        )}
-                                                    </SelectContent>
-                                                </Select>
-                                                <FormMessage />
-                                            </>
-                                        ) : (
-                                            <div className="field-readonly">
-                                                {user?.facility?.name ?? '—'}
-                                            </div>
-                                        )}
-                                    </FormItem>
-                                )}
-                            />
+                            {/* An institution's admins add admins there, so
+                                only those who see every facility choose. */}
+                            {canSwitchFac && (
+                                <FormField
+                                    control={addForm.control}
+                                    name="facility_id"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Facility</FormLabel>
+                                            <Select
+                                                value={field.value}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder="Select facility" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {facilities.map(
+                                                        (facility) => (
+                                                            <SelectItem
+                                                                key={
+                                                                    facility.id
+                                                                }
+                                                                value={String(
+                                                                    facility.id
+                                                                )}
+                                                            >
+                                                                {locationLabel(
+                                                                    facility
+                                                                )}
+                                                            </SelectItem>
+                                                        )
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
                             <FormField
                                 control={addForm.control}
                                 name="group_ids"
@@ -1140,7 +1136,7 @@ export default function AdminManagement() {
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormLabel>Facility</FormLabel>
-                                            {canSwitchFac && !readOnly ? (
+                                            {canMove && !readOnly ? (
                                                 <>
                                                     <Select
                                                         value={field.value}

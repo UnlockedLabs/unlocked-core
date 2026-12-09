@@ -285,6 +285,8 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 		reqForm.User.FacilityID = claims.FacilityID
 	} else if reqForm.User.FacilityID == 0 {
 		return newBadRequestServiceError(nil, "facility selection is required")
+	} else if err := srv.requireLocation(reqForm.User.FacilityID); err != nil {
+		return err
 	}
 	invalidUser := validateUser(&reqForm.User)
 	if invalidUser != "" {
@@ -443,11 +445,17 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		DocID:      user.DocID,
 		FacilityID: user.FacilityID,
 	}
-	if !claims.canSwitchFacility() {
+	// Only admins who see every facility move users, and no one moves
+	// themselves.
+	if !claims.canSwitchFacility() || toUpdate.ID == claims.UserID {
 		user.FacilityID = toUpdate.FacilityID
 	}
-	if toUpdate.Role == models.Student && user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
-		if err := srv.requireInstitution(user.FacilityID); err != nil {
+	if user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
+		check := srv.requireLocation
+		if toUpdate.Role == models.Student {
+			check = srv.requireInstitution
+		}
+		if err := check(user.FacilityID); err != nil {
 			return err
 		}
 	}
@@ -845,6 +853,15 @@ func (srv *Server) handleResidentVerification(w http.ResponseWriter, r *http.Req
 		TransFacilityID: transferFacilityId,
 	}
 	return writeJsonResponse(w, http.StatusOK, transferNotes)
+}
+
+// requireLocation refuses a facility that doesn't exist. Nothing in the
+// database stops a user being placed at one.
+func (srv *Server) requireLocation(facilityID uint) error {
+	if _, err := srv.Db.GetFacilityByID(int(facilityID)); err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return nil
 }
 
 // requireInstitution refuses a facility that isn't an institution: residents

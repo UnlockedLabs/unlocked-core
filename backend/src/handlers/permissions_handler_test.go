@@ -491,7 +491,8 @@ func TestCreateUserIgnoresOtherFields(t *testing.T) {
 }
 
 // Updating a user never changes their role, login or record, or anyone
-// else's, and only admins who can switch facility can change their facility.
+// else's, and only admins who can switch facility can change someone else's
+// facility.
 func TestUpdateUserKeepsAccess(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -500,7 +501,7 @@ func TestUpdateUserKeepsAccess(t *testing.T) {
 	}{
 		{"a facility admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.facAdmin, w.facAdmin }, false},
 		{"a facility admin, a resident", func(w permissionWorld) (*models.User, *models.User) { return w.facAdmin, w.resident }, false},
-		{"a department admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.deptAdmin, w.deptAdmin }, true},
+		{"a department admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.deptAdmin, w.deptAdmin }, false},
 		{"a system admin, a facility admin", func(w permissionWorld) (*models.User, *models.User) { return w.sysAdmin, w.facAdmin }, true},
 	}
 	for _, tt := range tests {

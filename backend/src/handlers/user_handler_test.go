@@ -618,11 +618,48 @@ func TestCreateAdmin(t *testing.T) {
 		u = created(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.south, w.viewersGroup)))
 		assert.Equal(t, w.south, u.FacilityID)
 	})
+	t.Run("a location that doesn't exist is refused", func(t *testing.T) {
+		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(99999, w.viewersGroup))
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		_, err := w.srv.Db.GetUserByUsername("newadmin" + strconv.Itoa(n))
+		require.Error(t, err, "not created")
+	})
 	t.Run("no one adds a department admin", func(t *testing.T) {
 		body := newAdmin(w.north, w.viewersGroup)
 		body["user"].(map[string]any)["role"] = models.DepartmentAdmin
 		requireRefused(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", body), "")
 	})
+}
+
+// Only an admin who sees every facility moves another user. No one moves
+// themselves, and a location that doesn't exist is refused.
+func TestAdminLocationOnEdit(t *testing.T) {
+	w := seedAdminsWorld(t)
+	tests := []struct {
+		name     string
+		by       *models.User
+		target   *models.User
+		facility uint
+		code     int
+		want     uint
+	}{
+		{"an institution's admin can't move an admin", w.editor, w.target, w.south, http.StatusOK, w.north},
+		{"an A location's admin moves an admin", w.officeEditor, w.target, w.south, http.StatusOK, w.south},
+		{"an A location's admin moves an admin to an A location", w.officeEditor, w.target2, w.office, http.StatusOK, w.office},
+		{"an A location's admin can't move themselves", w.officeEditor, w.officeEditor, w.north, http.StatusOK, w.office},
+		{"a system admin can't move themselves", w.root, w.root, w.south, http.StatusOK, w.north},
+		{"a location that doesn't exist is refused", w.officeEditor, w.target, 99999, http.StatusBadRequest, w.south},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := "/api/users/" + strconv.Itoa(int(tt.target.ID))
+			rec := w.send(t, tt.by, http.MethodPatch, path, map[string]any{"name_first": "Moved", "facility_id": tt.facility})
+			require.Equal(t, tt.code, rec.Code, rec.Body.String())
+			stored, err := w.srv.Db.GetUserByID(tt.target.ID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, stored.FacilityID)
+		})
+	}
 }
 
 // An admin's groups are changed on the Admins screen with Edit. No one
