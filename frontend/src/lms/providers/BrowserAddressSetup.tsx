@@ -28,9 +28,14 @@ export default function BrowserAddressSetup({
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
 
+    // The saved address must load before it can be edited, so a failed read
+    // can't let an empty field overwrite it.
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
     useEffect(() => {
         let current = true;
         setLoading(true);
+        setLoadFailed(false);
         void API.get<LaunchConfig>('platform-provider/launch-configs').then(
             (r) => {
                 if (!current) return;
@@ -42,17 +47,17 @@ export default function BrowserAddressSetup({
                     setOrigin(value);
                     setSavedOrigin(value);
                     setMessage('');
-                } else
-                    setMessage(
-                        'Unable to load browser launch settings. Reload before continuing.'
-                    );
+                } else {
+                    setLoadFailed(true);
+                    setMessage('Unable to load the saved browser address.');
+                }
                 setLoading(false);
             }
         );
         return () => {
             current = false;
         };
-    }, [provider.id]);
+    }, [provider.id, loadAttempt]);
 
     async function save() {
         setBusy(true);
@@ -123,12 +128,22 @@ export default function BrowserAddressSetup({
                             type="url"
                             placeholder="https://learning.example.org"
                             value={origin}
-                            disabled={busy || loading}
+                            disabled={busy || loading || loadFailed}
                             onChange={(e) => setOrigin(e.target.value)}
                         />
                     </label>
+                    {loadFailed && (
+                        <Button
+                            variant="outline"
+                            onClick={() => setLoadAttempt((n) => n + 1)}
+                        >
+                            Retry loading the address
+                        </Button>
+                    )}
                     <Button
-                        disabled={busy || loading || !origin.trim()}
+                        disabled={
+                            busy || loading || loadFailed || !origin.trim()
+                        }
                         variant="brand"
                         onClick={() => void save()}
                     >

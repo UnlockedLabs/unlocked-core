@@ -67,6 +67,24 @@ export default function CanvasSignOn({
                     </Button>
                 </>
             )}
+            {provider.oidc_id > 0 && !registered && (
+                <>
+                    <p className="text-sm text-muted-foreground">
+                        UnlockEd&apos;s sign-in client is saved, but Canvas
+                        hasn&apos;t accepted it as a sign-in provider yet. Check
+                        the platform&apos;s access token can manage
+                        authentication providers, then finish registration.
+                    </p>
+                    <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void register()}
+                    >
+                        <KeyIcon className="size-4 mr-2" />
+                        {busy ? 'Registering…' : 'Finish Canvas registration'}
+                    </Button>
+                </>
+            )}
         </SetupCard>
     );
 }
