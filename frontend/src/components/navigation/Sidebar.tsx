@@ -7,10 +7,9 @@ import {
     isSysAdmin,
     handleLogout,
     isKnowledgeCenterOnly,
-    userManagementHome,
-    hasPermission
+    userManagementHome
 } from '@/auth/useAuth';
-import { FeatureAccess, ScreenName } from '@/types';
+import { FeatureAccess } from '@/types';
 import { cn } from '@/lib/utils';
 import {
     KNOWLEDGE_CENTER_INSIGHTS_PATH,
@@ -182,14 +181,11 @@ function AiTutorNavItem({
     );
 }
 
+// Admin links follow the user's role, location and features, never their
+// groups: a page the groups don't allow says so when it's opened.
 function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
-    const adminHome = userManagementHome(user);
-    // Links behind a feature show whenever the feature is on; the page itself
-    // still checks the user's groups. The other links follow the groups.
-    const canView = (screen: ScreenName) =>
-        hasPermission(user, { screen, action: 'view' });
 
     return (
         <>
@@ -206,31 +202,27 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
 
             <SectionHeader label="Core" collapsed={collapsed} />
 
-            {canView('residents') && (
-                <NavLink
-                    to="/residents"
-                    icon={UsersIcon}
-                    label="Residents"
-                    active={isActive(['/residents'])}
-                    collapsed={collapsed}
-                    onClick={onNavigate}
-                />
-            )}
-            {adminHome && (
-                <NavLink
-                    to={adminHome}
-                    icon={UserGroupIcon}
-                    label="Admins"
-                    active={isActive([
-                        '/admins',
-                        '/permission-groups',
-                        '/permission-screens'
-                    ])}
-                    collapsed={collapsed}
-                    onClick={onNavigate}
-                />
-            )}
-            {canSwitchFacility(user) && canView('facilities') && (
+            <NavLink
+                to="/residents"
+                icon={UsersIcon}
+                label="Residents"
+                active={isActive(['/residents'])}
+                collapsed={collapsed}
+                onClick={onNavigate}
+            />
+            <NavLink
+                to={userManagementHome(user) ?? '/admins'}
+                icon={UserGroupIcon}
+                label="Admins"
+                active={isActive([
+                    '/admins',
+                    '/permission-groups',
+                    '/permission-screens'
+                ])}
+                collapsed={collapsed}
+                onClick={onNavigate}
+            />
+            {canSwitchFacility(user) && (
                 <NavLink
                     to="/facilities"
                     icon={BuildingOfficeIcon}
@@ -250,16 +242,14 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
                     onClick={onNavigate}
                 />
             )}
-            {canView('platform_insights') && (
-                <NavLink
-                    to={PLATFORM_INSIGHTS_PATH}
-                    icon={PresentationChartLineIcon}
-                    label="Platform Insights"
-                    active={isActive([PLATFORM_INSIGHTS_PATH])}
-                    collapsed={collapsed}
-                    onClick={onNavigate}
-                />
-            )}
+            <NavLink
+                to={PLATFORM_INSIGHTS_PATH}
+                icon={PresentationChartLineIcon}
+                label="Platform Insights"
+                active={isActive([PLATFORM_INSIGHTS_PATH])}
+                collapsed={collapsed}
+                onClick={onNavigate}
+            />
             {isAdministrator(user) &&
                 hasFeature(user, FeatureAccess.ProgramAccess) && (
                     <NavLink
