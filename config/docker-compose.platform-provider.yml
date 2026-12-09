@@ -61,7 +61,8 @@ services:
     <<: *platform-provider
     command: ["serve"]
     ports:
-      - 8086:8080
+      # This machine only: the service trusts any caller with its dev token.
+      - 127.0.0.1:8086:8080
     restart: unless-stopped
     depends_on:
       unlocked-platform-provider-migrate:
