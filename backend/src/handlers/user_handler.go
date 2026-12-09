@@ -124,7 +124,7 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 			return newDatabaseServiceError(err)
 		}
 		if admins {
-			rows, err := srv.manageableAdmins(claims, users)
+			rows, err := srv.adminsWithGroups(users)
 			if err != nil {
 				return err
 			}
@@ -386,7 +386,7 @@ func (srv *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request, log 
 		return newDatabaseServiceError(err)
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if err := srv.checkManageUser(claims, user, permissions.Delete); err != nil {
+	if err := checkManageUser(claims, user, permissions.Delete); err != nil {
 		return err
 	}
 	log.add("deleted_username", user.Username)
@@ -423,7 +423,7 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 	claims := r.Context().Value(ClaimsKey).(*Claims)
 	// Everyone can change their own name and email.
 	if toUpdate.ID != claims.UserID {
-		if err := srv.checkManageUser(claims, toUpdate, permissions.Edit); err != nil {
+		if err := checkManageUser(claims, toUpdate, permissions.Edit); err != nil {
 			return err
 		}
 	}
@@ -510,7 +510,7 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 		return resetFailed(err)
 	}
 	log.add("student.user_id", user.ID)
-	if err := srv.checkManageUser(claims, user, permissions.Edit); err != nil {
+	if err := checkManageUser(claims, user, permissions.Edit); err != nil {
 		return err
 	}
 	lockedStatus, err := srv.Db.IsAccountLocked(user.ID)
@@ -600,9 +600,8 @@ func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 }
 
 // checkManageUser refuses action on a resident unless the Residents screen
-// allows it. An admin account needs the Admins screen, and no access the
-// caller doesn't hold: resetting its password would let the caller act as it.
-func (srv *Server) checkManageUser(claims *Claims, user *models.User, action permissions.Action) error {
+// allows it, and on an admin account unless the Admins screen does.
+func checkManageUser(claims *Claims, user *models.User, action permissions.Action) error {
 	if claims.Role == models.SystemAdmin {
 		return nil
 	}
@@ -614,13 +613,6 @@ func (srv *Server) checkManageUser(claims *Claims, user *models.User, action per
 	}
 	if !claims.can(permissions.SecurityUsers, action) {
 		return newPermissionDeniedError(permissions.SecurityUsers, action)
-	}
-	grants, _, err := srv.userPermissions(user)
-	if err != nil {
-		return newDatabaseServiceError(err)
-	}
-	if !models.HoldsAll(claims.Permissions, grants) {
-		return NewServiceError(errors.New("admin has more access than the caller"), http.StatusForbidden, "You can't manage an admin with more access than your own")
 	}
 	return nil
 }
@@ -646,25 +638,17 @@ func (srv *Server) givableGroups(claims *Claims, groupIDs []uint) (map[uint]bool
 	return givable, nil
 }
 
-// adminListRow is an admin in the admin list, their groups, and whether the
-// caller can manage them.
+// adminListRow is an admin in the admin list and their groups.
 type adminListRow struct {
 	models.User
-	Groups    []models.GroupName `json:"groups"`
-	CanManage bool               `json:"can_manage"`
+	Groups []models.GroupName `json:"groups"`
 }
 
-// manageableAdmins lists each admin's groups and marks the admins the caller
-// can manage: within reach, and with no access the caller lacks. See
-// canManage and checkManageAdmin.
-func (srv *Server) manageableAdmins(claims *Claims, admins []models.User) ([]adminListRow, error) {
+// adminsWithGroups lists each admin with their groups.
+func (srv *Server) adminsWithGroups(admins []models.User) ([]adminListRow, error) {
 	ids := make([]uint, len(admins))
 	for i, u := range admins {
 		ids[i] = u.ID
-	}
-	screens, err := srv.Db.UsersGroupScreens(ids)
-	if err != nil {
-		return nil, newDatabaseServiceError(err)
 	}
 	groups, err := srv.Db.UsersGroupNames(ids)
 	if err != nil {
@@ -676,8 +660,6 @@ func (srv *Server) manageableAdmins(claims *Claims, admins []models.User) ([]adm
 		rows[i] = adminListRow{
 			User:   *u,
 			Groups: append([]models.GroupName{}, groups[u.ID]...),
-			CanManage: claims.canManage(u) &&
-				(claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(screens[u.ID]))),
 		}
 	}
 	return rows, nil
@@ -1153,7 +1135,7 @@ func (srv *Server) handleDeactivateUser(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
-	if err := srv.checkManageUser(claims, user, permissions.Delete); err != nil {
+	if err := checkManageUser(claims, user, permissions.Delete); err != nil {
 		return err
 	}
 	if err := srv.deactivateUser(r.Context(), uint(id), claims.UserID); err != nil {
@@ -1244,7 +1226,7 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 	var failures []failedEntry
 	for i := range users {
 		user := &users[i]
-		if !claims.canManage(user) || srv.checkManageUser(claims, user, permissions.Edit) != nil {
+		if !claims.canManage(user) || checkManageUser(claims, user, permissions.Edit) != nil {
 			log.add("user_id", user.ID)
 			log.warn("bulk reset: caller not authorized for target role")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})
@@ -1397,7 +1379,7 @@ func (srv *Server) handleBulkDeleteUsers(w http.ResponseWriter, r *http.Request,
 	var successCount int
 	failures := reportMissingUserIDs(req.UserIDs, users)
 	for _, user := range users {
-		if !claims.canManage(&user) || srv.checkManageUser(claims, &user, permissions.Delete) != nil {
+		if !claims.canManage(&user) || checkManageUser(claims, &user, permissions.Delete) != nil {
 			log.add("user_id", user.ID)
 			log.warn("bulk delete: caller not authorized for target role")
 			failures = append(failures, bulkUserFailure{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to delete this user"})

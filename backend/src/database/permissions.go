@@ -55,27 +55,6 @@ func (db *DB) UserGroupScreens(userID uint) ([]models.PermissionGroupScreen, err
 	return rows, nil
 }
 
-// UsersGroupScreens is every screen row of every group each of these users is
-// in, by user id.
-func (db *DB) UsersGroupScreens(userIDs []uint) (map[uint][]models.PermissionGroupScreen, error) {
-	var rows []struct {
-		models.PermissionGroupScreen
-		UserID uint
-	}
-	if err := db.Model(&models.PermissionGroupScreen{}).
-		Select("permission_group_screens.*, gu.user_id").
-		Joins("JOIN permission_group_users gu ON gu.group_id = permission_group_screens.group_id").
-		Where("gu.user_id IN ?", userIDs).
-		Scan(&rows).Error; err != nil {
-		return nil, newGetRecordsDBError(err, "permission_group_screens")
-	}
-	byUser := make(map[uint][]models.PermissionGroupScreen, len(userIDs))
-	for _, row := range rows {
-		byUser[row.UserID] = append(byUser[row.UserID], row.PermissionGroupScreen)
-	}
-	return byUser, nil
-}
-
 // UsersGroupNames is the groups each of these users is in, by user id, in
 // name order.
 func (db *DB) UsersGroupNames(userIDs []uint) (map[uint][]models.GroupName, error) {

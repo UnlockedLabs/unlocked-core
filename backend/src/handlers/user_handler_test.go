@@ -517,31 +517,37 @@ func TestResidentScreensGovernResidents(t *testing.T) {
 	})
 }
 
-// No one but a system admin can manage an admin whose groups give them more
-// than the caller has: resetting that admin's password would let the caller
-// act as them.
-func TestAdminsWithMoreAccessAreOutOfReach(t *testing.T) {
+// An admin's groups don't put them out of reach: Edit and Delete on the
+// Admins screen manage an admin with more access than the caller. Giving or
+// taking away a group still needs its access.
+func TestAdminsWithMoreAccessAreInReach(t *testing.T) {
 	w := seedAdminsWorld(t)
-	boss := "/api/users/" + strconv.Itoa(int(w.boss.ID))
-	for _, rt := range []struct{ method, path string }{
-		{http.MethodPatch, boss},
-		{http.MethodPost, boss + "/student-password"},
-		{http.MethodPost, boss + "/deactivate"},
-		{http.MethodDelete, boss},
-		{http.MethodPut, boss + "/permission-groups"},
+	boss2 := createTestUser(t, w.srv, "bossadmin2", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Program Leads", map[permissions.Screen]permissions.Grant{permissions.Programs: {Add: true, Edit: true, Delete: true}}, boss2)
+	user := func(u *models.User) string { return "/api/users/" + strconv.Itoa(int(u.ID)) }
+	for _, rt := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPatch, user(w.boss), map[string]any{"name_first": "Changed"}},
+		{http.MethodPost, user(w.boss) + "/student-password", nil},
+		{http.MethodPut, user(w.boss) + "/permission-groups", map[string]any{"group_ids": []uint{w.coordsGroup, w.editorsGroup}}},
+		{http.MethodPost, user(w.boss) + "/deactivate", nil},
+		{http.MethodDelete, user(boss2), nil},
 	} {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
-			requireRefused(t, w.send(t, w.editor, rt.method, rt.path, map[string]any{"name_first": "Changed", "group_ids": []uint{}}), "")
+			requirePassed(t, w.send(t, w.editor, rt.method, rt.path, rt.body))
 		})
 	}
-	t.Run("bulk reset and delete skip them", func(t *testing.T) {
+	t.Run("a group the caller doesn't hold stays", func(t *testing.T) {
+		requireRefused(t, w.send(t, w.editor, http.MethodPut, user(w.boss)+"/permission-groups", map[string]any{"group_ids": []uint{w.editorsGroup}}), "")
+	})
+	t.Run("bulk reset and delete include them", func(t *testing.T) {
 		for _, path := range []string{"/api/users/bulk/reset-password", "/api/users/bulk/delete"} {
 			rec := w.send(t, w.editor, http.MethodPost, path, map[string]any{"user_ids": []uint{w.boss.ID}})
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Body.String(), `"reason":"not authorized to`, path)
+			assert.NotContains(t, rec.Body.String(), `"reason":"not authorized to`, path)
 		}
-		_, err := w.srv.Db.GetUserByID(w.boss.ID)
-		require.NoError(t, err, "not deleted")
 	})
 }
 
@@ -689,8 +695,8 @@ func TestSetAdminGroups(t *testing.T) {
 	}
 }
 
-// The Admins screen shows which groups the caller can give and which admins
-// they can manage, so it can lock the rest instead of failing on Save.
+// The Admins screen shows which groups the caller can give, so it can lock
+// the rest instead of failing on Save.
 func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 	w := seedAdminsWorld(t)
 	decode := func(t *testing.T, rec *httptest.ResponseRecorder, into any) {
@@ -727,33 +733,6 @@ func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 			assert.Equal(t, map[uint]bool{w.viewersGroup: true, w.editorsGroup: true, w.coordsGroup: true}, ours(givable(t, w.root, path)))
 		})
 	}
-
-	manageable := func(t *testing.T, by *models.User) map[uint]bool {
-		t.Helper()
-		var body struct {
-			Data []struct {
-				ID        uint `json:"id"`
-				CanManage bool `json:"can_manage"`
-			} `json:"data"`
-		}
-		decode(t, w.send(t, by, http.MethodGet, "/api/users?per_page=100&role=facility_admin", nil), &body)
-		got := map[uint]bool{}
-		for _, u := range body.Data {
-			got[u.ID] = u.CanManage
-		}
-		return got
-	}
-	t.Run("admins an institution's admin can manage", func(t *testing.T) {
-		got := manageable(t, w.editor)
-		assert.True(t, got[w.target.ID], "an admin with less access")
-		assert.True(t, got[w.editor.ID], "themself")
-		assert.False(t, got[w.boss.ID], "an admin with more access")
-	})
-	t.Run("admins an office admin can manage", func(t *testing.T) {
-		got := manageable(t, w.officeEditor)
-		assert.True(t, got[w.target.ID], "an admin at an institution")
-		assert.False(t, got[w.boss.ID], "an admin with more access")
-	})
 
 	t.Run("each admin's groups", func(t *testing.T) {
 		otherGroup := createGroupWith(t, w.srv, w.root, "Zone Readers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}}, w.target)
