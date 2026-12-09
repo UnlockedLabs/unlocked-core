@@ -160,14 +160,24 @@ export default function ProviderPlatformDetail() {
                 </div>
 
                 {error && (
-                    <p
+                    <div
                         role="alert"
-                        className="mb-4 rounded-md border border-destructive p-3 text-sm text-destructive"
+                        className="mb-4 flex items-center justify-between gap-3 rounded-md border border-destructive p-3 text-sm text-destructive"
                     >
-                        This platform&apos;s latest details couldn&apos;t be
-                        loaded. What&apos;s shown may be out of date; reload the
-                        page to try again.
-                    </p>
+                        <span>
+                            This platform&apos;s latest details couldn&apos;t be
+                            loaded. What&apos;s shown may be out of date.
+                        </span>
+                        {/* Retries without leaving the page, so unsaved
+                            setup edits stay. */}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void mutate()}
+                        >
+                            Retry
+                        </Button>
+                    </div>
                 )}
                 <PageHeader
                     title={provider.name}
