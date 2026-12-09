@@ -445,17 +445,14 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		DocID:      user.DocID,
 		FacilityID: user.FacilityID,
 	}
-	// Only admins who see every facility move users, and no one moves
-	// themselves.
-	if !claims.canSwitchFacility() || toUpdate.ID == claims.UserID {
+	// Only admins who see every facility move admins, and no one moves
+	// themselves. Residents move only by transfer, which also ends their
+	// enrollments.
+	if !claims.canSwitchFacility() || toUpdate.ID == claims.UserID || toUpdate.Role == models.Student {
 		user.FacilityID = toUpdate.FacilityID
 	}
 	if user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
-		check := srv.requireLocation
-		if toUpdate.Role == models.Student {
-			check = srv.requireInstitution
-		}
-		if err := check(user.FacilityID); err != nil {
+		if err := srv.requireLocation(user.FacilityID); err != nil {
 			return err
 		}
 	}

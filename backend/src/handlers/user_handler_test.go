@@ -211,16 +211,10 @@ func TestResidentsBelongToInstitutions(t *testing.T) {
 	srv := newTestingServer()
 	srv.register(srv.registerUserRoutes)
 	north := createTestFacility(t, srv, "North")
-	south := createTestFacility(t, srv, "South")
 	office := createAdminLocation(t, srv, "Central Office")
 	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
 	claims := Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation}
 	resident := createTestUser(t, srv, "northres", models.Student, north)
-	edited := func(facility uint) map[string]any {
-		return map[string]any{"username": resident.Username, "name_first": resident.NameFirst, "name_last": resident.NameLast,
-			"role": models.Student, "facility_id": facility, "doc_id": "3001"}
-	}
-
 	newResident := func(username, docID string, facility uint) map[string]any {
 		return map[string]any{"user": map[string]any{
 			"username": username, "name_first": "Pat", "name_last": "Lee", "role": models.Student, "facility_id": facility, "doc_id": docID,
@@ -239,8 +233,6 @@ func TestResidentsBelongToInstitutions(t *testing.T) {
 			[]models.ValidatedUserRow{{RowNumber: 1, FirstName: "Sam", LastName: "Ray", ResidentID: "1001", Username: "samnorth"}}, http.StatusOK},
 		{"bulk create at an A location", http.MethodPost, "/api/users/bulk/create?facility_id=" + strconv.Itoa(int(office)),
 			[]models.ValidatedUserRow{{RowNumber: 1, FirstName: "Sam", LastName: "Ray", ResidentID: "1002", Username: "samoffice"}}, http.StatusBadRequest},
-		{"edit onto an institution", http.MethodPatch, "/api/users/" + strconv.Itoa(int(resident.ID)), edited(south), http.StatusOK},
-		{"edit onto an A location", http.MethodPatch, "/api/users/" + strconv.Itoa(int(resident.ID)), edited(office), http.StatusBadRequest},
 		{"transfer to an A location", http.MethodPatch, "/api/users/resident-transfer",
 			map[string]int{"user_id": int(resident.ID), "trans_facility_id": int(office), "curr_facility_id": int(north)}, http.StatusBadRequest},
 	}
@@ -631,8 +623,9 @@ func TestCreateAdmin(t *testing.T) {
 	})
 }
 
-// Only an admin who sees every facility moves another user. No one moves
-// themselves, and a location that doesn't exist is refused.
+// Only an admin who sees every facility moves another admin. No one moves
+// themselves, residents move only by transfer, and a location that doesn't
+// exist is refused.
 func TestAdminLocationOnEdit(t *testing.T) {
 	w := seedAdminsWorld(t)
 	tests := []struct {
@@ -648,12 +641,17 @@ func TestAdminLocationOnEdit(t *testing.T) {
 		{"an A location's admin moves an admin to an A location", w.officeEditor, w.target2, w.office, http.StatusOK, w.office},
 		{"an A location's admin can't move themselves", w.officeEditor, w.officeEditor, w.north, http.StatusOK, w.office},
 		{"a system admin can't move themselves", w.root, w.root, w.south, http.StatusOK, w.north},
+		{"a resident moves only by transfer", w.root, w.resident, w.south, http.StatusOK, w.north},
 		{"a location that doesn't exist is refused", w.officeEditor, w.target, 99999, http.StatusBadRequest, w.south},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := "/api/users/" + strconv.Itoa(int(tt.target.ID))
-			rec := w.send(t, tt.by, http.MethodPatch, path, map[string]any{"name_first": "Moved", "facility_id": tt.facility})
+			body := map[string]any{"name_first": "Moved", "facility_id": tt.facility}
+			if tt.target.Role == models.Student {
+				body["doc_id"] = "R1"
+			}
+			rec := w.send(t, tt.by, http.MethodPatch, path, body)
 			require.Equal(t, tt.code, rec.Code, rec.Body.String())
 			stored, err := w.srv.Db.GetUserByID(tt.target.ID)
 			require.NoError(t, err)
