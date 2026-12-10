@@ -108,14 +108,15 @@ WHERE u.role = 'facility_admin'
   AND u.deleted_at IS NULL
 ON CONFLICT (group_id, user_id) DO NOTHING;
 
--- Two ready-made groups with full access: Super Users to every screen, and the
--- other to every screen but the user management ones. A site that already has
--- a group by either name keeps it as it is. A screen added later isn't in them
--- until it's given to them.
+-- Two ready-made groups with full access: one for admins at Central Office,
+-- with every screen, and one for admins at an institution, with every screen
+-- but the user management ones. A site that already has a group by either
+-- name keeps it as it is. A screen added later isn't in them until it's given
+-- to them.
 WITH created AS (
     INSERT INTO public.permission_groups (name, description) VALUES
-        ('Super Users', 'Full access to every screen, including user management'),
-        ('Super Users (No User Management)', 'Full access to every screen except Admins, User Groups, Group Permissions and Screens')
+        ('Central Office Super Users', 'Full access to every screen, including user management'),
+        ('Institution Super Users', 'Full access to every screen except Admins, User Groups, Group Permissions and Screens')
     ON CONFLICT ((LOWER(name))) DO NOTHING
     RETURNING id, name
 )
@@ -123,7 +124,7 @@ INSERT INTO public.permission_group_screens (group_id, screen_name, can_add, can
 SELECT c.id, s.name, true, true, true
 FROM created c
 CROSS JOIN public.permission_screens s
-WHERE c.name = 'Super Users' OR s.name NOT LIKE 'security\_%';
+WHERE c.name = 'Central Office Super Users' OR s.name NOT LIKE 'security\_%';
 
 -- Learning Platforms is off by default from now on. A facility that follows
 -- the default keeps it on: it gets its own setting first.
@@ -153,12 +154,12 @@ SET LOCAL lock_timeout = '5s';
 -- names stays.
 DELETE FROM public.permission_group_users WHERE group_id IN (
     SELECT id FROM public.permission_groups
-    WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL);
+    WHERE name IN ('Central Office Super Users', 'Institution Super Users') AND create_user_id IS NULL);
 DELETE FROM public.permission_group_screens WHERE group_id IN (
     SELECT id FROM public.permission_groups
-    WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL);
+    WHERE name IN ('Central Office Super Users', 'Institution Super Users') AND create_user_id IS NULL);
 DELETE FROM public.permission_groups
-WHERE name IN ('Super Users', 'Super Users (No User Management)') AND create_user_id IS NULL;
+WHERE name IN ('Central Office Super Users', 'Institution Super Users') AND create_user_id IS NULL;
 
 DELETE FROM public.permission_group_screens WHERE screen_name LIKE 'security\_%' OR screen_name IN (
     'program_costs', 'program_insights', 'facilities', 'residents', 'resident_profile',
