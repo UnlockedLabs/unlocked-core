@@ -434,8 +434,8 @@ func seedUserWorld(t *testing.T) permissionWorld {
 }
 
 // No one can create a user with more access than their own, since a system
-// admin isn't limited by permissions. Other admins add residents and facility
-// admins; where those work and their groups set what they can do.
+// admin isn't limited by permissions. Admins add residents, and those who see
+// every facility add facility admins too.
 func TestCreateUserRoles(t *testing.T) {
 	w := seedUserWorld(t)
 	staff := w.createGroup(t, "Staff")
@@ -445,7 +445,7 @@ func TestCreateUserRoles(t *testing.T) {
 	}{
 		{w.sysAdmin, []models.UserRole{models.Student, models.FacilityAdmin, models.DepartmentAdmin, models.SystemAdmin}},
 		{w.deptAdmin, []models.UserRole{models.Student, models.FacilityAdmin}},
-		{w.facAdmin, []models.UserRole{models.Student, models.FacilityAdmin}},
+		{w.facAdmin, []models.UserRole{models.Student}},
 	}
 	n := 0
 	for _, tt := range tests {

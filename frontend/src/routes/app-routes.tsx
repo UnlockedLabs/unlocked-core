@@ -46,6 +46,55 @@ const deptAdminRoutes = declareAuthenticatedRoutes(
             },
             element: <FacilityManagement />,
             errorElement: <Error />
+        },
+        // User management is for admins who see every facility, as the Admins
+        // link is. Each page also needs its screen's grant.
+        {
+            path: 'admins',
+            element: <AdminManagement />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Admins',
+                permission: {
+                    screen: 'security_users',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-groups',
+            element: <PermissionGroups />,
+            errorElement: <Error />,
+            handle: {
+                title: 'User Groups',
+                permission: USER_GROUPS_PERMISSION
+            }
+        },
+        {
+            path: 'permission-groups/:id',
+            element: <PermissionGroupScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Group Permissions',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_group_permissions',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-screens',
+            element: <PermissionScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Screens',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_screens',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         }
     ],
     [UserRole.SystemAdmin, UserRole.DepartmentAdmin]
@@ -110,54 +159,6 @@ const adminRoutes = declareAuthenticatedRoutes(
                 path: ['residents'],
                 permission: {
                     screen: 'resident_profile',
-                    action: 'view'
-                } satisfies RoutePermission
-            }
-        },
-        // User management: each page needs its screen's grant.
-        {
-            path: 'admins',
-            element: <AdminManagement />,
-            errorElement: <Error />,
-            handle: {
-                title: 'Admins',
-                permission: {
-                    screen: 'security_users',
-                    action: 'view'
-                } satisfies RoutePermission
-            }
-        },
-        {
-            path: 'permission-groups',
-            element: <PermissionGroups />,
-            errorElement: <Error />,
-            handle: {
-                title: 'User Groups',
-                permission: USER_GROUPS_PERMISSION
-            }
-        },
-        {
-            path: 'permission-groups/:id',
-            element: <PermissionGroupScreens />,
-            errorElement: <Error />,
-            handle: {
-                title: 'Group Permissions',
-                path: ['permission-groups'],
-                permission: {
-                    screen: 'security_group_permissions',
-                    action: 'view'
-                } satisfies RoutePermission
-            }
-        },
-        {
-            path: 'permission-screens',
-            element: <PermissionScreens />,
-            errorElement: <Error />,
-            handle: {
-                title: 'Screens',
-                path: ['permission-groups'],
-                permission: {
-                    screen: 'security_screens',
                     action: 'view'
                 } satisfies RoutePermission
             }

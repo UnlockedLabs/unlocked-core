@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import useSWR from 'swr';
 import { AlertCircle, X } from 'lucide-react';
 import API from '@/api/api';
-import { hasPermission, useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, hasPermission, useAuth } from '@/auth/useAuth';
 import { FormModal } from '@/components/shared';
 import { AddInstructorDialog } from '@/components/programs/AddInstructorDialog';
 import { Button } from '@/components/ui/button';
@@ -225,9 +225,11 @@ export function EditClassModal({
     const [conflicts, setConflicts] = useState<RoomConflict[]>([]);
     const [showAddRoom, setShowAddRoom] = useState(false);
     const [showAddInstructor, setShowAddInstructor] = useState(false);
-    // An instructor is an admin account, so adding one needs Add on Admins.
+    // An instructor is an admin account, so only admins who see every
+    // facility add one, and they need Add on Admins.
     const canAddInstructor =
         !!user &&
+        canSwitchFacility(user) &&
         hasPermission(user, { screen: 'security_users', action: 'add' });
     // A room is added like a class, with Add on Classes.
     const canAddRoom =

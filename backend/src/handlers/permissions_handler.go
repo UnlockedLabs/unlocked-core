@@ -433,6 +433,9 @@ func (srv *Server) handleSetUserPermissionGroups(w http.ResponseWriter, r *http.
 	slices.Sort(req.GroupIDs)
 	groupIDs := slices.Compact(req.GroupIDs)
 	log.add("group_ids", groupIDs)
+	if len(groupIDs) == 0 {
+		return newBadRequestServiceError(errors.New("no groups"), "Choose at least one group")
+	}
 	current, err := srv.Db.UserPermissionGroups(id)
 	if err != nil {
 		return newDatabaseServiceError(err)
