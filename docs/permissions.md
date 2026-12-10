@@ -17,6 +17,14 @@ Programs gets the user's claims from core on every request, so changes take effe
 
 `Claims.Can` returns true when the screen's switch is off, or when the user is a system admin or resident. **Because residents always pass, it can't protect one resident's information from another.** Check that separately.
 
+## Locations and admins
+
+- Every facility is a location: an **institution** (`I`) or an **Admin location** (`A`). Central Office is the only Admin location. Every facility added is an institution, and the type can't be changed in the app.
+- Admins at an Admin location, and system admins, see every facility. An institution's admins see only their own.
+- Residents, programs and classes belong to institutions only.
+- Only admins at an Admin location, and system admins, add admins. They need **Add** on Admins and must choose at least one group. Institution admins don't get the Admins link or its pages.
+- No one can give or take away a group with permissions they don't hold themselves, or change their own groups. Every admin keeps at least one group.
+
 ## Decide if you need a new screen
 
 **A new page doesn't always need a new screen.** A screen is something admins need to grant separately, and it can cover several pages.
@@ -63,7 +71,7 @@ After the new contracts version is released, update it in core's `backend`, `bac
 
 ### 2. Core: let admins add it
 
-**You don't need a migration to add the screen.** Once core is running the new contracts version, a system admin can add it:
+**You don't need a migration to add the screen.** Once core is running the new contracts version, a system admin, or anyone with **Add** on Screens, can add it:
 
 1. Go to **Admins > User Groups > Screens** and click **Add Screen**.
 2. Choose the screen. Its name fills in automatically, and you can change it.
@@ -71,9 +79,9 @@ After the new contracts version is released, update it in core's `backend`, `bac
 
 The list comes from `permissions.All`, minus the screens that have already been added. The server checks the choice too, so no one can add a made-up name. If nothing is left to add, the button is disabled. Screens can't be deleted in the app.
 
-A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, department and facility admins will lose that access.
+A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, the admins who use it today will lose that access.
 
-**New admins start in no group.** The migration put the department and facility admins that existed then in Program Coordinators, if Program Tracking was on at their facility. Anyone it left out, and anyone added since, has no groups until a system admin gives them some in **Edit Admin**. Only system admins see Groups in Add Admin. **Before turning a screen on, make sure every admin is in a group**, or they'll lose access to it.
+**Every admin is in at least one group.** The migration put every admin that existed then in Program Coordinators, and Add Admin and Edit Admin require a group. **Before turning a screen on, make sure every group that needs it has it**, or its members will lose access.
 
 ### 3. Feature service: protect every route
 
@@ -88,7 +96,7 @@ In Programs, give each route a `Screen` and `Action` in `internal/handlers/handl
 
 Keep the role, facility and resident checks too. Programs won't start if a route has a missing or unknown screen or action.
 
-**Right now, only Programs checks permissions on its routes.** To use them in core or another service, add the same kind of check there first, including the `403` response. Send the refused `screen` and `action`, because the frontend needs them for its message:
+**Core, Programs, Open Content, Learning Record and Provider Platforms check permissions on their routes.** Core wraps a route in `withPermission`, and the others give it a `Screen` and `Action` as above. A new service needs the same kind of check first, including the `403` response. Send the refused `screen` and `action`, because the frontend needs them for its message:
 
 ```json
 {
