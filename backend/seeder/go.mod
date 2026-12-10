@@ -3,7 +3,7 @@ module seeder
 go 1.26.11
 
 require (
-	github.com/UnlockedLabs/unlocked-contracts v0.6.1-0.20261209221020-5f194747d6b9
+	github.com/UnlockedLabs/unlocked-contracts v0.7.0
 	github.com/UnlockedLabs/unlocked-core/backend v0.0.0
 	github.com/go-faker/faker/v4 v4.6.0
 	github.com/joho/godotenv v1.5.1
