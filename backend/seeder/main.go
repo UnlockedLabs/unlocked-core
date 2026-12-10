@@ -15,6 +15,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/module"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/registry"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/go-faker/faker/v4"
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
@@ -97,7 +98,42 @@ func seedTestData(db *gorm.DB) {
 		// them for real. Link users by hand against a live provider instead.
 	}
 	createUserSessionActivity(db, users)
+	seedReadOnlyGroup(db)
 	seedAdmins(db, testServer)
+}
+
+const readOnlyGroup = "Read Only"
+
+// readOnlyScreens are the screens the Read Only group can view. It leaves out
+// reports, insights, costs and the screens that manage groups.
+var readOnlyScreens = []permissions.Screen{
+	permissions.Programs, permissions.Classes, permissions.Schedule, permissions.Enrollments, permissions.Attendance,
+	permissions.SecurityUsers, permissions.Facilities, permissions.Residents, permissions.ResidentProfile,
+	permissions.KnowledgeCenter, permissions.KnowledgeCenterInsights, permissions.LearningPlatforms,
+}
+
+// seedReadOnlyGroup adds the Read Only group, which can view readOnlyScreens
+// and change nothing. A group that already exists is left alone.
+func seedReadOnlyGroup(db *gorm.DB) {
+	var existing int64
+	if err := db.Model(&models.PermissionGroup{}).Where("name = ?", readOnlyGroup).Count(&existing).Error; err != nil {
+		log.Fatalf("Failed to look up group %s: %v", readOnlyGroup, err)
+	}
+	if existing > 0 {
+		log.Printf("Group %s already exists", readOnlyGroup)
+		return
+	}
+	description := "View only, on every page but reports, insights, costs and group management"
+	group := models.PermissionGroup{Name: readOnlyGroup, Description: &description}
+	log.Printf("Creating group %s", group.Name)
+	if err := db.Create(&group).Error; err != nil {
+		log.Fatalf("Failed to create group %s: %v", group.Name, err)
+	}
+	for _, screen := range readOnlyScreens {
+		if err := db.Create(&models.PermissionGroupScreen{GroupID: group.ID, ScreenName: screen}).Error; err != nil {
+			log.Fatalf("Failed to let %s view %s: %v", group.Name, screen, err)
+		}
+	}
 }
 
 // sampleAdmin is an admin the seeder adds, named as in the developer test guide.
@@ -111,11 +147,16 @@ var sampleAdmins = []sampleAdmin{
 	{"office.super3", "Central Office", "Central Office Super Users"},
 	{"office.super4", "Central Office", "Central Office Super Users"},
 	{"office.super5", "Central Office", "Central Office Super Users"},
+	{"office.coord", "Central Office", "Program Coordinators"},
+	{"office.viewer", "Central Office", readOnlyGroup},
 	{"bcf.super1", "BCF", "Institution Super Users"},
 	{"bcf.super2", "BCF", "Institution Super Users"},
 	{"bcf.super3", "BCF", "Institution Super Users"},
+	{"bcf.coord", "BCF", "Program Coordinators"},
+	{"bcf.viewer", "BCF", readOnlyGroup},
 	{"potosi.super1", "Potosi Correctional Facility", "Institution Super Users"},
 	{"potosi.super2", "Potosi Correctional Facility", "Institution Super Users"},
+	{"potosi.coord", "Potosi Correctional Facility", "Program Coordinators"},
 }
 
 // seedAdmins adds the sample admins, each in their group, with the password
