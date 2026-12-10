@@ -106,16 +106,16 @@ type sampleAdmin struct {
 }
 
 var sampleAdmins = []sampleAdmin{
-	{"office.super1", "Central Office", "Super Users"},
-	{"office.super2", "Central Office", "Super Users"},
-	{"office.super3", "Central Office", "Super Users"},
-	{"office.super4", "Central Office", "Super Users"},
-	{"office.super5", "Central Office", "Super Users"},
-	{"bcf.super1", "BCF", "Super Users (No User Management)"},
-	{"bcf.super2", "BCF", "Super Users (No User Management)"},
-	{"bcf.super3", "BCF", "Super Users (No User Management)"},
-	{"potosi.super1", "Potosi Correctional Facility", "Super Users (No User Management)"},
-	{"potosi.super2", "Potosi Correctional Facility", "Super Users (No User Management)"},
+	{"office.super1", "Central Office", "Central Office Super Users"},
+	{"office.super2", "Central Office", "Central Office Super Users"},
+	{"office.super3", "Central Office", "Central Office Super Users"},
+	{"office.super4", "Central Office", "Central Office Super Users"},
+	{"office.super5", "Central Office", "Central Office Super Users"},
+	{"bcf.super1", "BCF", "Institution Super Users"},
+	{"bcf.super2", "BCF", "Institution Super Users"},
+	{"bcf.super3", "BCF", "Institution Super Users"},
+	{"potosi.super1", "Potosi Correctional Facility", "Institution Super Users"},
+	{"potosi.super2", "Potosi Correctional Facility", "Institution Super Users"},
 }
 
 // seedAdmins adds the sample admins, each in their group, with the password
