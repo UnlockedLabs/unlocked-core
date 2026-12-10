@@ -208,12 +208,11 @@ func (db *DB) UpsertFacilityFeatureFlag(args *models.QueryContext, facilityID ui
 }
 
 // ApplyFacilityFeaturesToAll copies the source facility's effective value for every
-// feature (top-level and sub) to every other facility, in one transaction.
+// feature (top-level and sub) to every other institution, in one transaction.
 func (db *DB) ApplyFacilityFeaturesToAll(args *models.QueryContext, sourceFacilityID uint) error {
 	// An unknown source facility has no override rows, so its effective set would
-	// resolve to the untouched statewide defaults, and every real facility would
-	// then match the `id != source` target filter below — silently resetting every
-	// facility in the system. Reject it before anything is written.
+	// resolve to the untouched statewide defaults, and every institution would
+	// silently be reset to them. Reject it before anything is written.
 	var sourceExists bool
 	if err := db.WithContext(args.Ctx).Model(&models.Facility{}).
 		Select("count(*) > 0").Where("id = ?", sourceFacilityID).Find(&sourceExists).Error; err != nil {
@@ -234,7 +233,7 @@ func (db *DB) ApplyFacilityFeaturesToAll(args *models.QueryContext, sourceFacili
 
 	var facilityIDs []uint
 	if err := db.WithContext(args.Ctx).Model(&models.Facility{}).
-		Where("id != ?", sourceFacilityID).Pluck("id", &facilityIDs).Error; err != nil {
+		Where("id != ? AND location_type = ?", sourceFacilityID, models.Institution).Pluck("id", &facilityIDs).Error; err != nil {
 		return newGetRecordsDBError(err, "facilities")
 	}
 	if len(facilityIDs) == 0 {
