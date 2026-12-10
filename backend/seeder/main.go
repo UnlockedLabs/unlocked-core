@@ -105,7 +105,8 @@ func seedTestData(db *gorm.DB) {
 const readOnlyGroup = "Read Only"
 
 // readOnlyScreens are the screens the Read Only group can view. It leaves out
-// reports, insights, costs and the screens that manage groups.
+// reports, Program and Platform Insights, costs and the screens that manage
+// groups.
 var readOnlyScreens = []permissions.Screen{
 	permissions.Programs, permissions.Classes, permissions.Schedule, permissions.Enrollments, permissions.Attendance,
 	permissions.SecurityUsers, permissions.Facilities, permissions.Residents, permissions.ResidentProfile,
@@ -123,7 +124,7 @@ func seedReadOnlyGroup(db *gorm.DB) {
 		log.Printf("Group %s already exists", readOnlyGroup)
 		return
 	}
-	description := "View only, on every page but reports, insights, costs and group management"
+	description := "View only, on every page but reports, Program and Platform Insights, costs and group management"
 	group := models.PermissionGroup{Name: readOnlyGroup, Description: &description}
 	log.Printf("Creating group %s", group.Name)
 	if err := db.Create(&group).Error; err != nil {

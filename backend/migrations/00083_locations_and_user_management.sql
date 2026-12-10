@@ -23,8 +23,8 @@ WHERE deleted_at IS NULL
 ORDER BY id
 LIMIT 1;
 
--- Central Office has every feature that is on at any institution, so moving
--- doesn't take away anything a department admin had.
+-- Central Office's own settings start as every feature that is on at any
+-- institution, which is what its admins get.
 INSERT INTO public.facility_feature_flags (facility_id, feature_flag_id, enabled, created_at, updated_at)
 SELECT o.id, ff.id, bool_or(COALESCE(ffo.enabled, ff.default_enabled)), now(), now()
 FROM public.facilities o
@@ -97,9 +97,11 @@ INSERT INTO public.permission_screens (name, title, description) VALUES
     ('learning_platforms', 'Learning Platforms', 'Learning platforms, their sign-in clients and user accounts'),
     ('platform_insights', 'Platform Insights', 'Logins and engagement across every feature');
 
--- Every admin manages admins today, but only those whose facility has Program
--- Tracking on joined Program Coordinators, so the rest join it now. It stays
--- on Down: no one can tell them apart from members added since.
+-- Every admin can change the admins at their own facility today, and
+-- department admins can add them too. Program Coordinators keeps that, but
+-- only admins whose facility has Program Tracking on joined it, so the rest
+-- join it now. It stays on Down: no one can tell them apart from members
+-- added since.
 INSERT INTO public.permission_group_users (group_id, user_id)
 SELECT g.id, u.id
 FROM public.users u
