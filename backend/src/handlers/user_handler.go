@@ -586,12 +586,15 @@ func userSeesAllFacilities(user *models.User) bool {
 }
 
 // canCreateUser reports whether currentUser may create a user with this role.
-// No one can create a user with more access than their own. Admins are added
-// as facility admins; where they work and their groups set what they can do.
+// No one can create a user with more access than their own, and only admins
+// who see every facility add admins. Admins are added as facility admins;
+// where they work and their groups set what they can do.
 func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 	switch role {
-	case models.Student, models.FacilityAdmin:
+	case models.Student:
 		return currentUser.isAdmin()
+	case models.FacilityAdmin:
+		return currentUser.canSwitchFacility()
 	case models.DepartmentAdmin, models.SystemAdmin:
 		return currentUser.Role == models.SystemAdmin
 	default:
@@ -1228,7 +1231,7 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 		user := &users[i]
 		if !claims.canManage(user) || checkManageUser(claims, user, permissions.Edit) != nil {
 			log.add("user_id", user.ID)
-			log.warn("bulk reset: caller not authorized for target role")
+			log.warn("bulk reset: caller can't reset this user's password")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})
 			continue
 		}
@@ -1381,7 +1384,7 @@ func (srv *Server) handleBulkDeleteUsers(w http.ResponseWriter, r *http.Request,
 	for _, user := range users {
 		if !claims.canManage(&user) || checkManageUser(claims, &user, permissions.Delete) != nil {
 			log.add("user_id", user.ID)
-			log.warn("bulk delete: caller not authorized for target role")
+			log.warn("bulk delete: caller can't delete this user")
 			failures = append(failures, bulkUserFailure{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to delete this user"})
 			continue
 		}

@@ -36,6 +36,7 @@ export const VMSG = {
         `${label} must be at least ${n} characters`,
     selectOne: (label: string) => `Select at least one ${label}`,
     selectField: (label: string) => `Please select ${label}`,
+    oneGroup: 'Choose at least one group',
     passwordLength: 'Password must be at least 8 characters',
     passwordNumber: 'Password must include at least one number',
     passwordsMatch: 'Passwords do not match'
@@ -134,7 +135,7 @@ export const buildAdminAddSchema = (canSelectFacility: boolean) =>
             name_last: requiredString('Last name'),
             username: requiredString('Username'),
             facility_id: z.string().optional(),
-            group_ids: z.array(z.number()).min(1, 'Choose at least one group')
+            group_ids: z.array(z.number()).min(1, VMSG.oneGroup)
         })
         .superRefine((data, ctx) => {
             if (canSelectFacility && !data.facility_id) {
@@ -179,7 +180,7 @@ export const addInstructorSchema = z.object({
     name_first: requiredString('First name'),
     name_last: requiredString('Last name'),
     username: requiredString('Username'),
-    group_ids: z.array(z.number()).min(1, 'Choose at least one group')
+    group_ids: z.array(z.number()).min(1, VMSG.oneGroup)
 });
 
 export type AddInstructorInput = z.infer<typeof addInstructorSchema>;

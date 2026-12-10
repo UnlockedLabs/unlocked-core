@@ -79,7 +79,8 @@ import {
     buildAdminAddSchema,
     buildAdminEditSchema,
     AdminAddInput,
-    AdminEditInput
+    AdminEditInput,
+    VMSG
 } from '@/lib/validation';
 import { Pagination } from '@/components/Pagination';
 
@@ -188,7 +189,8 @@ export default function AdminManagement() {
     // an admin's record opens read-only.
     const can = (action: 'add' | 'edit' | 'delete') =>
         !!user && hasPermission(user, { screen: 'security_users', action });
-    const canAdd = can('add');
+    // Only admins who see every facility add admins.
+    const canAdd = canSwitchFac && can('add');
     const canEdit = can('edit');
     const canDelete = can('delete');
 
@@ -253,6 +255,8 @@ export default function AdminManagement() {
     // An admin's groups are ticked when adding or editing them. No one changes
     // their own, and system admins aren't in groups.
     const [editGroupIds, setEditGroupIds] = useState<number[] | null>(null);
+    // As in Add Admin, an admin keeps at least one group.
+    const noEditGroups = editGroupIds !== null && editGroupIds.length === 0;
     const showEditGroups =
         !!selectedAdmin &&
         selectedAdmin.id !== user?.id &&
@@ -327,11 +331,11 @@ export default function AdminManagement() {
     const admins = data?.data ?? [];
     const totalItems = data?.meta?.total ?? 0;
 
-    // Per-role counts can't come from the paginated fetch, and the API doesn't
-    // filter by a target role server-side. Fetch the full admin set just for the
+    // The count of admins at an Admin location can't come from the paginated
+    // fetch, and the API doesn't count it. Fetch the full admin set just for the
     // stat cards. Admin counts are small in practice.
-    // TODO: per_page=500 is a hard ceiling; deptAdminCount/facilityAdminCount
-    // will undercount past 500 admins. Replace with a dedicated
+    // TODO: per_page=500 is a hard ceiling; adminLocationCount will undercount
+    // past 500 admins. Replace with a dedicated
     // /api/users/admin-stats endpoint (mirrors /api/users/stats for residents).
     const statsUrl = useMemo(() => {
         if (!user) return null;
@@ -466,7 +470,7 @@ export default function AdminManagement() {
     };
 
     const handleEditAdmin = async (data: AdminEditInput) => {
-        if (!selectedAdmin) return;
+        if (!selectedAdmin || noEditGroups) return;
         const payload = {
             name_first: data.name_first,
             name_last: data.name_last,
@@ -714,7 +718,7 @@ export default function AdminManagement() {
                                     <ArrowUpDown className="size-4" />
                                 </div>
                             </TableHead>
-                            <TableHead>Groups</TableHead>
+                            <TableHead>User Groups</TableHead>
                             <TableHead
                                 className="cursor-pointer"
                                 onClick={() => toggleSort('facility')}
@@ -1178,13 +1182,20 @@ export default function AdminManagement() {
                                 />
                             )}
                             {showEditGroups && (
-                                <UserGroupsField
-                                    groups={userGroupsResp?.data ?? []}
-                                    selected={editGroupIds ?? savedGroupIds}
-                                    onChange={setEditGroupIds}
-                                    isLoading={userGroupsLoading}
-                                    disabled={readOnly}
-                                />
+                                <div className="grid gap-2">
+                                    <UserGroupsField
+                                        groups={userGroupsResp?.data ?? []}
+                                        selected={editGroupIds ?? savedGroupIds}
+                                        onChange={setEditGroupIds}
+                                        isLoading={userGroupsLoading}
+                                        disabled={readOnly}
+                                    />
+                                    {noEditGroups && (
+                                        <p className="text-sm text-destructive">
+                                            {VMSG.oneGroup}
+                                        </p>
+                                    )}
+                                </div>
                             )}
                         </div>
                         <DialogFooter>

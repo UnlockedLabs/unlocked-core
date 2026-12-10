@@ -551,11 +551,13 @@ func TestAdminsWithMoreAccessAreInReach(t *testing.T) {
 	})
 }
 
-// Adding an admin needs Add on the Admins screen and at least one group, and
-// an admin can only give groups whose grants they hold themselves. An admin
-// at an institution adds admins there; one at an A location chooses where.
+// Adding an admin needs an A location, Add on the Admins screen and at least
+// one group, and an admin can only give groups whose grants they hold
+// themselves. The new admin can use what their groups allow straight away.
 func TestCreateAdmin(t *testing.T) {
 	w := seedAdminsWorld(t)
+	officeViewer := createTestUser(t, w.srv, "officeviewer", models.FacilityAdmin, w.office)
+	createGroupWith(t, w.srv, w.root, "Office Viewers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}}, officeViewer)
 	n := 0
 	newAdmin := func(facility uint, groups ...uint) map[string]any {
 		n++
@@ -589,38 +591,43 @@ func TestCreateAdmin(t *testing.T) {
 		}
 		return ids
 	}
+	notCreated := func(t *testing.T) {
+		t.Helper()
+		_, err := w.srv.Db.GetUserByUsername("newadmin" + strconv.Itoa(n))
+		require.Error(t, err, "not created")
+	}
 
+	t.Run("an institution's admin can't add admins, even with Add", func(t *testing.T) {
+		requireRefused(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), "")
+		notCreated(t)
+	})
 	t.Run("View can't add", func(t *testing.T) {
-		requireRefused(t, w.send(t, w.viewer, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), permissions.Add)
+		requireRefused(t, w.send(t, officeViewer, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), permissions.Add)
 	})
 	t.Run("a group is required", func(t *testing.T) {
-		rec := w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north))
+		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	})
 	t.Run("an unknown group is refused", func(t *testing.T) {
-		rec := w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, 99999))
+		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north, 99999))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	})
 	t.Run("a group with more access is refused", func(t *testing.T) {
-		requireRefused(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, w.coordsGroup)), "")
-	})
-	t.Run("Add creates the admin in the groups at the caller's institution", func(t *testing.T) {
-		u := created(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.south, w.viewersGroup)))
-		assert.Equal(t, models.FacilityAdmin, u.Role)
-		assert.Equal(t, w.north, u.FacilityID, "an institution's admin adds admins at their own institution")
-		assert.Equal(t, []uint{w.viewersGroup}, memberOf(t, u))
+		requireRefused(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north, w.coordsGroup)), "")
 	})
 	t.Run("an A location's admin chooses the location, A included", func(t *testing.T) {
 		u := created(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.office, w.editorsGroup)))
 		assert.Equal(t, w.office, u.FacilityID)
 		u = created(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.south, w.viewersGroup)))
+		assert.Equal(t, models.FacilityAdmin, u.Role)
 		assert.Equal(t, w.south, u.FacilityID)
+		assert.Equal(t, []uint{w.viewersGroup}, memberOf(t, u))
+		requirePassed(t, w.send(t, u, http.MethodGet, "/api/users?role=facility_admin", nil))
 	})
 	t.Run("a location that doesn't exist is refused", func(t *testing.T) {
 		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(99999, w.viewersGroup))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-		_, err := w.srv.Db.GetUserByUsername("newadmin" + strconv.Itoa(n))
-		require.Error(t, err, "not created")
+		notCreated(t)
 	})
 	t.Run("no one adds a department admin", func(t *testing.T) {
 		body := newAdmin(w.north, w.viewersGroup)
@@ -686,6 +693,7 @@ func TestSetAdminGroups(t *testing.T) {
 		{"no one changes their own", w.editor, w.editor, set(w.editorsGroup, w.viewersGroup), http.StatusForbidden},
 		{"residents aren't in groups", w.editor, w.resident, set(w.viewersGroup), http.StatusBadRequest},
 		{"an unknown group is refused", w.editor, w.target2, set(99999), http.StatusBadRequest},
+		{"an admin keeps at least one group", w.editor, w.target2, set(), http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
