@@ -90,14 +90,10 @@ function getTimezoneLabel(tz: string): string {
 
 const DEFAULT_TIMEZONE = 'America/New_York';
 
-const LOCATION_TYPES: { value: LocationType; label: string }[] = [
-    { value: 'I', label: 'Institution' },
-    { value: 'A', label: 'Admin' }
-];
-
-function getLocationTypeLabel(type: LocationType): string {
-    return LOCATION_TYPES.find((t) => t.value === type)?.label ?? type;
-}
+const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
+    I: 'Institution',
+    A: 'Admin'
+};
 
 const EMPTY_FACILITY: FacilityInput = {
     name: '',
@@ -374,9 +370,11 @@ export default function FacilityManagement() {
                                             {facility.name}
                                         </TableCell>
                                         <TableCell className="text-sm text-gray-600">
-                                            {getLocationTypeLabel(
-                                                facility.location_type
-                                            )}
+                                            {
+                                                LOCATION_TYPE_LABELS[
+                                                    facility.location_type
+                                                ]
+                                            }
                                         </TableCell>
                                         <TableCell className="text-sm text-gray-600">
                                             {getTimezoneLabel(
