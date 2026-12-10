@@ -191,8 +191,7 @@ export type AddInstructorInput = z.infer<typeof addInstructorSchema>;
 /** Add/Edit Facility (shared). `timezone` is a required Radix Select string. */
 export const facilitySchema = z.object({
     name: requiredString('Facility name'),
-    timezone: requiredString('Timezone'),
-    location_type: z.enum(['I', 'A'])
+    timezone: requiredString('Timezone')
 });
 
 export type FacilityInput = z.infer<typeof facilitySchema>;

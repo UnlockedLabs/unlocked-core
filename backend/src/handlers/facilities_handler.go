@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -93,10 +92,9 @@ func (srv *Server) handleCreateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
-	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if facility.LocationType == models.AdminLocation && claims.Role != models.SystemAdmin {
-		return newLocationTypeForbiddenError()
-	}
+	// A facility's type can't be chosen: Central Office is the only Admin
+	// location, and every facility added is an institution.
+	facility.LocationType = models.Institution
 	err = srv.WithUserContext(r).CreateFacility(&facility)
 	if err != nil {
 		log.add("facility_name", facility.Name)
@@ -116,46 +114,14 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
-	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if facility.LocationType != "" && claims.Role != models.SystemAdmin {
-		current, err := srv.Db.GetFacilityByID(id)
-		if err != nil {
-			return newDatabaseServiceError(err)
-		}
-		if facility.LocationType != current.LocationType {
-			return newLocationTypeForbiddenError()
-		}
-	}
-	if facility.LocationType == models.AdminLocation {
-		if err := srv.checkCanBeAdminLocation(r.Context(), uint(id)); err != nil {
-			return err
-		}
-	}
-	if facility.LocationType == models.Institution {
-		current, err := srv.Db.GetFacilityByID(id)
-		if err != nil {
-			return newDatabaseServiceError(err)
-		}
-		last, err := srv.isLastAdminLocation(current)
-		if err != nil {
-			return err
-		}
-		if last {
-			return newBadRequestServiceError(nil, "The last Admin location can't become an institution")
-		}
-	}
+	// A facility's type can't be changed. The update leaves out empty fields.
+	facility.LocationType = ""
 	err = srv.WithUserContext(r).UpdateFacility(&facility, uint(id))
 	if err != nil {
 		log.add("facilityName", facility.Name)
 		return newDatabaseServiceError(err)
 	}
 	return writeJsonResponse(w, http.StatusOK, "facility updated successfully")
-}
-
-// newLocationTypeForbiddenError refuses an admin other than a system admin who
-// tries to choose a location's type: an A location sees every facility.
-func newLocationTypeForbiddenError() error {
-	return NewServiceError(errors.New("only system admins set location types"), http.StatusForbidden, "Only system admins can choose a location's type")
 }
 
 // isLastAdminLocation is whether f is the only A location left. Admins who see
@@ -169,25 +135,6 @@ func (srv *Server) isLastAdminLocation(f *models.Facility) (bool, error) {
 		return false, newDatabaseServiceError(err)
 	}
 	return count == 1, nil
-}
-
-// checkCanBeAdminLocation refuses making a facility an A location while
-// residents, programs or classes belong to it: they belong to institutions,
-// and every admin at an A location sees every facility.
-func (srv *Server) checkCanBeAdminLocation(ctx context.Context, id uint) error {
-	stats, err := srv.Db.GetUserStats(ctx, &id)
-	if err != nil {
-		return newDatabaseServiceError(err)
-	}
-	progs, err := srv.programs.FacilityPrograms(ctx, []uint{id})
-	if err != nil {
-		return newDatabaseServiceError(database.NewDBError(err, "error getting facility programs"))
-	}
-	p := progs[id]
-	if stats.Total > 0 || p.Programs > 0 || p.Classes > 0 || p.Rooms > 0 {
-		return newBadRequestServiceError(nil, "A location with residents, programs, classes or rooms must be an institution")
-	}
-	return nil
 }
 
 /**

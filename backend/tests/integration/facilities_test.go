@@ -8,7 +8,6 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/handlers"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
-	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,8 +93,8 @@ func TestUpdateFacilityHandler(t *testing.T) {
 }
 
 // Residents, programs and classes belong to institutions, so lists leave out A
-// locations unless they ask for every location, and a location in use can't
-// become one. Only system admins choose a location's type.
+// locations unless they ask for every location. A location's type can't be
+// chosen or changed: every facility added is an institution.
 func TestFacilityLocationTypes(t *testing.T) {
 	env = SetupTestEnv(t)
 	defer env.CleanupTestEnv()
@@ -108,11 +107,6 @@ func TestFacilityLocationTypes(t *testing.T) {
 	require.NoError(t, err)
 	_, err = env.CreateTestUser("northres", models.Student, withResidents.ID, "N1")
 	require.NoError(t, err)
-	withPrograms, err := env.CreateTestFacility("South")
-	require.NoError(t, err)
-	env.Programs.set(func(f *fakePrograms) {
-		f.facilityPrograms = map[uint]programsapi.FacilityPrograms{withPrograms.ID: {Programs: 1}}
-	})
 	empty, err := env.CreateTestFacility("West")
 	require.NoError(t, err)
 
@@ -130,13 +124,10 @@ func TestFacilityLocationTypes(t *testing.T) {
 		require.NoError(t, env.DB.First(&f, id).Error)
 		return f.LocationType
 	}
-	updateAs := func(claims *handlers.Claims, f *models.Facility, location models.LocationType) *Response[models.Facility] {
+	update := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
 		body := models.Facility{Name: f.Name, Timezone: f.Timezone, LocationType: location}
 		return NewRequest[models.Facility](env.Client, t, http.MethodPatch, fmt.Sprintf("/api/facilities/%d", f.ID), body).
-			WithTestClaims(claims).Do()
-	}
-	update := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
-		return updateAs(admin, f, location)
+			WithTestClaims(admin).Do()
 	}
 
 	t.Run("lists leave out A locations", func(t *testing.T) {
@@ -151,40 +142,16 @@ func TestFacilityLocationTypes(t *testing.T) {
 		update(office, "").ExpectStatus(http.StatusOK)
 		require.Equal(t, models.AdminLocation, locationType(office.ID))
 	})
-	t.Run("a location with residents can't become A", func(t *testing.T) {
-		update(withResidents, models.AdminLocation).ExpectStatus(http.StatusBadRequest)
-		require.Equal(t, models.Institution, locationType(withResidents.ID))
+	t.Run("a new facility is an institution whatever type is sent", func(t *testing.T) {
+		body := models.Facility{Name: "Regional Office", Timezone: "America/Chicago", LocationType: models.AdminLocation}
+		created := NewRequest[models.Facility](env.Client, t, http.MethodPost, "/api/facilities", body).
+			WithTestClaims(admin).Do().ExpectStatus(http.StatusCreated).GetData()
+		require.Equal(t, models.Institution, locationType(created.ID))
 	})
-	t.Run("a location with programs can't become A", func(t *testing.T) {
-		update(withPrograms, models.AdminLocation).ExpectStatus(http.StatusBadRequest)
-		require.Equal(t, models.Institution, locationType(withPrograms.ID))
-	})
-	t.Run("an unused location can become A and back", func(t *testing.T) {
+	t.Run("an update can't change a type", func(t *testing.T) {
 		update(empty, models.AdminLocation).ExpectStatus(http.StatusOK)
-		require.Equal(t, models.AdminLocation, locationType(empty.ID))
-		update(empty, models.Institution).ExpectStatus(http.StatusOK)
 		require.Equal(t, models.Institution, locationType(empty.ID))
-	})
-	t.Run("an unknown type is refused", func(t *testing.T) {
-		update(empty, "X").ExpectStatus(http.StatusBadRequest)
-		require.Equal(t, models.Institution, locationType(empty.ID))
-	})
-	t.Run("only system admins choose a location's type", func(t *testing.T) {
-		officeAdmin, err := env.CreateTestUser("officeadmin", models.FacilityAdmin, office.ID, "")
-		require.NoError(t, err)
-		claims := &handlers.Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office.ID, LocationType: models.AdminLocation}
-		create := func(name string, location models.LocationType) *Response[models.Facility] {
-			body := models.Facility{Name: name, Timezone: "America/Chicago", LocationType: location}
-			return NewRequest[models.Facility](env.Client, t, http.MethodPost, "/api/facilities", body).WithTestClaims(claims).Do()
-		}
-
-		create("East", models.Institution).ExpectStatus(http.StatusCreated)
-		create("Regional Office", models.AdminLocation).ExpectStatus(http.StatusForbidden)
-		updateAs(claims, empty, models.Institution).ExpectStatus(http.StatusOK)
-		updateAs(claims, empty, "").ExpectStatus(http.StatusOK)
-		updateAs(claims, empty, models.AdminLocation).ExpectStatus(http.StatusForbidden)
-		require.Equal(t, models.Institution, locationType(empty.ID))
-		updateAs(claims, office, models.Institution).ExpectStatus(http.StatusForbidden)
+		update(office, models.Institution).ExpectStatus(http.StatusOK)
 		require.Equal(t, models.AdminLocation, locationType(office.ID))
 	})
 	t.Run("Feature Control and the engagement comparison leave them out", func(t *testing.T) {
@@ -210,7 +177,7 @@ func TestFacilityLocationTypes(t *testing.T) {
 }
 
 // Admins who see every facility need an Admin location to belong to, so the
-// last one can't be deleted or made an institution.
+// last one can't be deleted.
 func TestLastAdminLocationStays(t *testing.T) {
 	env := SetupTestEnv(t)
 	defer env.CleanupTestEnv()
@@ -220,15 +187,7 @@ func TestLastAdminLocationStays(t *testing.T) {
 	require.NoError(t, env.DB.First(&central, 1).Error)
 	require.Equal(t, "Central Office", central.Name)
 	require.Equal(t, models.AdminLocation, central.LocationType)
-	regional, err := env.CreateTestFacility("Regional Office")
-	require.NoError(t, err)
-	require.NoError(t, env.DB.Model(regional).Update("location_type", models.AdminLocation).Error)
 
-	retype := func(f *models.Facility, location models.LocationType) *Response[models.Facility] {
-		body := models.Facility{Name: f.Name, Timezone: f.Timezone, LocationType: location}
-		return NewRequest[models.Facility](env.Client, t, http.MethodPatch, fmt.Sprintf("/api/facilities/%d", f.ID), body).
-			WithTestClaims(admin).Do()
-	}
 	onlyAdminLocation := func(f *models.Facility) bool {
 		check := NewRequest[struct {
 			Blockers models.FacilityBlockingChildren `json:"blockers"`
@@ -248,26 +207,18 @@ func TestLastAdminLocationStays(t *testing.T) {
 		return models.FacilityWithStats{}
 	}
 
-	t.Run("one of two can become an institution", func(t *testing.T) {
-		require.False(t, onlyAdminLocation(regional))
-		retype(&central, models.Institution).ExpectStatus(http.StatusOK)
-	})
-	t.Run("the last one can't become an institution", func(t *testing.T) {
-		retype(regional, models.Institution).ExpectStatus(http.StatusBadRequest)
-		var stored models.Facility
-		require.NoError(t, env.DB.First(&stored, regional.ID).Error)
-		require.Equal(t, models.AdminLocation, stored.LocationType)
-	})
 	t.Run("the last one can't be deleted", func(t *testing.T) {
-		require.True(t, onlyAdminLocation(regional))
-		row := listed(regional)
+		require.True(t, onlyAdminLocation(&central))
+		row := listed(&central)
 		require.True(t, row.OnlyAdminLocation)
 		require.False(t, row.CanDelete)
-		NewRequest[any](env.Client, t, http.MethodDelete, fmt.Sprintf("/api/facilities/%d", regional.ID), nil).
+		NewRequest[any](env.Client, t, http.MethodDelete, fmt.Sprintf("/api/facilities/%d", central.ID), nil).
 			WithTestClaims(admin).Do().ExpectStatus(http.StatusConflict)
 	})
 	t.Run("once there's another, it can be deleted", func(t *testing.T) {
-		retype(&central, models.AdminLocation).ExpectStatus(http.StatusOK)
+		regional, err := env.CreateTestFacility("Regional Office")
+		require.NoError(t, err)
+		require.NoError(t, env.DB.Model(regional).Update("location_type", models.AdminLocation).Error)
 		require.False(t, onlyAdminLocation(regional))
 		require.True(t, listed(regional).CanDelete)
 		NewRequest[any](env.Client, t, http.MethodDelete, fmt.Sprintf("/api/facilities/%d", regional.ID), nil).
