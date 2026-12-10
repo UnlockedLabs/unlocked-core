@@ -263,6 +263,9 @@ func TestApplyFacilityFeaturesToAll(t *testing.T) {
 	require.NoError(t, err)
 	target2, err := env.CreateTestFacility("Target Facility 2")
 	require.NoError(t, err)
+	office, err := env.CreateTestFacility("Central Office")
+	require.NoError(t, err)
+	require.NoError(t, env.DB.Model(office).Update("location_type", models.AdminLocation).Error)
 
 	statewide := features.All
 	setStatewideDefaults(t, statewide...)
@@ -280,12 +283,15 @@ func TestApplyFacilityFeaturesToAll(t *testing.T) {
 		require.NotContains(t, effective, models.UploadVideoAccess, "sub-feature should propagate too")
 		require.Contains(t, effective, models.OpenContentAccess, "untouched features should remain on")
 	}
+	effective, err := env.DB.GetFacilityFeatureAccess(office.ID)
+	require.NoError(t, err)
+	require.Contains(t, effective, models.ProgramAccess, "Feature Control lists institutions only, so it applies to them only")
 }
 
 // An unknown source facility has no override rows, so its effective set resolves
-// to the untouched statewide defaults — and every real facility matches the
-// `id != source` target filter. Without an existence check that silently resets
-// every per-facility override in the system.
+// to the untouched statewide defaults — and every institution matches the
+// target filter. Without an existence check that silently resets every
+// per-facility override in the system.
 func TestApplyFacilityFeaturesToAll_UnknownSourceChangesNothing(t *testing.T) {
 	env = SetupTestEnv(t)
 	defer env.CleanupTestEnv()
