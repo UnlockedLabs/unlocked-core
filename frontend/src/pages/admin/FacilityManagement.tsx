@@ -13,12 +13,7 @@ import {
     Building2
 } from 'lucide-react';
 import API from '@/api/api';
-import {
-    useAuth,
-    canSwitchFacility,
-    hasPermission,
-    isSysAdmin
-} from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import type { ServerResponseMany } from '../../types/server';
 import type { LocationType, PermissionAction } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -59,7 +54,6 @@ import { Input } from '@/components/ui/input';
 import {
     Form,
     FormControl,
-    FormDescription,
     FormField,
     FormItem,
     FormLabel,
@@ -107,8 +101,7 @@ function getLocationTypeLabel(type: LocationType): string {
 
 const EMPTY_FACILITY: FacilityInput = {
     name: '',
-    timezone: DEFAULT_TIMEZONE,
-    location_type: 'I'
+    timezone: DEFAULT_TIMEZONE
 };
 
 /** Shown on the disabled delete control and on a 409 from the delete endpoint. */
@@ -127,8 +120,6 @@ export default function FacilityManagement() {
         !!user && hasPermission(user, { screen: 'facilities', action });
     const canDeleteFacilities =
         !!user && canSwitchFacility(user) && can('delete');
-    // The server lets only system admins choose a location's type.
-    const canSetLocationType = user ? isSysAdmin(user) : false;
 
     const [showAddFacility, setShowAddFacility] = useState(false);
     const [showEditFacility, setShowEditFacility] = useState(false);
@@ -231,8 +222,7 @@ export default function FacilityManagement() {
         setSelectedFacility(facility);
         editForm.reset({
             name: facility.name,
-            timezone: facility.timezone,
-            location_type: facility.location_type
+            timezone: facility.timezone
         });
         setShowEditFacility(true);
     }
@@ -526,53 +516,6 @@ export default function FacilityManagement() {
                                         </FormItem>
                                     )}
                                 />
-                                {canSetLocationType && (
-                                    <FormField
-                                        control={addForm.control}
-                                        name="location_type"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>
-                                                    Location Type
-                                                </FormLabel>
-                                                <Select
-                                                    value={field.value}
-                                                    onValueChange={
-                                                        field.onChange
-                                                    }
-                                                >
-                                                    <FormControl>
-                                                        <SelectTrigger>
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                    </FormControl>
-                                                    <SelectContent>
-                                                        {LOCATION_TYPES.map(
-                                                            (t) => (
-                                                                <SelectItem
-                                                                    key={
-                                                                        t.value
-                                                                    }
-                                                                    value={
-                                                                        t.value
-                                                                    }
-                                                                >
-                                                                    {t.label}
-                                                                </SelectItem>
-                                                            )
-                                                        )}
-                                                    </SelectContent>
-                                                </Select>
-                                                <FormDescription>
-                                                    Admins at an Admin location,
-                                                    such as a central office,
-                                                    see every facility.
-                                                </FormDescription>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                )}
                                 <FormField
                                     control={addForm.control}
                                     name="timezone"
@@ -657,56 +600,6 @@ export default function FacilityManagement() {
                                         </FormItem>
                                     )}
                                 />
-                                {canSetLocationType && (
-                                    <FormField
-                                        control={editForm.control}
-                                        name="location_type"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel>
-                                                    Location Type
-                                                </FormLabel>
-                                                <Select
-                                                    value={field.value}
-                                                    onValueChange={
-                                                        field.onChange
-                                                    }
-                                                    disabled={
-                                                        selectedFacility?.only_admin_location
-                                                    }
-                                                >
-                                                    <FormControl>
-                                                        <SelectTrigger>
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                    </FormControl>
-                                                    <SelectContent>
-                                                        {LOCATION_TYPES.map(
-                                                            (t) => (
-                                                                <SelectItem
-                                                                    key={
-                                                                        t.value
-                                                                    }
-                                                                    value={
-                                                                        t.value
-                                                                    }
-                                                                >
-                                                                    {t.label}
-                                                                </SelectItem>
-                                                            )
-                                                        )}
-                                                    </SelectContent>
-                                                </Select>
-                                                <FormDescription>
-                                                    {selectedFacility?.only_admin_location
-                                                        ? 'This is the only Admin location, so it stays one.'
-                                                        : 'Admins at an Admin location, such as a central office, see every facility.'}
-                                                </FormDescription>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                )}
                                 <FormField
                                     control={editForm.control}
                                     name="timezone"
