@@ -1,6 +1,6 @@
 module migrations
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/UnlockedLabs/unlocked-core/backend v0.0.0
