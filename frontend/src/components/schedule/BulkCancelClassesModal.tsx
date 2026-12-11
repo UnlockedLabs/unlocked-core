@@ -192,7 +192,7 @@ export function BulkCancelClassesModal({
             setPreview({
                 sessionCount: totalUpcoming,
                 classCount: upcomingClasses.length,
-                studentCount: classes.reduce(
+                studentCount: upcomingClasses.reduce(
                     (sum, c) => sum + c.enrolledCount,
                     0
                 ),
@@ -516,21 +516,20 @@ export function BulkCancelClassesModal({
                                 </span>
                                 <span className="font-medium text-brand-dark">
                                     {new Date(
-                                        dateRange.start
+                                        dateRange.start + 'T00:00:00'
                                     ).toLocaleDateString('en-US', {
                                         month: 'short',
                                         day: 'numeric',
                                         year: 'numeric'
                                     })}{' '}
                                     -{' '}
-                                    {new Date(dateRange.end).toLocaleDateString(
-                                        'en-US',
-                                        {
-                                            month: 'short',
-                                            day: 'numeric',
-                                            year: 'numeric'
-                                        }
-                                    )}
+                                    {new Date(
+                                        dateRange.end + 'T00:00:00'
+                                    ).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                    })}
                                 </span>
                             </div>
                             <div className="flex justify-between">
