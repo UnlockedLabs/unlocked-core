@@ -186,7 +186,7 @@ export default function ClassesPage() {
         setShowCreateModal(false);
         setProgramSearch('');
         setSelectedFacilityForClass(null);
-        navigate(
+        void navigate(
             crossFacility && facilityForUrl
                 ? `/programs/${programId}?facility_id=${facilityForUrl}`
                 : `/programs/${programId}`
@@ -469,7 +469,7 @@ export default function ClassesPage() {
                                         cls={cls}
                                         showFacility={crossFacility}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 `/program-classes/${cls.id}/detail`
                                             )
                                         }

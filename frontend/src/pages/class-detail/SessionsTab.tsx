@@ -205,7 +205,7 @@ export function SessionsTab({
 
     const navigateToAttendance = (session: SessionDisplay) => {
         const eventId = session.instance.event_id ?? session.instance.id;
-        navigate(
+        void navigate(
             `/program-classes/${cls.id}/events/${eventId}/attendance/${session.instance.date}`
         );
     };

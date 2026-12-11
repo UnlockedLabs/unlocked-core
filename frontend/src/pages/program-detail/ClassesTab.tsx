@@ -121,7 +121,7 @@ export default function ClassesTab({
                 </div>
                 <Button
                     onClick={() =>
-                        navigate('/programs/' + programId + '/classes')
+                        void navigate('/programs/' + programId + '/classes')
                     }
                     className="bg-brand-gold hover:bg-brand-gold-dark text-brand-dark gap-2"
                 >
@@ -146,7 +146,7 @@ export default function ClassesTab({
                                         key={cls.id}
                                         cls={cls}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     cls.id +
                                                     '/detail'
@@ -170,7 +170,7 @@ export default function ClassesTab({
                                         key={cls.id}
                                         cls={cls}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     cls.id +
                                                     '/detail'
@@ -195,7 +195,7 @@ export default function ClassesTab({
                                         key={cls.id}
                                         cls={cls}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     cls.id +
                                                     '/detail'
@@ -219,7 +219,7 @@ export default function ClassesTab({
                                         key={cls.id}
                                         cls={cls}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     cls.id +
                                                     '/detail'

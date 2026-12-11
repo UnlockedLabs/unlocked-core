@@ -67,7 +67,7 @@ function StatItem({
 export default function AddClassEnrollments() {
     const navigate = useNavigate();
     const { class_id } = useParams<{ class_id: string }>();
-    const loaderData = useLoaderData() as ClassLoaderData;
+    const loaderData = useLoaderData<ClassLoaderData>();
     const classInfo = loaderData?.class;
 
     const form = useForm<ClassEnrollmentsInput>({
@@ -169,7 +169,7 @@ export default function AddClassEnrollments() {
 
         toast.success('Residents enrolled successfully');
         form.setValue('user_ids', []);
-        navigate(`/program-classes/${class_id}/enrollments`);
+        void navigate(`/program-classes/${class_id}/enrollments`);
     }
 
     async function handleSubmit() {
@@ -376,7 +376,7 @@ export default function AddClassEnrollments() {
                                 type="button"
                                 variant="outline"
                                 onClick={() =>
-                                    navigate(
+                                    void navigate(
                                         `/program-classes/${class_id}/enrollments`
                                     )
                                 }

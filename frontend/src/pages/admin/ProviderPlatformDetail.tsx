@@ -175,7 +175,7 @@ export default function ProviderPlatformDetail() {
                         <Button
                             variant="outline"
                             className="mt-4"
-                            onClick={() => navigate('/learning-platforms')}
+                            onClick={() => void navigate('/learning-platforms')}
                         >
                             Back to Learning Platforms
                         </Button>
@@ -200,7 +200,7 @@ export default function ProviderPlatformDetail() {
             <div className="max-w-7xl mx-auto space-y-6">
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
                     <button
-                        onClick={() => navigate('/learning-platforms')}
+                        onClick={() => void navigate('/learning-platforms')}
                         className="flex items-center gap-1 hover:text-foreground transition-colors"
                     >
                         <ChevronLeftIcon className="size-4" />
@@ -215,7 +215,9 @@ export default function ProviderPlatformDetail() {
                             <Button
                                 variant="outline"
                                 onClick={() =>
-                                    navigate(`/provider-users/${provider.id}`)
+                                    void navigate(
+                                        `/provider-users/${provider.id}`
+                                    )
                                 }
                             >
                                 <UsersIcon className="size-4 mr-2" />

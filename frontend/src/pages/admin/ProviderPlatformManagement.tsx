@@ -154,7 +154,7 @@ export default function ProviderPlatformManagement() {
                             isLoading={isLoading}
                             emptyMessage="No learning platforms found."
                             onRowClick={(p) =>
-                                navigate(`/learning-platforms/${p.id}`)
+                                void navigate(`/learning-platforms/${p.id}`)
                             }
                         />
                         <Pagination

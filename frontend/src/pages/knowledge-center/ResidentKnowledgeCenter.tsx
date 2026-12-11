@@ -355,12 +355,12 @@ export default function ResidentKnowledgeCenter() {
                 const deepPage = item.url?.startsWith(
                     `/api/proxy/libraries/${item.id}/`
                 );
-                navigate(
+                void navigate(
                     `/viewer/libraries/${item.id}`,
                     deepPage ? { state: { url: item.url } } : undefined
                 );
             } else if (item.type === 'video') {
-                navigate(`/viewer/videos/${item.id}`);
+                void navigate(`/viewer/videos/${item.id}`);
             } else {
                 void handleLinkClick(item);
             }

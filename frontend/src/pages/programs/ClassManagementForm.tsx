@@ -589,14 +589,14 @@ export function ClassManagementFormInner({
                 onCreated();
             }
             if (!embedded) {
-                navigate(`/programs/${programId}`);
+                void navigate(`/programs/${programId}`);
             }
         } else {
             if (onCreated) {
                 onCreated();
             }
             if (!embedded) {
-                navigate(`/program-classes/${classId}/detail`);
+                void navigate(`/program-classes/${classId}/detail`);
             }
         }
     }
@@ -1846,7 +1846,7 @@ export function ClassManagementFormInner({
                                             onCancel();
                                             return;
                                         }
-                                        navigate(`/programs/${programId}`);
+                                        void navigate(`/programs/${programId}`);
                                     }}
                                     className="border-gray-300"
                                 >
@@ -1955,7 +1955,7 @@ export default function ClassManagementForm() {
         id: string;
         class_id?: string;
     }>();
-    const loaderData = useLoaderData() as ClassLoaderData;
+    const loaderData = useLoaderData<ClassLoaderData>();
 
     if (!programId) {
         return null;

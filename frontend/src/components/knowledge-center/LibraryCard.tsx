@@ -94,7 +94,7 @@ export default function LibraryCard({
         return (
             <div
                 className="bg-card rounded-lg border border-border cursor-pointer hover:shadow-md transition-shadow"
-                onClick={() => navigate(`/viewer/libraries/${library.id}`)}
+                onClick={() => void navigate(`/viewer/libraries/${library.id}`)}
             >
                 <div className="flex items-center justify-between p-4 gap-2 border-b border-border">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -162,7 +162,7 @@ export default function LibraryCard({
     return (
         <div
             className="bg-card rounded-lg border border-border p-4 flex items-center gap-4 cursor-pointer hover:shadow-md transition-shadow"
-            onClick={() => navigate(`/viewer/libraries/${library.id}`)}
+            onClick={() => void navigate(`/viewer/libraries/${library.id}`)}
         >
             <img
                 src={library.thumbnail_url ?? ''}

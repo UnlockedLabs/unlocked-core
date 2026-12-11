@@ -248,7 +248,7 @@ export default function PermissionGroupScreens() {
                 actions={
                     <Button
                         variant="outline"
-                        onClick={() => navigate('/permission-groups')}
+                        onClick={() => void navigate('/permission-groups')}
                     >
                         <ArrowLeft className="size-4" />
                         Back to User Groups

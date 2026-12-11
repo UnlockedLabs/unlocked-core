@@ -136,7 +136,7 @@ export default function PermissionGroups() {
                         title="Edit Permissions"
                         aria-label={`Edit permissions for ${group.name}`}
                         onClick={() =>
-                            navigate(`/permission-groups/${group.id}`)
+                            void navigate(`/permission-groups/${group.id}`)
                         }
                     >
                         <ListChecks className="size-4" />
@@ -166,7 +166,7 @@ export default function PermissionGroups() {
                     <>
                         <Button
                             variant="outline"
-                            onClick={() => navigate('/permission-screens')}
+                            onClick={() => void navigate('/permission-screens')}
                         >
                             Screens
                         </Button>

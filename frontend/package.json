@@ -62,7 +62,7 @@
         "react-hook-form": "^7.55.0",
         "react-joyride": "^2.9.3",
         "react-resizable-panels": "^2.1.7",
-        "react-router-dom": "^6.23.0",
+        "react-router-dom": "^7.18.3",
         "recharts": "^2.15.2",
         "rrule": "^2.8.1",
         "sonner": "^2.0.3",

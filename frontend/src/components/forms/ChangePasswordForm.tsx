@@ -60,7 +60,7 @@ export default function ChangePasswordForm() {
         const getUser = async () => {
             const authUser = await fetchUser();
             if (!authUser?.password_reset) {
-                navigate(AUTHCALLBACK);
+                void navigate(AUTHCALLBACK);
             }
             setIsFirstLogin(
                 authUser?.role === UserRole.SystemAdmin &&
