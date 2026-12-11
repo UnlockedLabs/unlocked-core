@@ -192,7 +192,7 @@ export function BulkCancelClassesModal({
             setPreview({
                 sessionCount: totalUpcoming,
                 classCount: upcomingClasses.length,
-                studentCount: classes.reduce(
+                studentCount: upcomingClasses.reduce(
                     (sum, c) => sum + c.enrolledCount,
                     0
                 ),
