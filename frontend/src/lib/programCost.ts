@@ -50,11 +50,25 @@ export interface CostPayloadEntry {
 
 export const STATEWIDE_KEY = 'statewide';
 
+const DOLLARS = /^\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{1,2}))?$/;
+
+export type DollarsResult = { cents: number } | { error: 'invalid' | 'large' };
+
+export function readDollars(input: string): DollarsResult {
+    const m = DOLLARS.exec(input.trim());
+    const whole = m?.[1].replace(/,/g, '') ?? '';
+    const frac = m?.[2];
+    if (!m || (whole === '' && frac === undefined)) {
+        return { error: 'invalid' };
+    }
+    if (whole.length > 12) return { error: 'large' };
+    const cents = Number(whole) * 100 + Number((frac ?? '').padEnd(2, '0'));
+    return cents > MAX_AMOUNT_CENTS ? { error: 'large' } : { cents };
+}
+
 export function parseDollarsToCents(input: string): number | null {
-    const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(input.trim());
-    if (!m) return null;
-    const cents = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-    return cents > MAX_AMOUNT_CENTS ? null : cents;
+    const r = readDollars(input);
+    return 'cents' in r ? r.cents : null;
 }
 
 export function parseSeats(input: string): number | null {
@@ -121,18 +135,29 @@ type Amounts =
 // other method never reach a payload.
 function readAmounts(method: PricingMethod, v: CostValues): Amounts {
     if (method === 'bulk') {
-        const total = parseDollarsToCents(v.amount);
-        if (total === null) return { ok: false, error: 'amount' };
+        const total = readDollars(v.amount);
+        if ('error' in total) {
+            return {
+                ok: false,
+                error: total.error === 'large' ? 'large' : 'amount'
+            };
+        }
         return {
             ok: true,
-            totalCents: total,
-            fields: { total_amount_cents: total }
+            totalCents: total.cents,
+            fields: { total_amount_cents: total.cents }
         };
     }
     const seats = parseSeats(v.seats);
     if (seats === null) return { ok: false, error: 'seats' };
-    const price = parseDollarsToCents(v.price);
-    if (price === null) return { ok: false, error: 'price' };
+    const priceResult = readDollars(v.price);
+    if ('error' in priceResult) {
+        return {
+            ok: false,
+            error: priceResult.error === 'large' ? 'large' : 'price'
+        };
+    }
+    const price = priceResult.cents;
     const total = seats * price;
     if (total > MAX_AMOUNT_CENTS) return { ok: false, error: 'large' };
     return {

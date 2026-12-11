@@ -76,8 +76,34 @@ void test('parseDollarsToCents converts by string, not float math', () => {
     assert.equal(parseDollarsToCents(' 12 '), 1200);
 });
 
+void test('parseDollarsToCents accepts dollar signs, commas and a leading point', () => {
+    assert.equal(parseDollarsToCents('1,500'), 150000);
+    assert.equal(parseDollarsToCents('$1,500.25'), 150025);
+    assert.equal(parseDollarsToCents('$720'), 72000);
+    assert.equal(parseDollarsToCents('.50'), 50);
+    for (const bad of ['1,50', '1,5000', '$', '.', '1,500,', '$$5']) {
+        assert.equal(parseDollarsToCents(bad), null, bad);
+    }
+});
+
+void test('an amount over the cap is reported as too large, not as missing', () => {
+    const over = String(MAX_AMOUNT_CENTS / 100 + 1);
+    const bulk = baseState({
+        scope: 'statewide',
+        method: 'bulk',
+        amount: over
+    });
+    assert.equal(validateCostForm(bulk), 'The total is too large');
+    const perSeat = baseState({
+        scope: 'statewide',
+        seats: '2',
+        price: '99999999999999'
+    });
+    assert.equal(validateCostForm(perSeat), 'The total is too large');
+});
+
 void test('parseDollarsToCents rejects bad input and over-limit values', () => {
-    for (const bad of ['', '-1', 'abc', '1.005', '1,200', '1e3', '.5', '1.']) {
+    for (const bad of ['', '-1', 'abc', '1.005', '1e3', '1.']) {
         assert.equal(parseDollarsToCents(bad), null, bad);
     }
     assert.equal(
