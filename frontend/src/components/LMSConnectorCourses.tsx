@@ -36,16 +36,21 @@ interface AccessState {
     operations: Operation[] | null;
     enabled: boolean;
 }
+// unresolved_elsewhere counts unmatched records that may be another
+// facility's, since that facility approves the course. They're listed but
+// don't block activating here.
 interface Review {
     token: string;
     affected: number;
     unresolved: number;
+    unresolved_elsewhere: number;
     courses: {
         id: string;
         name: string;
         decision: string;
         affected: number;
         unresolved: number;
+        unresolved_elsewhere: number;
     }[];
 }
 
@@ -467,6 +472,15 @@ export default function LMSConnectorCourses({
                                 UnlockEd resident. One resident may have records
                                 in several courses.
                             </p>
+                            {review.unresolved_elsewhere > 0 && (
+                                <p>
+                                    {review.unresolved_elsewhere} more records
+                                    cannot be matched either, but may belong to
+                                    another facility that approves the course.
+                                    They don&apos;t stop you activating course
+                                    restrictions here.
+                                </p>
+                            )}
                             <ul>
                                 {review.courses.map((c) => (
                                     <li key={c.id}>
@@ -477,6 +491,8 @@ export default function LMSConnectorCourses({
                                         ; {c.affected} linked records affected;{' '}
                                         {c.unresolved} records need resident
                                         account links
+                                        {c.unresolved_elsewhere > 0 &&
+                                            `; ${c.unresolved_elsewhere} may belong to another facility`}
                                     </li>
                                 ))}
                             </ul>
