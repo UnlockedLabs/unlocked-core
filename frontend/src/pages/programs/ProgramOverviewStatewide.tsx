@@ -43,6 +43,7 @@ import {
     ReactivateDialog,
     DeleteProgramDialog
 } from '@/components/programs/ProgramDialogs';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import EditProgramDialog from '@/pages/program-detail/EditProgramDialog';
 import { ProgramCostFormModal } from '@/components/programs/ProgramCostFormModal';
 import {
@@ -152,6 +153,10 @@ export default function ProgramOverviewStatewide() {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showCostDialog, setShowCostDialog] = useState(false);
+    const { user } = useAuth();
+    const canAddCost =
+        user !== undefined &&
+        hasPermission(user, { screen: 'programs', action: 'add' });
     const [archiveCheckLoading, setArchiveCheckLoading] = useState(false);
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
@@ -607,7 +612,7 @@ export default function ProgramOverviewStatewide() {
                                 Edit Program
                             </Button>
                         )}
-                        {!isCanvasProgram && (
+                        {!isCanvasProgram && canAddCost && (
                             <Button
                                 variant="outline"
                                 onClick={() => setShowCostDialog(true)}
@@ -618,7 +623,7 @@ export default function ProgramOverviewStatewide() {
                                 className="gap-2 border-gray-300 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
                             >
                                 <DollarSign className="size-4" />
-                                Add cost
+                                Add Cost
                             </Button>
                         )}
                         {!isCanvasProgram && (
@@ -1263,7 +1268,7 @@ export default function ProgramOverviewStatewide() {
                     program={program}
                 />
 
-                {!isCanvasProgram && (
+                {!isCanvasProgram && canAddCost && (
                     <ProgramCostFormModal
                         open={showCostDialog}
                         onOpenChange={setShowCostDialog}
