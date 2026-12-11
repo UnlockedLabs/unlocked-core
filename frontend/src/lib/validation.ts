@@ -9,6 +9,7 @@ import {
     ProgramEffectiveStatus,
     CancelEventReason
 } from '@/types';
+import { validateCostForm } from '@/lib/programCost';
 
 /**
  * Central form-validation module.
@@ -865,3 +866,35 @@ export function validateAttendanceRow(row: {
     }
     return errors;
 }
+
+/* ------------------------------------------------------------------ *
+ * Program cost form
+ * ------------------------------------------------------------------ */
+
+const costValues = {
+    seats: z.string(),
+    price: z.string(),
+    amount: z.string()
+};
+
+export const costFormSchema = z
+    .object({
+        ...costValues,
+        scope: z.enum(['statewide', 'facility']),
+        method: z.enum(['per_seat', 'bulk']),
+        startDate: z.string(),
+        endDate: z.string(),
+        rows: z.array(
+            z.object({
+                ...costValues,
+                facilityId: z.number(),
+                name: z.string(),
+                included: z.boolean()
+            })
+        )
+    })
+    .superRefine((state, ctx) => {
+        const message = validateCostForm(state);
+        if (message) ctx.addIssue({ code: 'custom', message, path: [] });
+    });
+export type CostFormInput = z.infer<typeof costFormSchema>;

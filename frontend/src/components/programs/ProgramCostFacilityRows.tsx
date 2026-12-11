@@ -27,7 +27,8 @@ interface ProgramCostFacilityRowsProps {
     multiple: boolean;
     statuses: Record<string, RowStatus>;
     errors: Record<string, string>;
-    onChange: (rows: FacilityRow[]) => void;
+    onRowChange: (index: number, row: FacilityRow) => void;
+    onFill: (rows: FacilityRow[]) => void;
 }
 
 export function ProgramCostFacilityRows({
@@ -38,7 +39,8 @@ export function ProgramCostFacilityRows({
     multiple,
     statuses,
     errors,
-    onChange
+    onRowChange,
+    onFill
 }: ProgramCostFacilityRowsProps) {
     const [fill, setFill] = useState<CostValues>({
         seats: '',
@@ -49,7 +51,7 @@ export function ProgramCostFacilityRows({
     const fillLocked = disabled || !allowFill;
 
     function update(index: number, patch: Partial<FacilityRow>) {
-        onChange(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+        onRowChange(index, { ...rows[index], ...patch });
     }
 
     function subtotal(row: FacilityRow): string {
@@ -104,9 +106,7 @@ export function ProgramCostFacilityRows({
                             type="button"
                             variant="outline"
                             disabled={fillLocked}
-                            onClick={() =>
-                                onChange(fillAll(rows, method, fill))
-                            }
+                            onClick={() => onFill(fillAll(rows, method, fill))}
                         >
                             Fill all
                         </Button>

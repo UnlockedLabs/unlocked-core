@@ -1,4 +1,6 @@
 import { MutableRefObject, useRef, useState } from 'react';
+import { useFieldArray, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { Button } from '@/components/ui/button';
@@ -8,7 +10,6 @@ import { ProgramCostField } from '@/components/programs/ProgramCostField';
 import { ProgramCostFacilityRows } from '@/components/programs/ProgramCostFacilityRows';
 import {
     CostFormState,
-    FacilityRow,
     RowStatus,
     STATEWIDE_KEY,
     buildCostPatch,
@@ -21,6 +22,7 @@ import {
     rowStatusFromResponse,
     validateCostForm
 } from '@/lib/programCost';
+import { CostFormInput, costFormSchema } from '@/lib/validation';
 import {
     PricingMethod,
     ProgramCost,
@@ -47,26 +49,39 @@ interface ProgramCostFormModalProps {
 }
 
 export function ProgramCostFormModal(props: ProgramCostFormModalProps) {
-    const { open, onOpenChange, cost, program } = props;
+    const { open, onOpenChange, onSaved, cost, program } = props;
     // A save sends one request per facility. Closing the dialog mid-save would
     // unmount the form while the requests keep going, losing their errors.
     const savingRef = useRef(false);
+    // Set once any record is saved, so every way of closing the dialog tells
+    // the caller to refresh, including after a partial save.
+    const savedRef = useRef(false);
+    function requestOpenChange(next: boolean) {
+        if (!next && savingRef.current) return;
+        if (!next && savedRef.current) {
+            savedRef.current = false;
+            onSaved?.();
+        }
+        onOpenChange(next);
+    }
     // The dialog unmounts its content when closed, so the form inside starts
     // fresh every time it opens.
     return (
         <FormModal
             open={open}
-            onOpenChange={(next) => {
-                if (!next && savingRef.current) return;
-                onOpenChange(next);
-            }}
-            title={cost ? 'Edit cost' : 'Add cost'}
+            onOpenChange={requestOpenChange}
+            title={cost ? 'Edit Cost' : 'Add Cost'}
             description={program.name}
             className="sm:max-w-175 max-h-[90vh] overflow-y-auto"
             titleClassName="text-foreground"
             preventOutsideClose
         >
-            <ProgramCostForm {...props} savingRef={savingRef} />
+            <ProgramCostForm
+                {...props}
+                onOpenChange={requestOpenChange}
+                savingRef={savingRef}
+                savedRef={savedRef}
+            />
         </FormModal>
     );
 }
@@ -108,12 +123,21 @@ function ProgramCostForm({
     fundingTypeLabel,
     facilityId,
     cost,
-    onSaved,
-    savingRef
-}: ProgramCostFormModalProps & { savingRef: MutableRefObject<boolean> }) {
-    const [state, setState] = useState(() =>
-        initialState(program.facilities, facilityId, cost)
-    );
+    savingRef,
+    savedRef
+}: ProgramCostFormModalProps & {
+    savingRef: MutableRefObject<boolean>;
+    savedRef: MutableRefObject<boolean>;
+}) {
+    const form = useForm<CostFormInput>({
+        resolver: zodResolver(costFormSchema),
+        defaultValues: initialState(program.facilities, facilityId, cost)
+    });
+    const { replace, update } = useFieldArray({
+        control: form.control,
+        name: 'rows'
+    });
+    const state: CostFormState = form.watch();
     const [endTouched, setEndTouched] = useState(cost !== undefined);
     const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
     const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -125,36 +149,46 @@ function ProgramCostForm({
     const { totalCents, recordCount } = computeTotals(state);
     const statewide = state.scope === 'statewide';
 
-    function change(patch: Partial<CostFormState>) {
+    function set<K extends Exclude<keyof CostFormInput, 'rows'>>(
+        name: K,
+        value: CostFormInput[K]
+    ) {
         setFormError('');
-        setState((s) => ({ ...s, ...patch }));
+        // The generic key defeats react-hook-form's path typing.
+        form.setValue(name as 'seats', value);
     }
 
-    function changeRows(rows: FacilityRow[]) {
-        const changed = new Set(
-            rows
-                .filter((row, i) => row !== state.rows[i])
-                .map((row) => String(row.facilityId))
-        );
+    function clearRowErrors(keys: string[]) {
         setRowErrors((errs) =>
             Object.fromEntries(
-                Object.entries(errs).filter(([key]) => !changed.has(key))
+                Object.entries(errs).filter(([key]) => !keys.includes(key))
             )
         );
-        change({ rows });
     }
 
-    function changeShared(patch: Partial<CostFormState>) {
+    function changeRow(index: number, row: CostFormInput['rows'][number]) {
+        setFormError('');
+        clearRowErrors([String(row.facilityId)]);
+        update(index, row);
+    }
+
+    function fillRows(rows: CostFormInput['rows']) {
+        setFormError('');
+        clearRowErrors(rows.map((r) => String(r.facilityId)));
+        replace(rows);
+    }
+
+    function changeShared<K extends Exclude<keyof CostFormInput, 'rows'>>(
+        name: K,
+        value: CostFormInput[K]
+    ) {
         setRowErrors({});
-        change(patch);
+        set(name, value);
     }
 
     function changeStart(startDate: string) {
-        changeShared(
-            endTouched
-                ? { startDate }
-                : { startDate, endDate: defaultEndDate(startDate) }
-        );
+        changeShared('startDate', startDate);
+        if (!endTouched) set('endDate', defaultEndDate(startDate));
     }
 
     /** Resolves true when everything was saved. */
@@ -178,6 +212,9 @@ function ProgramCostForm({
         }
         setStatuses(nextStatuses);
         setRowErrors(nextErrors);
+        if (Object.values(nextStatuses).includes('saved')) {
+            savedRef.current = true;
+        }
         const failed = Object.keys(nextErrors).length;
         if (failed === 0) {
             const saved = Object.values(nextStatuses).filter(
@@ -213,16 +250,12 @@ function ProgramCostForm({
             return false;
         }
         toast.success('Cost record updated');
+        savedRef.current = true;
         return true;
     }
 
     async function handleSave() {
         if (saving) return;
-        const invalid = validateCostForm(state);
-        if (invalid) {
-            setFormError(invalid);
-            return;
-        }
         setSaving(true);
         savingRef.current = true;
         setFormError('');
@@ -234,10 +267,11 @@ function ProgramCostForm({
             savingRef.current = false;
             setSaving(false);
         }
-        if (done) {
-            onSaved?.();
-            onOpenChange(false);
-        }
+        if (done) onOpenChange(false);
+    }
+
+    function handleInvalid() {
+        setFormError(validateCostForm(form.getValues()) ?? '');
     }
 
     const offered = program.facilities.length;
@@ -251,8 +285,7 @@ function ProgramCostForm({
         <form
             className="space-y-4"
             onSubmit={(e) => {
-                e.preventDefault();
-                void handleSave();
+                void form.handleSubmit(handleSave, handleInvalid)(e);
             }}
         >
             {fundingTypeLabel && (
@@ -272,13 +305,13 @@ function ProgramCostForm({
                             selected={statewide}
                             title="Whole program, statewide"
                             hint="One amount. Facilities see their share"
-                            onClick={() => change({ scope: 'statewide' })}
+                            onClick={() => set('scope', 'statewide')}
                         />
                         <Choice
                             selected={!statewide}
                             title="Per facility"
                             hint={`Offered at ${offered} ${offered === 1 ? 'facility' : 'facilities'}`}
-                            onClick={() => change({ scope: 'facility' })}
+                            onClick={() => set('scope', 'facility')}
                         />
                     </div>
                 </fieldset>
@@ -299,7 +332,7 @@ function ProgramCostForm({
                             key={method}
                             selected={state.method === method}
                             title={label}
-                            onClick={() => changeShared({ method })}
+                            onClick={() => changeShared('method', method)}
                         />
                     ))}
                 </div>
@@ -314,13 +347,13 @@ function ProgramCostForm({
                                 value={state.seats}
                                 numeric
                                 disabled={saving}
-                                onChange={(seats) => change({ seats })}
+                                onChange={(seats) => set('seats', seats)}
                             />
                             <ProgramCostField
                                 label="Price per seat ($)"
                                 value={state.price}
                                 disabled={saving}
-                                onChange={(price) => change({ price })}
+                                onChange={(price) => set('price', price)}
                             />
                         </div>
                     ) : (
@@ -328,7 +361,7 @@ function ProgramCostForm({
                             label="Total amount ($)"
                             value={state.amount}
                             disabled={saving}
-                            onChange={(amount) => change({ amount })}
+                            onChange={(amount) => set('amount', amount)}
                         />
                     )}
                     {!cost && (
@@ -352,7 +385,8 @@ function ProgramCostForm({
                         multiple={!fixedScope}
                         statuses={statuses}
                         errors={rowErrors}
-                        onChange={changeRows}
+                        onRowChange={changeRow}
+                        onFill={fillRows}
                     />
                     {!fixedScope && (
                         <p className="text-xs text-muted-foreground">
@@ -379,7 +413,7 @@ function ProgramCostForm({
                         disabled={saving}
                         onChange={(endDate) => {
                             setEndTouched(true);
-                            changeShared({ endDate });
+                            changeShared('endDate', endDate);
                         }}
                     />
                 </div>
@@ -426,7 +460,7 @@ function ProgramCostForm({
                     {anySaved ? 'Close' : 'Cancel'}
                 </Button>
                 <Button type="submit" variant="brand" disabled={saving}>
-                    {saving ? 'Saving...' : cost ? 'Save changes' : 'Save cost'}
+                    {saving ? 'Saving...' : cost ? 'Save Changes' : 'Save Cost'}
                 </Button>
             </DialogFooter>
         </form>
