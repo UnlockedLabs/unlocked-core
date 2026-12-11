@@ -106,11 +106,13 @@ export default function ClassesPage() {
 
     const crossFacility = user ? canSwitchFacility(user) : false;
 
+    // Every class: the filters, the count and the pages below all work on
+    // this list in the browser.
     const classesUrl = crossFacility
         ? facilityFilter === 'all'
-            ? '/api/program-classes?per_page=100&facility=all'
-            : `/api/program-classes?per_page=100&facility_id=${facilityFilter}`
-        : '/api/program-classes?per_page=100';
+            ? '/api/program-classes?all=true&facility=all'
+            : `/api/program-classes?all=true&facility_id=${facilityFilter}`
+        : '/api/program-classes?all=true';
     const { data: classesResp, mutate: mutateClasses } =
         useSWR<ServerResponseMany<Cohort>>(classesUrl);
     const programsUrl =
