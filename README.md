@@ -146,6 +146,14 @@ If this does not work because your directory is named something different, you c
   from inside the `providerplatforms`, `providerplatforms-worker` and `programs` containers, so it
   needs the compose service name. `localhost:3001` only works from your browser.
 
+  To use this Canvas from Learning Platforms instead, run `make platform-provider-canvas`. The
+  platform provider service only calls platforms over HTTPS, so it reaches Canvas through
+  `canvas-https`, a local TLS front end whose certificate only the service trusts. In Platform
+  Setup, add Canvas with the address `https://canvas-https:8443` (already on the allowed list)
+  and the token above, confirm the account it finds, then save the resident browser address
+  `http://localhost:3001` and set up resident sign-in.
+  This is for local development only (`config/docker-compose.platform-provider-canvas.yml`).
+
 
  - **Videos**:
    Videos can be hosted locally for development, in which case they are simply downloaded and moved into the `frontend/public/videos` directory,

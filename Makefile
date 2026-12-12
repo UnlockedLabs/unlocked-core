@@ -8,6 +8,7 @@ DOCKER_COMPOSE=docker-compose.yml
 TUTOR_BUILD_LOG=logs/tutor-build.log
 PLATFORM_PROVIDER_COMPOSE=config/docker-compose.platform-provider.yml
 CANVAS_COMPOSE=config/docker-compose.canvas.yml
+PLATFORM_PROVIDER_CANVAS_COMPOSE=config/docker-compose.platform-provider-canvas.yml
 MIGRATE_MAIN=./backend/migrations -dir backend/migrations
 BUILD_RECREATE=--build --force-recreate
 # Set TUTOR_DIR in .env (or the environment) if your tutor checkout lives
@@ -213,7 +214,7 @@ ascii_art:
 	@echo '             \/                 \/     \/    \/     \/              \/'
 
 
-.PHONY: help prod dev dev-registry dev-tutor migrate-fresh seed build-binaries init platform-provider canvas canvas-init canvas-seed migrate reset migration install-dep
+.PHONY: help prod dev dev-registry dev-tutor migrate-fresh seed build-binaries init platform-provider platform-provider-canvas canvas canvas-init canvas-seed migrate reset migration install-dep
 
 
 help: ascii_art
@@ -224,6 +225,8 @@ help: ascii_art
 	@echo "   dev-tutor              Like dev, but with live hot-reload for tutor source (requires sibling checkout / symlink)"
 	@echo "   dev-registry           Like dev, but pulls the tutor image from GHCR instead of building it (no sibling checkout needed)"
 	@echo " 󱗆  platform-provider      Run all containers with the platform provider service (Learning Platforms)"
+	@echo " 󱗆  platform-provider-canvas"
+	@echo "                           platform-provider plus Canvas, behind a local HTTPS front end"
 	@echo " 󰂺  canvas                 Run all containers alongside Canvas LMS (Canvas at localhost:3001)"
 	@echo "                           First run also creates + seeds the Canvas DB; later runs skip it"
 	@echo " 󰂺  canvas-init            Create the Canvas DB by hand (only needed after 'down --volumes')"
@@ -308,6 +311,13 @@ migrate: ascii_art
 # Learning Platforms, from config/docker-compose.platform-provider.yml.
 platform-provider: ascii_art
 	$(call run_dev_compose,-f $(DOCKER_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE))
+
+# The platform provider service plus `make canvas`'s Canvas. The service only
+# calls platforms over HTTPS, so Canvas is reached through canvas-https, a
+# local TLS front end (config/docker-compose.platform-provider-canvas.yml).
+platform-provider-canvas: ascii_art
+	$(call canvas_bootstrap,-f $(DOCKER_COMPOSE) -f $(CANVAS_COMPOSE))
+	$(call run_dev_compose,-f $(DOCKER_COMPOSE) -f $(CANVAS_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE) -f $(PLATFORM_PROVIDER_CANVAS_COMPOSE))
 
 # Run the normal stack PLUS Canvas LMS. The Canvas images are only pulled and
 # started here, never during `make init` / `make dev`. Canvas gets its own
