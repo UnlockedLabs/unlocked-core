@@ -281,16 +281,18 @@ export default function LMSConnectorCourses({
             setBusy(false);
         }
     }
-    async function operation(path: string, confirmation?: string) {
+    async function operation(
+        path: string,
+        confirmation?: string,
+        done = 'Request queued. Refresh status to see the verified LMS result.'
+    ) {
         if (confirmation && !window.confirm(confirmation)) return;
         setBusy(true);
         setError('');
         try {
             const response = await API.post<object, object>(scoped(path), {});
             if (response.success) {
-                setNotice(
-                    'Request queued. Refresh status to see the verified LMS result.'
-                );
+                setNotice(done);
                 await refreshState();
             } else setError(response.message || 'Could not queue the request.');
         } finally {
@@ -550,6 +552,23 @@ export default function LMSConnectorCourses({
                                     }
                                 >
                                     Retry
+                                </Button>
+                            )}
+                            {o.status === 'failed' && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="ml-2"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        void operation(
+                                            `/operations/${o.id}/dismiss`,
+                                            'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
+                                            'Operation dismissed.'
+                                        )
+                                    }
+                                >
+                                    Dismiss
                                 </Button>
                             )}
                         </div>
