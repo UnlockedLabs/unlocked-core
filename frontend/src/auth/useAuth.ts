@@ -225,6 +225,19 @@ export const hasPermission = (
     return grant !== undefined && (action === 'view' || grant[action]);
 };
 
+/**
+ * Whether the user may see program costs, and so any cost UI at all, or with
+ * action, add or edit them. It mirrors the programs service's cost routes: a
+ * department or system admin with that Programs permission.
+ */
+export const canUseCosts = (
+    user: User | undefined,
+    action: Permission['action'] = 'view'
+): boolean =>
+    user !== undefined &&
+    canSwitchFacility(user) &&
+    hasPermission(user, { screen: 'programs', action });
+
 /** The permission the current page needs and the user doesn't have, if any. */
 export function useMissingPermission(): Permission | undefined {
     const { user } = useAuth();
