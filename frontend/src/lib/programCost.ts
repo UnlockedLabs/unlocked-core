@@ -1,13 +1,18 @@
 import type {
+    CostFigures,
+    CostPeriodKind,
     PricingMethod,
     ProgramCost,
     ProgramCostPatch,
-    ProgramCostPayload
+    ProgramCostPayload,
+    ProgramCostRecord,
+    ProgramCostSummary
 } from '../types/cost';
 
-// Parsing, totals and payloads for the cost entry form, kept free of React and
-// of path aliases so `node --test` runs them directly. The form's rules live in
-// costFormSchema; the server stays the authority on all of them.
+// Parsing, totals and payloads for the cost entry form, and the wording of the
+// cost views, kept free of React and of path aliases so `node --test` runs
+// them directly. The form's rules live in costFormSchema; the server stays the
+// authority on all of them.
 
 /** $100,000,000, in cents. The server only rejects negatives, so this keeps
  * seats x price well inside the safe integer range. */
@@ -344,4 +349,320 @@ export function buildCostPatch(
         patch.end_date = state.endDate;
     }
     return patch;
+}
+
+// The cost views (EN-345) show whole dollars; the form keeps cents.
+export function formatWholeUsd(cents: number): string {
+    return `$${Math.round(cents / 100).toLocaleString('en-US')}`;
+}
+
+export function formatPercent(percent: number): string {
+    return `${Math.round(percent)}%`;
+}
+
+/** part as a whole percentage of whole, or null when whole is 0. */
+export function percentOf(part: number, whole: number): number | null {
+    return whole > 0 ? Math.round((part / whole) * 100) : null;
+}
+
+const MONTHS = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
+];
+
+// A stored date is read from its digits, so no timezone can move it.
+function dateParts(s: string): { year: string; month: string; day: number } {
+    return {
+        year: s.slice(0, 4),
+        month: MONTHS[Number(s.slice(5, 7)) - 1] ?? '',
+        day: Number(s.slice(8, 10))
+    };
+}
+
+/** "Dec 31, 2026" */
+export function formatCostDate(s: string): string {
+    const { year, month, day } = dateParts(s);
+    return `${month} ${day}, ${year}`;
+}
+
+/** "Jan 1 to Dec 31, 2026", or with both years when they differ. */
+export function formatCostPeriod(start: string, end: string): string {
+    const from = dateParts(start);
+    return from.year === dateParts(end).year
+        ? `${from.month} ${from.day} to ${formatCostDate(end)}`
+        : `${formatCostDate(start)} to ${formatCostDate(end)}`;
+}
+
+/** "2026-01" as "Jan", or as "Jan 2026" withYear. */
+export function formatCostMonth(month: string, withYear = false): string {
+    const { year, month: name } = dateParts(`${month}-01`);
+    return withYear ? `${name} ${year}` : name;
+}
+
+export function pricingLabel(method: PricingMethod): string {
+    return method === 'per_seat' ? 'Per seat' : 'Bulk';
+}
+
+/** A record's amount: "25 seats at $720" or "Bulk amount". A seat price keeps
+ * its cents, since rounded it wouldn't multiply back to the total. */
+export function costAmountSummary(cost: ProgramCost): string {
+    const seats = cost.seats_purchased;
+    const price = cost.price_per_seat_cents;
+    if (
+        cost.pricing_method !== 'per_seat' ||
+        seats === null ||
+        price === null
+    ) {
+        return 'Bulk amount';
+    }
+    const each = price % 100 === 0 ? formatWholeUsd(price) : formatUsd(price);
+    const noun = seats === 1 ? 'seat' : 'seats';
+    return `${seats.toLocaleString('en-US')} ${noun} at ${each}`;
+}
+
+/** A record as its expanded row describes it. */
+export function costRecordDetail(cost: ProgramCost): string {
+    const total = formatWholeUsd(cost.total_cents);
+    const amount =
+        cost.pricing_method === 'per_seat'
+            ? `Per seat: ${costAmountSummary(cost)}, ${total} in all.`
+            : `Bulk amount of ${total}. Seat count from class capacity.`;
+    const scope =
+        cost.facility_id === null
+            ? ' Statewide, split between facilities by seat-days used.'
+            : '';
+    const period = formatCostPeriod(cost.start_date, cost.end_date);
+    return `${amount}${scope} ${period}.`;
+}
+
+/** A view's period line: its one period, or a note that its records' periods
+ * differ. */
+export function costPeriodLabel(
+    period: CostPeriodKind,
+    records: Pick<ProgramCost, 'start_date' | 'end_date'>[]
+): string {
+    const [first] = records;
+    if (!first) return '';
+    const status = period === 'current' ? '' : ` (${period})`;
+    const same = records.every(
+        (r) =>
+            r.start_date === first.start_date && r.end_date === first.end_date
+    );
+    return same
+        ? `Cost period: ${formatCostPeriod(first.start_date, first.end_date)}${status}`
+        : `Cost periods differ by facility${status}`;
+}
+
+/** The cost line under a program's funding type at one facility, or
+ * undefined with no record to show. */
+export function fundingCostLine(
+    period: CostPeriodKind | null,
+    records: Pick<ProgramCost, 'start_date' | 'facility_id'>[],
+    totals: CostFigures | null
+): string | undefined {
+    const [first] = records;
+    if (!period || !first || !totals) return undefined;
+    if (totals.unsplit > 0) {
+        return period === 'ended'
+            ? 'Statewide cost, not split as no seat was used'
+            : 'Statewide cost, not split yet';
+    }
+    const money = formatWholeUsd(totals.total_cents);
+    const statewide = first.facility_id === null;
+    switch (period) {
+        case 'current':
+            return statewide
+                ? `${money} share of statewide cost`
+                : `${money} total cost`;
+        case 'ended':
+            return statewide
+                ? `${money} share, last cost period`
+                : `${money} last cost period`;
+        case 'upcoming':
+            return `${money} from ${formatCostDate(first.start_date)}`;
+    }
+}
+
+/** Why a facility's share of a statewide record has no money: no seat has
+ * been used to split it by. */
+export function unsplitNote(period: CostPeriodKind | null): string {
+    return period === 'ended'
+        ? 'Not split, as no seat was used'
+        : 'Split once seats are used';
+}
+
+/** Whether a record's seat-days used ran over those paid for, so its
+ * utilization is capped at 100%. */
+export function isCapped(record: ProgramCostRecord): boolean {
+    const m = record.metrics;
+    return (
+        m.average_utilization !== null &&
+        m.seat_days_used > m.seat_days_available
+    );
+}
+
+/** Why a record has no utilization, shown under its "--". */
+export function unmeasuredReason(
+    record: Pick<ProgramCostRecord, 'start_date' | 'metrics'>
+): string {
+    const m = record.metrics;
+    if (m.days_measured === 0) {
+        return `Starts ${formatCostDate(record.start_date)}`;
+    }
+    if (m.missing_capacity?.length) return 'Add capacity to see utilization';
+    if (m.class_days === 0) return 'No active classes';
+    return 'No seats available yet';
+}
+
+/** Why records added up have no utilization: their one reason, or a general
+ * one when they differ. */
+export function figuresReason(
+    records: Pick<ProgramCostRecord, 'start_date' | 'metrics'>[]
+): string {
+    const reasons = new Set(
+        records
+            .filter((r) => r.metrics.average_utilization === null)
+            .map(unmeasuredReason)
+    );
+    return reasons.size === 1 ? [...reasons][0] : 'Not measured yet';
+}
+
+export interface CostNoticeAction {
+    label: string;
+    /** The facility whose classes to review, or null to add a record. */
+    facilityId: number | null;
+}
+
+export interface CostNotice {
+    key: string;
+    text: string;
+    action?: CostNoticeAction;
+}
+
+/** What a view's records can't show, and what fixes it. Facilities are named
+ * when the view has more than one record. */
+export function costNotices({
+    period,
+    next_start_date: nextStart,
+    records
+}: Pick<
+    ProgramCostSummary,
+    'period' | 'next_start_date' | 'records'
+>): CostNotice[] {
+    const notices: CostNotice[] = [];
+    const [first] = records;
+    if (period === 'ended' && first) {
+        const ended = `This cost period ended ${formatCostDate(first.end_date)}.`;
+        // With the next record already saved, a new one would overlap it.
+        notices.push(
+            nextStart
+                ? {
+                      key: 'ended',
+                      text: `${ended} The next one starts ${formatCostDate(nextStart)}.`
+                  }
+                : {
+                      key: 'ended',
+                      text: `${ended} Add a record for the current period to keep tracking.`,
+                      action: { label: 'Add Cost', facilityId: null }
+                  }
+        );
+    }
+    if (period === 'upcoming' && first) {
+        notices.push({
+            key: 'upcoming',
+            text: `This cost period starts ${formatCostDate(first.start_date)}. Seat metrics begin when it starts.`
+        });
+    }
+    const named = records.length > 1;
+    for (const r of records) {
+        const m = r.metrics;
+        for (const mc of m.missing_capacity ?? []) {
+            const classes = mc.classes === 1 ? 'class' : 'classes';
+            notices.push({
+                key: `capacity-${r.id}-${mc.facility_id}`,
+                text: `Capacity is missing on ${mc.classes} active ${classes} at ${mc.facility_name}, so utilization can't be calculated.`,
+                action: { label: 'Review classes', facilityId: mc.facility_id }
+            });
+        }
+        if (m.days_measured > 0 && m.class_days === 0) {
+            const at = named && r.facility_name ? ` at ${r.facility_name}` : '';
+            notices.push({
+                key: `no-classes-${r.id}`,
+                text: `No classes have been active${at} during this cost period. Seat metrics begin when a class starts.`
+            });
+        }
+        const seats = r.seats_purchased;
+        if (
+            r.pricing_method === 'per_seat' &&
+            seats !== null &&
+            m.active_residents > seats
+        ) {
+            const who = named && r.facility_name ? `${r.facility_name}: ` : '';
+            notices.push({
+                key: `over-${r.id}`,
+                text: `${who}${m.active_residents} active residents on ${seats} purchased seats. Check your license.`,
+                action:
+                    r.facility_id === null
+                        ? undefined
+                        : {
+                              label: 'Review enrollments',
+                              facilityId: r.facility_id
+                          }
+            });
+        }
+    }
+    return notices;
+}
+
+export type CostSortKey = 'total' | 'utilization' | 'unused' | 'per_completion';
+export type SortDirection = 'asc' | 'desc';
+
+/** Whether none of the figures' money is known yet: every record in them is a
+ * statewide one with no seat used to split it by. */
+export function allUnsplit(f: CostFigures): boolean {
+    return f.records > 0 && f.unsplit === f.records;
+}
+
+function costSortValue(f: CostFigures, key: CostSortKey): number | null {
+    switch (key) {
+        case 'total':
+            return allUnsplit(f) ? null : f.total_cents;
+        case 'utilization':
+            return f.average_utilization;
+        case 'unused':
+            return f.unused_spend_cents;
+        case 'per_completion':
+            return f.cost_per_completion_cents;
+    }
+}
+
+/** rows sorted by one of their figures. A figure that can't be worked out
+ * sorts last either way, and ties go by name. */
+export function sortByCost<T>(
+    rows: T[],
+    key: CostSortKey,
+    direction: SortDirection,
+    figures: (row: T) => CostFigures,
+    name: (row: T) => string
+): T[] {
+    return [...rows].sort((a, b) => {
+        const x = costSortValue(figures(a), key);
+        const y = costSortValue(figures(b), key);
+        if (x !== y) {
+            if (x === null) return 1;
+            if (y === null) return -1;
+            return direction === 'asc' ? x - y : y - x;
+        }
+        return name(a).localeCompare(name(b));
+    });
 }

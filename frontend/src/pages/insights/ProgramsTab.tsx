@@ -2,12 +2,14 @@ import useSWR from 'swr';
 import { ProgramEngagementOverview, ServerResponseOne } from '@/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { canUseCosts, useAuth } from '@/auth/useAuth';
 import { InsightsDateParams, dateQuery } from './insightsRange';
 import { EngagementOverviewSection } from './EngagementOverviewSection';
 import { SecondEnrollmentSection } from './SecondEnrollmentSection';
 import { CompletionMatrixSection } from './CompletionMatrixSection';
 import { LoadDistributionSection } from './LoadDistributionSection';
 import { EnrollmentByTypeSection } from './EnrollmentByTypeSection';
+import { ProgramCostsSection } from './ProgramCostsSection';
 import { pct } from './programsUtils';
 
 interface ProgramsTabProps {
@@ -23,6 +25,7 @@ export default function ProgramsTab({
     rangeLabel,
     scopeLabel
 }: ProgramsTabProps) {
+    const { user } = useAuth();
     const query = `facility=${selectedFacility}&${dateQuery(dateParams)}`;
 
     const {
@@ -31,6 +34,15 @@ export default function ProgramsTab({
         isLoading: engagementLoading
     } = useSWR<ServerResponseOne<ProgramEngagementOverview>, Error>(
         `/api/department-metrics/programs/engagement-overview?${query}`
+    );
+
+    // Program costs don't depend on the engagement data, so they show either way.
+    const costs = canUseCosts(user) && (
+        <ProgramCostsSection
+            selectedFacility={selectedFacility}
+            scopeLabel={scopeLabel}
+            canAddCost={canUseCosts(user, 'add')}
+        />
     );
 
     if (engagementLoading) {
@@ -43,8 +55,11 @@ export default function ProgramsTab({
 
     if (engagementError) {
         return (
-            <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
-                Failed to load program data. Please try again.
+            <div className="space-y-6">
+                <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
+                    Failed to load program data. Please try again.
+                </div>
+                {costs}
             </div>
         );
     }
@@ -52,8 +67,11 @@ export default function ProgramsTab({
     const engagement = engagementResp?.data;
     if (!engagement) {
         return (
-            <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
-                No program data available for this selection.
+            <div className="space-y-6">
+                <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
+                    No program data available for this selection.
+                </div>
+                {costs}
             </div>
         );
     }
@@ -100,6 +118,8 @@ export default function ProgramsTab({
                     </AlertDescription>
                 </Alert>
             )}
+
+            {costs}
         </div>
     );
 }

@@ -303,6 +303,19 @@ export function userManagementHome(user: User): string | undefined {
         : undefined;
 }
 
+/**
+ * Whether the user may see program costs, and so any cost UI at all, or with
+ * action, add or edit them. It mirrors the programs service's cost routes: an
+ * admin who sees every facility, with that Program Costs permission.
+ */
+export const canUseCosts = (
+    user: User | undefined,
+    action: Permission['action'] = 'view'
+): boolean =>
+    user !== undefined &&
+    canSwitchFacility(user) &&
+    hasPermission(user, { screen: 'program_costs', action });
+
 /** The permission the current page needs and the user doesn't have, if any. */
 export function useMissingPermission(): Permission | undefined {
     const { user } = useAuth();
