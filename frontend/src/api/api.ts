@@ -16,7 +16,11 @@ import {
 
 class API {
     private static getCSRFToken(): string {
-        const match = /csrf_token=([^;]+)/.exec(document.cookie);
+        // Anchored to a cookie boundary so a cookie whose name only ends in
+        // csrf_token isn't read: Canvas's _csrf_token does when it runs on the
+        // same host, as in local development. Production and test sites, where
+        // each platform has its own domain, read the same cookie either way.
+        const match = /(?:^|;\s*)csrf_token=([^;]+)/.exec(document.cookie);
         return match ? match[1] : '';
     }
 
@@ -24,11 +28,12 @@ class API {
         method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
         url: string,
         body?: unknown,
-        keepalive?: boolean
+        keepalive?: boolean,
+        timeoutOverrideMs?: number
     ): Promise<ServerResponse<T>> {
         try {
             const isFormData = body instanceof FormData;
-            const timeoutMs = isFormData ? 30000 : 10000;
+            const timeoutMs = timeoutOverrideMs ?? (isFormData ? 30000 : 10000);
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), timeoutMs);
             const headers: Record<string, string> = {
@@ -185,23 +190,43 @@ class API {
         return API.fetchWithHandling<T>('GET', url);
     }
 
+    // timeoutMs replaces the default request time limit, for calls whose
+    // server side waits on a slower outside system within its own limit.
     public static post<T, D>(
         url: string,
         data: D,
-        keepalive?: boolean
+        keepalive?: boolean,
+        timeoutMs?: number
     ): Promise<ServerResponse<T>> {
-        return API.fetchWithHandling<T>('POST', url, data, keepalive);
+        return API.fetchWithHandling<T>(
+            'POST',
+            url,
+            data,
+            keepalive,
+            timeoutMs
+        );
     }
 
-    public static put<T, D>(url: string, data: D): Promise<ServerResponse<T>> {
-        return API.fetchWithHandling<T>('PUT', url, data);
+    public static put<T, D>(
+        url: string,
+        data: D,
+        timeoutMs?: number
+    ): Promise<ServerResponse<T>> {
+        return API.fetchWithHandling<T>('PUT', url, data, undefined, timeoutMs);
     }
 
     public static patch<T, D>(
         url: string,
-        data: D
+        data: D,
+        timeoutMs?: number
     ): Promise<ServerResponse<T>> {
-        return API.fetchWithHandling<T>('PATCH', url, data);
+        return API.fetchWithHandling<T>(
+            'PATCH',
+            url,
+            data,
+            undefined,
+            timeoutMs
+        );
     }
 
     public static delete<T>(url: string): Promise<ServerResponse<T>> {
