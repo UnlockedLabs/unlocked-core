@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.14.0](https://github.com/UnlockedLabs/unlocked-core/compare/v1.13.2...v1.14.0) (2026-12-12)
+
+
+### Features
+
+* **costs:** En 344 cost entry form (EN-344) ([#1327](https://github.com/UnlockedLabs/unlocked-core/issues/1327)) ([c92236f](https://github.com/UnlockedLabs/unlocked-core/commit/c92236fdc43dddbf0815814019f839d5e9d8cb37))
+* **feature-control:** restrict Feature Control to super admins ([#1319](https://github.com/UnlockedLabs/unlocked-core/issues/1319)) ([39c8af4](https://github.com/UnlockedLabs/unlocked-core/commit/39c8af47d1b3cf6246c82af52f0be39a3b7209f1))
+* **insights:** split Insights into Platform, Program Tracking and Knowledge Center pages ([#1320](https://github.com/UnlockedLabs/unlocked-core/issues/1320)) ([89f09c6](https://github.com/UnlockedLabs/unlocked-core/commit/89f09c6b47f38417127c51eb622b1636ad95fb4b))
+* **permissions:** add user groups and per-screen permissions for admins (EN-224) ([#1322](https://github.com/UnlockedLabs/unlocked-core/issues/1322)) ([2153242](https://github.com/UnlockedLabs/unlocked-core/commit/21532427825fa4aa0044b1c2ad836883c01585ee))
+
+
+### Bug Fixes
+
+* **deps:** bump react-router-dom and dompurify to clear frontend audit advisories ([#1328](https://github.com/UnlockedLabs/unlocked-core/issues/1328)) ([f8cae10](https://github.com/UnlockedLabs/unlocked-core/commit/f8cae1082cadef42d2679363ffcc16aad868e830))
+* **deps:** fix the failing frontend vulnerability scan (EN-363) ([#1323](https://github.com/UnlockedLabs/unlocked-core/issues/1323)) ([4195264](https://github.com/UnlockedLabs/unlocked-core/commit/41952646b20f1aa1d1db401ece08bb426f77c760))
+* En 347 rename program management ([#1325](https://github.com/UnlockedLabs/unlocked-core/issues/1325)) ([58fd9d5](https://github.com/UnlockedLabs/unlocked-core/commit/58fd9d5cdb9b8f3ce9dd5999983a7f39f4f948ec))
+
 ## [1.13.2](https://github.com/UnlockedLabs/unlocked-core/compare/v1.13.1...v1.13.2) (2026-11-30)
 
 
