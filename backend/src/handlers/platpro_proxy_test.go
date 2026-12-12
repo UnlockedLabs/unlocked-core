@@ -122,6 +122,7 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 		{"resident on Resident Enrollment", call("POST", "providers/1/enroll", student, true), http.StatusUnauthorized, nil},
 		{"resident on Platform Setup", call("GET", "platforms", student, true), http.StatusUnauthorized, nil},
 		{"facility admin on Resident Enrollment", call("POST", "providers/1/enroll", facilityAdmin, true), http.StatusOK, facilityAdmin},
+		{"facility admin dismisses a failed operation", call("POST", "providers/1/operations/7/dismiss", facilityAdmin, true), http.StatusOK, facilityAdmin},
 		{"facility admin on Platform Setup", call("PUT", "subscriptions", facilityAdmin, true), http.StatusUnauthorized, nil},
 		{"facility admin maps a school", call("PUT", "providers/2/facility-org-units", facilityAdmin, true), http.StatusUnauthorized, nil},
 		{"facility admin on a route core doesn't list", call("GET", "something-new", facilityAdmin, true), http.StatusUnauthorized, nil},

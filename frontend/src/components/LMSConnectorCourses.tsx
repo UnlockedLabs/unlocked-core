@@ -21,9 +21,12 @@ interface Assignment {
     desired: string;
     observed: string;
 }
+// user_id is 0 for a whole course's operation, such as a withdrawal's
+// suspension, which can only be retried: it keeps the course checked.
 interface Operation {
     id: number;
     course_id: string;
+    user_id: number;
     action: string;
     status: string;
     message: string;
@@ -554,7 +557,7 @@ export default function LMSConnectorCourses({
                                     Retry
                                 </Button>
                             )}
-                            {o.status === 'failed' && (
+                            {o.status === 'failed' && o.user_id !== 0 && (
                                 <Button
                                     size="sm"
                                     variant="outline"

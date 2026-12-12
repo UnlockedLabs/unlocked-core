@@ -1,6 +1,6 @@
 // requestMessage is what to tell staff about a failed request: the server's
-// message, or, when no answer came back, such as after the time limit (status 0), that the work
-// may have finished anyway.
+// message, or, when no answer came back, such as after the time limit
+// (status 0), that the work may have finished anyway.
 export function requestMessage(
     r: { status?: number; message?: string },
     fallback: string
