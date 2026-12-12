@@ -47,7 +47,11 @@ import { cn } from '@/lib/utils';
 import { formatHistoryEntry } from '@/components/history/formatHistoryEntry';
 import { ClassManagementFormInner } from '@/pages/programs/ClassManagementForm';
 import EditProgramDialog from '@/pages/program-detail/EditProgramDialog';
-import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, canUseCosts, useAuth } from '@/auth/useAuth';
+import { ProgramCostCards } from '@/components/programs/ProgramCostCard';
+import { ProgramCostFormModal } from '@/components/programs/ProgramCostFormModal';
+import { fundingCostLine } from '@/lib/programCost';
+import { ProgramCost, ProgramCostSummary } from '@/types/cost';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -129,6 +133,10 @@ export default function ProgramOverviewFacilityAdmin() {
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
     >([]);
+    const [showCostDialog, setShowCostDialog] = useState(false);
+    const [editingCost, setEditingCost] = useState<ProgramCost>();
+    const canAddCost = canUseCosts(user, 'add');
+    const canEditCost = canUseCosts(user, 'edit');
 
     const facilityIdParam = searchParams.get('facility_id');
     const facilityId = facilityIdParam ? Number(facilityIdParam) : null;
@@ -148,6 +156,37 @@ export default function ProgramOverviewFacilityAdmin() {
         !!program?.loading,
         mutateProgram
     );
+
+    // Only department and system admins see cost, and they reach this view
+    // with a facility_id.
+    const showCosts =
+        canUseCosts(user) &&
+        facilityId !== null &&
+        !!program &&
+        program.id < 100_000_000;
+    const {
+        data: costResp,
+        error: costError,
+        mutate: mutateCosts
+    } = useSWR<ServerResponseOne<ProgramCostSummary>, Error>(
+        showCosts
+            ? `/api/programs/${program_id}/costs/summary?facility_id=${facilityId}`
+            : null
+    );
+    const costSummary = costResp?.data;
+
+    function openCostDialog(cost?: ProgramCost) {
+        setEditingCost(cost);
+        setShowCostDialog(true);
+    }
+
+    // A statewide record's notice can name another facility's classes.
+    function handleReviewClasses(id: number) {
+        setActiveTab('classes');
+        if (id !== facilityId) {
+            void navigate(`/programs/${program_id}?facility_id=${id}`);
+        }
+    }
 
     const { data: deleteCheckResp, mutate: mutateDeleteCheck } = useSWR<
         ServerResponseOne<{
@@ -315,6 +354,7 @@ export default function ProgramOverviewFacilityAdmin() {
             toast.success(`Class status updated to ${newStatus}`);
             void mutateClasses();
             void mutateProgram();
+            void mutateCosts();
         } else {
             toast.error(
                 resp.status === 403
@@ -711,6 +751,14 @@ export default function ProgramOverviewFacilityAdmin() {
                                     label="Funding"
                                     value={fundingDisplay || '-'}
                                     valueClassName="text-sm text-brand-dark"
+                                    subtitle={
+                                        costSummary &&
+                                        fundingCostLine(
+                                            costSummary.period,
+                                            costSummary.records,
+                                            costSummary.totals
+                                        )
+                                    }
                                 />
                             </div>
                         </div>
@@ -740,6 +788,14 @@ export default function ProgramOverviewFacilityAdmin() {
                             >
                                 Performance
                             </TabsTrigger>
+                            {showCosts && (
+                                <TabsTrigger
+                                    value="cost"
+                                    className="tab-trigger"
+                                >
+                                    Cost
+                                </TabsTrigger>
+                            )}
                             <TabsTrigger
                                 value="history"
                                 className="tab-trigger"
@@ -761,7 +817,10 @@ export default function ProgramOverviewFacilityAdmin() {
                                 }
                                 isCanvasProgram={isCanvasProgram}
                                 onOpenStatusModal={handleOpenStatusModal}
-                                onCreated={() => void mutateClasses()}
+                                onCreated={() => {
+                                    void mutateClasses();
+                                    void mutateCosts();
+                                }}
                             />
                         </TabsContent>
 
@@ -778,6 +837,24 @@ export default function ProgramOverviewFacilityAdmin() {
                                 completionRate={backendCompletionRate}
                             />
                         </TabsContent>
+
+                        {showCosts && (
+                            <TabsContent value="cost" className="mt-4">
+                                <ProgramCostCards
+                                    summary={costSummary}
+                                    failed={!!costError && !costSummary}
+                                    onAddCost={
+                                        canAddCost
+                                            ? () => openCostDialog()
+                                            : undefined
+                                    }
+                                    onEditCost={
+                                        canEditCost ? openCostDialog : undefined
+                                    }
+                                    onReviewClasses={handleReviewClasses}
+                                />
+                            </TabsContent>
+                        )}
 
                         <TabsContent value="history" className="mt-4">
                             <AuditHistoryTab
@@ -874,6 +951,21 @@ export default function ProgramOverviewFacilityAdmin() {
                 onOpenChange={setShowEditDialog}
                 program={program}
             />
+            {showCosts && (canAddCost || canEditCost) && (
+                <ProgramCostFormModal
+                    open={showCostDialog}
+                    onOpenChange={setShowCostDialog}
+                    program={{
+                        id: program.id,
+                        name: program.name,
+                        facilities: program.facilities ?? []
+                    }}
+                    fundingTypeLabel={fundingDisplay}
+                    facilityId={editingCost ? undefined : facilityId}
+                    cost={editingCost}
+                    onSaved={() => void mutateCosts()}
+                />
+            )}
         </div>
     );
 }

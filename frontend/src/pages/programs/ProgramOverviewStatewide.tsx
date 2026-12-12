@@ -43,9 +43,12 @@ import {
     ReactivateDialog,
     DeleteProgramDialog
 } from '@/components/programs/ProgramDialogs';
-import { hasPermission, useAuth } from '@/auth/useAuth';
+import { canUseCosts, useAuth } from '@/auth/useAuth';
 import EditProgramDialog from '@/pages/program-detail/EditProgramDialog';
 import { ProgramCostFormModal } from '@/components/programs/ProgramCostFormModal';
+import { ProgramCostSection } from '@/components/programs/ProgramCostSection';
+import { ProgramCostFacilityTable } from '@/components/programs/ProgramCostFacilityTable';
+import { ProgramCost, ProgramCostSummary } from '@/types/cost';
 import {
     Tooltip,
     TooltipContent,
@@ -153,10 +156,18 @@ export default function ProgramOverviewStatewide() {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showCostDialog, setShowCostDialog] = useState(false);
+    // The record the cost form edits, or the facility it adds one for; empty
+    // to add from scratch.
+    const [costTarget, setCostTarget] = useState<{
+        facilityId?: number;
+        cost?: ProgramCost;
+    }>({});
+    const [facilityTab, setFacilityTab] = useState<'performance' | 'cost'>(
+        'performance'
+    );
     const { user } = useAuth();
-    const canAddCost =
-        user !== undefined &&
-        hasPermission(user, { screen: 'programs', action: 'add' });
+    const canAddCost = canUseCosts(user, 'add');
+    const canEditCost = canUseCosts(user, 'edit');
     const [archiveCheckLoading, setArchiveCheckLoading] = useState(false);
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
@@ -203,6 +214,15 @@ export default function ProgramOverviewStatewide() {
     const classes = useMemo(() => classesResp?.data ?? [], [classesResp?.data]);
     const isCanvasProgram = (program?.id ?? 0) >= 100_000_000;
     const sourceLabel = externalSourceLabel(program?.source);
+
+    const showCosts = !!program && !isCanvasProgram && canUseCosts(user);
+    const {
+        data: costResp,
+        error: costError,
+        mutate: mutateCosts
+    } = useSWR<ServerResponseOne<ProgramCostSummary>, Error>(
+        showCosts ? `/api/programs/${program_id}/costs/summary` : null
+    );
 
     async function handleArchiveCheck() {
         if (!program || archiveCheckLoading) return;
@@ -463,6 +483,13 @@ export default function ProgramOverviewStatewide() {
         void navigate(`/programs/${program.id}?facility_id=${facilityId}`);
     };
 
+    const openCostDialog = (
+        target: { facilityId?: number; cost?: ProgramCost } = {}
+    ) => {
+        setCostTarget(target);
+        setShowCostDialog(true);
+    };
+
     if (!program) {
         return (
             <div className="flex items-center justify-center h-64">
@@ -527,6 +554,10 @@ export default function ProgramOverviewStatewide() {
         { label: 'Programs', href: '/programs' },
         { label: program.name }
     ];
+    const fundingTypeLabel = program.funding_type
+        ? formatEnum(program.funding_type)
+        : '';
+    const showCostTable = showCosts && facilityTab === 'cost';
 
     return (
         <div className="flex-1 bg-surface-hover">
@@ -615,7 +646,7 @@ export default function ProgramOverviewStatewide() {
                         {!isCanvasProgram && canAddCost && (
                             <Button
                                 variant="outline"
-                                onClick={() => setShowCostDialog(true)}
+                                onClick={() => openCostDialog()}
                                 disabled={
                                     classesLoading &&
                                     !program?.facilities?.length
@@ -782,453 +813,534 @@ export default function ProgramOverviewStatewide() {
                     )}
                 </div>
 
+                {showCosts && (
+                    <ProgramCostSection
+                        summary={costResp?.data}
+                        failed={!!costError && !costResp}
+                        fundingTypeLabel={fundingTypeLabel}
+                        onAddCost={
+                            canAddCost ? () => openCostDialog() : undefined
+                        }
+                        onReviewClasses={handleViewAtFacility}
+                    />
+                )}
+
                 <div className="card-block">
-                    <div className="p-6 border-b border-gray-200">
-                        <h2 className="text-brand-dark">
-                            Performance by Facility
-                        </h2>
-                        <p className="text-sm text-gray-600 mt-1">
-                            Compare how this program performs across different
-                            facilities
-                        </p>
+                    <div className="p-6 border-b border-gray-200 flex items-start justify-between gap-4">
+                        <div>
+                            <h2 className="text-brand-dark">
+                                Performance by Facility
+                            </h2>
+                            <p className="text-sm text-gray-600 mt-1">
+                                Compare how this program performs across
+                                different facilities
+                            </p>
+                        </div>
+                        {showCosts && (
+                            <div className="flex gap-2 shrink-0">
+                                <Button
+                                    variant={
+                                        facilityTab === 'performance'
+                                            ? 'brand'
+                                            : 'outline'
+                                    }
+                                    size="sm"
+                                    aria-pressed={facilityTab === 'performance'}
+                                    onClick={() =>
+                                        setFacilityTab('performance')
+                                    }
+                                >
+                                    Performance
+                                </Button>
+                                <Button
+                                    variant={
+                                        facilityTab === 'cost'
+                                            ? 'brand'
+                                            : 'outline'
+                                    }
+                                    size="sm"
+                                    aria-pressed={facilityTab === 'cost'}
+                                    onClick={() => setFacilityTab('cost')}
+                                >
+                                    Cost
+                                </Button>
+                            </div>
+                        )}
                     </div>
 
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="w-12" />
-                                <TableHead
-                                    className="cursor-pointer hover:bg-gray-50"
-                                    onClick={() => toggleSort('facility')}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        Facility
-                                        {sortColumn === 'facility' &&
-                                            (sortDirection === 'asc' ? (
-                                                <ChevronUp className="size-4" />
-                                            ) : (
-                                                <ChevronDown className="size-4" />
-                                            ))}
-                                    </div>
-                                </TableHead>
-                                <TableHead
-                                    className="cursor-pointer hover:bg-gray-50"
-                                    onClick={() => toggleSort('classes')}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        Classes
-                                        {sortColumn === 'classes' &&
-                                            (sortDirection === 'asc' ? (
-                                                <ChevronUp className="size-4" />
-                                            ) : (
-                                                <ChevronDown className="size-4" />
-                                            ))}
-                                    </div>
-                                </TableHead>
-                                <TableHead
-                                    className="cursor-pointer hover:bg-gray-50"
-                                    onClick={() => toggleSort('enrolled')}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        Enrolled
-                                        {sortColumn === 'enrolled' &&
-                                            (sortDirection === 'asc' ? (
-                                                <ChevronUp className="size-4" />
-                                            ) : (
-                                                <ChevronDown className="size-4" />
-                                            ))}
-                                    </div>
-                                </TableHead>
-                                {!isCanvasProgram && (
-                                    <TableHead>Utilization</TableHead>
-                                )}
-                                <TableHead
-                                    className="cursor-pointer hover:bg-gray-50"
-                                    onClick={() => toggleSort('completion')}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        Completion
-                                        {sortColumn === 'completion' &&
-                                            (sortDirection === 'asc' ? (
-                                                <ChevronUp className="size-4" />
-                                            ) : (
-                                                <ChevronDown className="size-4" />
-                                            ))}
-                                    </div>
-                                </TableHead>
-                                {!isCanvasProgram && (
-                                    <TableHead>Attendance</TableHead>
-                                )}
-                                <TableHead className="w-32" />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {sortedFacilityStats.map((stat) => {
-                                const isExpanded =
-                                    expandedFacilities[stat.facilityId];
-
-                                return (
-                                    <Fragment key={stat.facilityId}>
-                                        <TableRow
-                                            className="hover:bg-gray-50 cursor-pointer"
-                                            onClick={() =>
-                                                toggleFacilityExpanded(
-                                                    stat.facilityId
-                                                )
-                                            }
-                                        >
-                                            <TableCell>
-                                                {isExpanded ? (
-                                                    <ChevronUp className="size-4 text-gray-600" />
+                    {showCostTable &&
+                        (costResp?.data ? (
+                            <ProgramCostFacilityTable
+                                summary={costResp.data}
+                                onAddCost={
+                                    canAddCost
+                                        ? (facilityId) =>
+                                              openCostDialog({ facilityId })
+                                        : undefined
+                                }
+                                onEditCost={
+                                    canEditCost
+                                        ? (cost) => openCostDialog({ cost })
+                                        : undefined
+                                }
+                            />
+                        ) : (
+                            <p className="px-6 py-8 text-center text-sm text-gray-500">
+                                {costError
+                                    ? 'Failed to load cost. Please try again.'
+                                    : 'Loading cost…'}
+                            </p>
+                        ))}
+                    {!showCostTable && (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="w-12" />
+                                    <TableHead
+                                        className="cursor-pointer hover:bg-gray-50"
+                                        onClick={() => toggleSort('facility')}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            Facility
+                                            {sortColumn === 'facility' &&
+                                                (sortDirection === 'asc' ? (
+                                                    <ChevronUp className="size-4" />
                                                 ) : (
-                                                    <ChevronDown className="size-4 text-gray-600" />
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="font-medium text-brand-dark">
-                                                    {stat.facilityName}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div>
-                                                    <div className="font-medium">
-                                                        {stat.activeClasses}{' '}
-                                                        <Tooltip>
-                                                            <TooltipTrigger
-                                                                asChild
-                                                            >
-                                                                <span className="text-gray-500 cursor-help">
-                                                                    active
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                                Classes
-                                                                currently
-                                                                running with
-                                                                enrolled
-                                                                residents
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </div>
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <div className="text-sm text-gray-500 cursor-help w-fit">
-                                                                {
-                                                                    stat.totalClasses
-                                                                }{' '}
-                                                                total
-                                                            </div>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                            All classes for this
-                                                            program (active,
-                                                            completed, and
-                                                            scheduled)
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div>
-                                                    <div className="font-medium">
-                                                        {
-                                                            stat.currentEnrollments
-                                                        }{' '}
-                                                        <Tooltip>
-                                                            <TooltipTrigger
-                                                                asChild
-                                                            >
-                                                                <span className="text-gray-500 cursor-help">
-                                                                    current
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                                Residents
-                                                                currently
-                                                                enrolled in this
-                                                                program. A
-                                                                single resident
-                                                                can be enrolled
-                                                                in more than one
-                                                                class.
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </div>
-                                                </div>
-                                            </TableCell>
-                                            {!isCanvasProgram && (
+                                                    <ChevronDown className="size-4" />
+                                                ))}
+                                        </div>
+                                    </TableHead>
+                                    <TableHead
+                                        className="cursor-pointer hover:bg-gray-50"
+                                        onClick={() => toggleSort('classes')}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            Classes
+                                            {sortColumn === 'classes' &&
+                                                (sortDirection === 'asc' ? (
+                                                    <ChevronUp className="size-4" />
+                                                ) : (
+                                                    <ChevronDown className="size-4" />
+                                                ))}
+                                        </div>
+                                    </TableHead>
+                                    <TableHead
+                                        className="cursor-pointer hover:bg-gray-50"
+                                        onClick={() => toggleSort('enrolled')}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            Enrolled
+                                            {sortColumn === 'enrolled' &&
+                                                (sortDirection === 'asc' ? (
+                                                    <ChevronUp className="size-4" />
+                                                ) : (
+                                                    <ChevronDown className="size-4" />
+                                                ))}
+                                        </div>
+                                    </TableHead>
+                                    {!isCanvasProgram && (
+                                        <TableHead>Utilization</TableHead>
+                                    )}
+                                    <TableHead
+                                        className="cursor-pointer hover:bg-gray-50"
+                                        onClick={() => toggleSort('completion')}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            Completion
+                                            {sortColumn === 'completion' &&
+                                                (sortDirection === 'asc' ? (
+                                                    <ChevronUp className="size-4" />
+                                                ) : (
+                                                    <ChevronDown className="size-4" />
+                                                ))}
+                                        </div>
+                                    </TableHead>
+                                    {!isCanvasProgram && (
+                                        <TableHead>Attendance</TableHead>
+                                    )}
+                                    <TableHead className="w-32" />
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {sortedFacilityStats.map((stat) => {
+                                    const isExpanded =
+                                        expandedFacilities[stat.facilityId];
+
+                                    return (
+                                        <Fragment key={stat.facilityId}>
+                                            <TableRow
+                                                className="hover:bg-gray-50 cursor-pointer"
+                                                onClick={() =>
+                                                    toggleFacilityExpanded(
+                                                        stat.facilityId
+                                                    )
+                                                }
+                                            >
                                                 <TableCell>
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="flex-1 bg-gray-200 rounded-full h-2">
-                                                            <div
-                                                                className="bg-brand rounded-full h-2"
-                                                                style={{
-                                                                    width: `${Math.min(
-                                                                        stat.utilization,
-                                                                        100
-                                                                    )}%`
-                                                                }}
-                                                            />
+                                                    {isExpanded ? (
+                                                        <ChevronUp className="size-4 text-gray-600" />
+                                                    ) : (
+                                                        <ChevronDown className="size-4 text-gray-600" />
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="font-medium text-brand-dark">
+                                                        {stat.facilityName}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div>
+                                                        <div className="font-medium">
+                                                            {stat.activeClasses}{' '}
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <span className="text-gray-500 cursor-help">
+                                                                        active
+                                                                    </span>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent className="bg-brand-dark text-white max-w-xs">
+                                                                    Classes
+                                                                    currently
+                                                                    running with
+                                                                    enrolled
+                                                                    residents
+                                                                </TooltipContent>
+                                                            </Tooltip>
                                                         </div>
                                                         <Tooltip>
                                                             <TooltipTrigger
                                                                 asChild
                                                             >
-                                                                <span className="text-sm text-gray-600 w-12 cursor-help">
-                                                                    {Math.round(
-                                                                        stat.utilization
-                                                                    )}
-                                                                    %
-                                                                </span>
+                                                                <div className="text-sm text-gray-500 cursor-help w-fit">
+                                                                    {
+                                                                        stat.totalClasses
+                                                                    }{' '}
+                                                                    total
+                                                                </div>
                                                             </TooltipTrigger>
                                                             <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                                Percentage of
-                                                                available
-                                                                capacity
-                                                                currently filled
+                                                                All classes for
+                                                                this program
+                                                                (active,
+                                                                completed, and
+                                                                scheduled)
                                                             </TooltipContent>
                                                         </Tooltip>
                                                     </div>
                                                 </TableCell>
-                                            )}
-                                            <TableCell>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span
-                                                            className={`text-sm font-medium cursor-help ${
-                                                                stat.completionRate ===
-                                                                null
-                                                                    ? 'text-gray-500'
-                                                                    : stat.completionRate >=
-                                                                        75
-                                                                      ? 'text-green-700'
-                                                                      : stat.completionRate >=
-                                                                          50
-                                                                        ? 'text-yellow-700'
-                                                                        : 'text-red-700'
-                                                            }`}
-                                                        >
-                                                            {stat.completionRate !==
-                                                            null ? (
-                                                                `${Math.round(stat.completionRate)}%`
-                                                            ) : (
-                                                                <NoDataDash />
-                                                            )}
-                                                        </span>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                        {stat.completionRate !==
-                                                        null
-                                                            ? 'Percentage of residents who successfully completed the program out of all who have finished (not including current enrollments)'
-                                                            : stat.totalClasses ===
-                                                                0
-                                                              ? 'No classes at this facility yet'
-                                                              : 'No residents have reached completion eligibility yet'}
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TableCell>
-                                            {!isCanvasProgram && (
+                                                <TableCell>
+                                                    <div>
+                                                        <div className="font-medium">
+                                                            {
+                                                                stat.currentEnrollments
+                                                            }{' '}
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <span className="text-gray-500 cursor-help">
+                                                                        current
+                                                                    </span>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent className="bg-brand-dark text-white max-w-xs">
+                                                                    Residents
+                                                                    currently
+                                                                    enrolled in
+                                                                    this
+                                                                    program. A
+                                                                    single
+                                                                    resident can
+                                                                    be enrolled
+                                                                    in more than
+                                                                    one class.
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                                {!isCanvasProgram && (
+                                                    <TableCell>
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="flex-1 bg-gray-200 rounded-full h-2">
+                                                                <div
+                                                                    className="bg-brand rounded-full h-2"
+                                                                    style={{
+                                                                        width: `${Math.min(
+                                                                            stat.utilization,
+                                                                            100
+                                                                        )}%`
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <Tooltip>
+                                                                <TooltipTrigger
+                                                                    asChild
+                                                                >
+                                                                    <span className="text-sm text-gray-600 w-12 cursor-help">
+                                                                        {Math.round(
+                                                                            stat.utilization
+                                                                        )}
+                                                                        %
+                                                                    </span>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent className="bg-brand-dark text-white max-w-xs">
+                                                                    Percentage
+                                                                    of available
+                                                                    capacity
+                                                                    currently
+                                                                    filled
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </div>
+                                                    </TableCell>
+                                                )}
                                                 <TableCell>
                                                     <Tooltip>
                                                         <TooltipTrigger asChild>
                                                             <span
                                                                 className={`text-sm font-medium cursor-help ${
-                                                                    stat.attendanceRate ===
+                                                                    stat.completionRate ===
                                                                     null
                                                                         ? 'text-gray-500'
-                                                                        : stat.attendanceRate >=
-                                                                            85
+                                                                        : stat.completionRate >=
+                                                                            75
                                                                           ? 'text-green-700'
-                                                                          : stat.attendanceRate >=
-                                                                              70
+                                                                          : stat.completionRate >=
+                                                                              50
                                                                             ? 'text-yellow-700'
                                                                             : 'text-red-700'
                                                                 }`}
                                                             >
-                                                                {stat.attendanceRate !==
+                                                                {stat.completionRate !==
                                                                 null ? (
-                                                                    `${Math.round(stat.attendanceRate)}%`
+                                                                    `${Math.round(stat.completionRate)}%`
                                                                 ) : (
                                                                     <NoDataDash />
                                                                 )}
                                                             </span>
                                                         </TooltipTrigger>
                                                         <TooltipContent className="bg-brand-dark text-white max-w-xs">
-                                                            {stat.attendanceRate !==
+                                                            {stat.completionRate !==
                                                             null
-                                                                ? 'Average attendance rate across all active classes in this program'
+                                                                ? 'Percentage of residents who successfully completed the program out of all who have finished (not including current enrollments)'
                                                                 : stat.totalClasses ===
                                                                     0
                                                                   ? 'No classes at this facility yet'
-                                                                  : 'No classes have started taking attendance yet'}
+                                                                  : 'No residents have reached completion eligibility yet'}
                                                         </TooltipContent>
                                                     </Tooltip>
                                                 </TableCell>
-                                            )}
-                                            <TableCell>
-                                                {(program?.id ?? 0) <
-                                                    100_000_000 && (
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={(event) => {
-                                                            event.stopPropagation();
-                                                            handleViewAtFacility(
-                                                                stat.facilityId
-                                                            );
-                                                        }}
-                                                        className="gap-2 text-brand hover:text-brand-dark hover:bg-surface-hover focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
-                                                    >
-                                                        View at Facility
-                                                        <ArrowRight className="size-4" />
-                                                    </Button>
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-
-                                        {isExpanded && (
-                                            <TableRow
-                                                key={`${stat.facilityId}-expanded`}
-                                                className="bg-gray-50"
-                                            >
-                                                <TableCell
-                                                    colSpan={8}
-                                                    className="p-0"
-                                                >
-                                                    {stat.classes.length > 0 ? (
-                                                        <div className="px-12 py-4">
-                                                            <div className="text-sm font-medium text-gray-700 mb-3">
-                                                                Classes at{' '}
-                                                                {
-                                                                    stat.facilityName
-                                                                }
-                                                            </div>
-                                                            <Table>
-                                                                <TableHeader>
-                                                                    <TableRow>
-                                                                        <TableHead>
-                                                                            Class
-                                                                            Name
-                                                                        </TableHead>
-                                                                        <TableHead>
-                                                                            Instructor
-                                                                        </TableHead>
-                                                                        <TableHead>
-                                                                            Enrolled
-                                                                        </TableHead>
-                                                                        <TableHead>
-                                                                            Status
-                                                                        </TableHead>
-                                                                        <TableHead>
-                                                                            Schedule
-                                                                        </TableHead>
-                                                                        <TableHead />
-                                                                    </TableRow>
-                                                                </TableHeader>
-                                                                <TableBody>
-                                                                    {stat.classes.map(
-                                                                        (
-                                                                            cls
-                                                                        ) => (
-                                                                            <TableRow
-                                                                                key={
-                                                                                    cls.id
-                                                                                }
-                                                                                className="hover:bg-white"
-                                                                            >
-                                                                                <TableCell className="font-medium">
-                                                                                    {
-                                                                                        cls.class_name
-                                                                                    }
-                                                                                </TableCell>
-                                                                                <TableCell className="text-sm text-gray-600">
-                                                                                    {getInstructorName(
-                                                                                        cls.events
-                                                                                    ) ||
-                                                                                        '—'}
-                                                                                </TableCell>
-                                                                                <TableCell>
-                                                                                    <span className="text-sm">
-                                                                                        {isCanvasProgram
-                                                                                            ? cls.enrolled
-                                                                                            : `${cls.enrolled} / ${cls.capacity}`}
-                                                                                    </span>
-                                                                                </TableCell>
-                                                                                <TableCell>
-                                                                                    <Badge
-                                                                                        variant="outline"
-                                                                                        className={`${classStatusColors[cls.status]} text-xs`}
-                                                                                    >
-                                                                                        {
-                                                                                            cls.status
-                                                                                        }
-                                                                                    </Badge>
-                                                                                </TableCell>
-                                                                                <TableCell className="text-sm text-gray-600">
-                                                                                    <div>
-                                                                                        <div>
-                                                                                            {cls.schedule
-                                                                                                ? isCanvasProgram
-                                                                                                    ? cls.schedule
-                                                                                                    : abbreviateScheduleDays(
-                                                                                                          cls.schedule
-                                                                                                      )
-                                                                                                : '—'}
-                                                                                        </div>
-                                                                                        {!isCanvasProgram && (
-                                                                                            <div className="text-xs text-gray-500">
-                                                                                                {formatDateRange(
-                                                                                                    cls.start_dt,
-                                                                                                    cls.end_dt
-                                                                                                )}
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </TableCell>
-                                                                                <TableCell>
-                                                                                    <Button
-                                                                                        variant="ghost"
-                                                                                        size="sm"
-                                                                                        onClick={(
-                                                                                            event
-                                                                                        ) => {
-                                                                                            event.stopPropagation();
-                                                                                            void navigate(
-                                                                                                `/program-classes/${cls.id}/detail`
-                                                                                            );
-                                                                                        }}
-                                                                                        className="gap-2 text-brand hover:text-brand-dark focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
-                                                                                    >
-                                                                                        View
-                                                                                        Class
-                                                                                        <ArrowRight className="size-4" />
-                                                                                    </Button>
-                                                                                </TableCell>
-                                                                            </TableRow>
-                                                                        )
+                                                {!isCanvasProgram && (
+                                                    <TableCell>
+                                                        <Tooltip>
+                                                            <TooltipTrigger
+                                                                asChild
+                                                            >
+                                                                <span
+                                                                    className={`text-sm font-medium cursor-help ${
+                                                                        stat.attendanceRate ===
+                                                                        null
+                                                                            ? 'text-gray-500'
+                                                                            : stat.attendanceRate >=
+                                                                                85
+                                                                              ? 'text-green-700'
+                                                                              : stat.attendanceRate >=
+                                                                                  70
+                                                                                ? 'text-yellow-700'
+                                                                                : 'text-red-700'
+                                                                    }`}
+                                                                >
+                                                                    {stat.attendanceRate !==
+                                                                    null ? (
+                                                                        `${Math.round(stat.attendanceRate)}%`
+                                                                    ) : (
+                                                                        <NoDataDash />
                                                                     )}
-                                                                </TableBody>
-                                                            </Table>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="px-12 py-8 text-center">
-                                                            <p className="text-gray-500 text-sm">
-                                                                No classes for
-                                                                this program at{' '}
-                                                                {
-                                                                    stat.facilityName
-                                                                }
-                                                            </p>
-                                                        </div>
+                                                                </span>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent className="bg-brand-dark text-white max-w-xs">
+                                                                {stat.attendanceRate !==
+                                                                null
+                                                                    ? 'Average attendance rate across all active classes in this program'
+                                                                    : stat.totalClasses ===
+                                                                        0
+                                                                      ? 'No classes at this facility yet'
+                                                                      : 'No classes have started taking attendance yet'}
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                    </TableCell>
+                                                )}
+                                                <TableCell>
+                                                    {(program?.id ?? 0) <
+                                                        100_000_000 && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={(
+                                                                event
+                                                            ) => {
+                                                                event.stopPropagation();
+                                                                handleViewAtFacility(
+                                                                    stat.facilityId
+                                                                );
+                                                            }}
+                                                            className="gap-2 text-brand hover:text-brand-dark hover:bg-surface-hover focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                                        >
+                                                            View at Facility
+                                                            <ArrowRight className="size-4" />
+                                                        </Button>
                                                     )}
                                                 </TableCell>
                                             </TableRow>
-                                        )}
-                                    </Fragment>
-                                );
-                            })}
-                        </TableBody>
-                    </Table>
+
+                                            {isExpanded && (
+                                                <TableRow
+                                                    key={`${stat.facilityId}-expanded`}
+                                                    className="bg-gray-50"
+                                                >
+                                                    <TableCell
+                                                        colSpan={8}
+                                                        className="p-0"
+                                                    >
+                                                        {stat.classes.length >
+                                                        0 ? (
+                                                            <div className="px-12 py-4">
+                                                                <div className="text-sm font-medium text-gray-700 mb-3">
+                                                                    Classes at{' '}
+                                                                    {
+                                                                        stat.facilityName
+                                                                    }
+                                                                </div>
+                                                                <Table>
+                                                                    <TableHeader>
+                                                                        <TableRow>
+                                                                            <TableHead>
+                                                                                Class
+                                                                                Name
+                                                                            </TableHead>
+                                                                            <TableHead>
+                                                                                Instructor
+                                                                            </TableHead>
+                                                                            <TableHead>
+                                                                                Enrolled
+                                                                            </TableHead>
+                                                                            <TableHead>
+                                                                                Status
+                                                                            </TableHead>
+                                                                            <TableHead>
+                                                                                Schedule
+                                                                            </TableHead>
+                                                                            <TableHead />
+                                                                        </TableRow>
+                                                                    </TableHeader>
+                                                                    <TableBody>
+                                                                        {stat.classes.map(
+                                                                            (
+                                                                                cls
+                                                                            ) => (
+                                                                                <TableRow
+                                                                                    key={
+                                                                                        cls.id
+                                                                                    }
+                                                                                    className="hover:bg-white"
+                                                                                >
+                                                                                    <TableCell className="font-medium">
+                                                                                        {
+                                                                                            cls.class_name
+                                                                                        }
+                                                                                    </TableCell>
+                                                                                    <TableCell className="text-sm text-gray-600">
+                                                                                        {getInstructorName(
+                                                                                            cls.events
+                                                                                        ) ||
+                                                                                            '—'}
+                                                                                    </TableCell>
+                                                                                    <TableCell>
+                                                                                        <span className="text-sm">
+                                                                                            {isCanvasProgram
+                                                                                                ? cls.enrolled
+                                                                                                : `${cls.enrolled} / ${cls.capacity}`}
+                                                                                        </span>
+                                                                                    </TableCell>
+                                                                                    <TableCell>
+                                                                                        <Badge
+                                                                                            variant="outline"
+                                                                                            className={`${classStatusColors[cls.status]} text-xs`}
+                                                                                        >
+                                                                                            {
+                                                                                                cls.status
+                                                                                            }
+                                                                                        </Badge>
+                                                                                    </TableCell>
+                                                                                    <TableCell className="text-sm text-gray-600">
+                                                                                        <div>
+                                                                                            <div>
+                                                                                                {cls.schedule
+                                                                                                    ? isCanvasProgram
+                                                                                                        ? cls.schedule
+                                                                                                        : abbreviateScheduleDays(
+                                                                                                              cls.schedule
+                                                                                                          )
+                                                                                                    : '—'}
+                                                                                            </div>
+                                                                                            {!isCanvasProgram && (
+                                                                                                <div className="text-xs text-gray-500">
+                                                                                                    {formatDateRange(
+                                                                                                        cls.start_dt,
+                                                                                                        cls.end_dt
+                                                                                                    )}
+                                                                                                </div>
+                                                                                            )}
+                                                                                        </div>
+                                                                                    </TableCell>
+                                                                                    <TableCell>
+                                                                                        <Button
+                                                                                            variant="ghost"
+                                                                                            size="sm"
+                                                                                            onClick={(
+                                                                                                event
+                                                                                            ) => {
+                                                                                                event.stopPropagation();
+                                                                                                void navigate(
+                                                                                                    `/program-classes/${cls.id}/detail`
+                                                                                                );
+                                                                                            }}
+                                                                                            className="gap-2 text-brand hover:text-brand-dark focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                                                                        >
+                                                                                            View
+                                                                                            Class
+                                                                                            <ArrowRight className="size-4" />
+                                                                                        </Button>
+                                                                                    </TableCell>
+                                                                                </TableRow>
+                                                                            )
+                                                                        )}
+                                                                    </TableBody>
+                                                                </Table>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="px-12 py-8 text-center">
+                                                                <p className="text-gray-500 text-sm">
+                                                                    No classes
+                                                                    for this
+                                                                    program at{' '}
+                                                                    {
+                                                                        stat.facilityName
+                                                                    }
+                                                                </p>
+                                                            </div>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </Fragment>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    )}
                 </div>
 
                 <ReactivateDialog
@@ -1268,7 +1380,7 @@ export default function ProgramOverviewStatewide() {
                     program={program}
                 />
 
-                {!isCanvasProgram && canAddCost && (
+                {!isCanvasProgram && (canAddCost || canEditCost) && (
                     <ProgramCostFormModal
                         open={showCostDialog}
                         onOpenChange={setShowCostDialog}
@@ -1277,11 +1389,10 @@ export default function ProgramOverviewStatewide() {
                             name: program.name,
                             facilities: facilityList
                         }}
-                        fundingTypeLabel={
-                            program.funding_type
-                                ? formatEnum(program.funding_type)
-                                : ''
-                        }
+                        fundingTypeLabel={fundingTypeLabel}
+                        facilityId={costTarget.facilityId}
+                        cost={costTarget.cost}
+                        onSaved={() => void mutateCosts()}
                     />
                 )}
             </div>
