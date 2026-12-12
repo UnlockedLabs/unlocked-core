@@ -135,7 +135,7 @@ export default function DigitalTranscriptEntryPage() {
     );
 
     const navigateHome = useCallback(() => {
-        navigate(base);
+        void navigate(base);
     }, [navigate, base]);
 
     // Finishing now awaits a save, which leaves a window where a second click

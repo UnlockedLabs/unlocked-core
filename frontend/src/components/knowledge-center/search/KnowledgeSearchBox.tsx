@@ -165,7 +165,7 @@ export default function KnowledgeSearchBox({
                 ? new URLSearchParams(searchParams)
                 : undefined;
         keep?.delete('q');
-        navigate(searchPagePath(q, keep));
+        void navigate(searchPagePath(q, keep));
     };
 
     const activate = (opt: PanelOption) => {

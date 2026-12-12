@@ -9,7 +9,7 @@ export default function Tour({ close }: { close: () => void }) {
     const startTour = () => {
         close();
         if (window.location.pathname !== '/home') {
-            navigate('/home');
+            void navigate('/home');
         }
         setTourState({
             tourActive: true

@@ -113,7 +113,7 @@ export default function ClassEvents() {
         getNextMonth(currentMonth) <= thisClass.end_dt.substring(0, 7);
 
     function handleAttendanceClick(eventId: number, date: string) {
-        navigate(
+        void navigate(
             `/program-classes/${class_id}/events/${eventId}/attendance/${date}`
         );
     }

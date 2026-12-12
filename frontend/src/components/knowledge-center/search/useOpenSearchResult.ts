@@ -14,7 +14,7 @@ export function useOpenSearchResult() {
     return useCallback(
         async (item: SearchResultItem) => {
             if (item.content_type === 'video') {
-                navigate(`/viewer/videos/${item.content_id}`);
+                void navigate(`/viewer/videos/${item.content_id}`);
             } else if (item.content_type === 'link') {
                 const resp = await API.put<{ url: string }, object>(
                     `helpful-links/activity/${item.content_id}`,
@@ -26,11 +26,11 @@ export function useOpenSearchResult() {
                         : item.url;
                 window.open(toExternalUrl(url), '_blank');
             } else if (item.match === 'content') {
-                navigate(`/viewer/libraries/${item.content_id}`, {
+                void navigate(`/viewer/libraries/${item.content_id}`, {
                     state: { url: item.url }
                 });
             } else {
-                navigate(`/viewer/libraries/${item.content_id}`);
+                void navigate(`/viewer/libraries/${item.content_id}`);
             }
         },
         [navigate]

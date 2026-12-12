@@ -80,7 +80,7 @@ function requiresReason(status?: string): boolean {
 export default function ClassEnrollmentDetails() {
     const { class_id } = useParams<{ class_id: string }>();
     const navigate = useNavigate();
-    const loaderData = useLoaderData() as ClassLoaderData;
+    const loaderData = useLoaderData<ClassLoaderData>();
     const clsInfo = loaderData?.class;
     const blockEdits = isCompletedCancelledOrArchived(
         clsInfo ?? ({} as Cohort)
@@ -377,7 +377,7 @@ export default function ClassEnrollmentDetails() {
                     <Button
                         disabled={blockEdits}
                         onClick={() =>
-                            navigate(
+                            void navigate(
                                 `/program-classes/${class_id}/enrollments/add`
                             )
                         }

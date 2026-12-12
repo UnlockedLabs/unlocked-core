@@ -176,9 +176,9 @@ function FavoriteItem({ item }: { item: OpenContentItem }) {
 
     const handleClick = () => {
         if (item.content_type === 'video') {
-            navigate(`/viewer/videos/${item.content_id}`);
+            void navigate(`/viewer/videos/${item.content_id}`);
         } else if (item.content_type === 'library') {
-            navigate(`/viewer/libraries/${item.content_id}`);
+            void navigate(`/viewer/libraries/${item.content_id}`);
         } else {
             window.open(
                 toExternalUrl(item.url),
@@ -347,7 +347,7 @@ export default function ResidentHome() {
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
     const { topUserContent, topFacilityContent } =
-        useLoaderData() as ResidentHomeData;
+        useLoaderData<ResidentHomeData>();
     const { tourState, setTourState } = useTourContext();
     const { entries, hydrated } = useTranscriptDraft();
 
@@ -688,7 +688,7 @@ export default function ResidentHome() {
                                         key={`${lib.id}-${lib.open_content_provider_id}`}
                                         library={lib}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 `/viewer/libraries/${lib.id}`
                                             )
                                         }
@@ -717,7 +717,7 @@ export default function ResidentHome() {
                                         heading="Your Top Content"
                                         items={topUserContent}
                                         onViewAll={() =>
-                                            navigate('/knowledge-center')
+                                            void navigate('/knowledge-center')
                                         }
                                     />
                                 </div>
@@ -726,7 +726,7 @@ export default function ResidentHome() {
                                         heading="Popular Content"
                                         items={topFacilityContent}
                                         onViewAll={() =>
-                                            navigate('/knowledge-center')
+                                            void navigate('/knowledge-center')
                                         }
                                     />
                                 </div>

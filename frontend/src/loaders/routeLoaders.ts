@@ -1,4 +1,4 @@
-import { json, LoaderFunction, redirect } from 'react-router-dom';
+import { LoaderFunction, redirect } from 'react-router-dom';
 import {
     OpenContentItem,
     ServerResponse,
@@ -58,10 +58,10 @@ export const getStudentLevel1Data: LoaderFunction = async () => {
     // Must always resolve to a shaped object: ResidentHome destructures this
     // loader's data directly, so a bare `undefined` throws during render and the
     // resident gets the generic error page instead of the homepage.
-    if (!user) return json(empty);
+    if (!user) return empty;
 
     if (!hasFeature(user, FeatureAccess.OpenContentAccess)) {
-        return json(empty);
+        return empty;
     }
 
     const [userContentResp, facilityContentResp] = await Promise.all([
@@ -69,14 +69,14 @@ export const getStudentLevel1Data: LoaderFunction = async () => {
         API.get(`open-content/activity`)
     ]);
 
-    return json({
+    return {
         topUserContent: userContentResp.success
             ? (userContentResp.data as OpenContentItem[])
             : [],
         topFacilityContent: facilityContentResp.success
             ? (facilityContentResp.data as OpenContentItem[])
             : []
-    });
+    };
 };
 
 export const getAdminLevel1Data: LoaderFunction = async () => {
@@ -88,9 +88,9 @@ export const getAdminLevel1Data: LoaderFunction = async () => {
         ? (featuredResp.data as Library[])
         : [];
 
-    return json({
+    return {
         featured: featured
-    });
+    };
 };
 
 export const getStudentLayer2Data: LoaderFunction = async () => {
@@ -109,10 +109,10 @@ export const getStudentLayer2Data: LoaderFunction = async () => {
     const courses = coursesResp.data as UserCoursesInfo;
     const activity = activityResp.data as { activities: ActivityMapData[] };
 
-    return json({
+    return {
         courses: courses.courses,
         week_activity: activity.activities || []
-    });
+    };
 };
 
 export const getLibraryLayoutData: LoaderFunction = async ({
@@ -123,7 +123,7 @@ export const getLibraryLayoutData: LoaderFunction = async ({
     const [tagsResp] = await Promise.all([API.get(`tags`)]);
     const categories = tagsResp.data as Option[];
     const libraryOptions = await getLibraryOptionsHelper({ request });
-    return json({ categories: categories, libraryOptions: libraryOptions });
+    return { categories: categories, libraryOptions: libraryOptions };
 };
 
 const getLibraryOptionsHelper = async ({ request }: { request: Request }) => {
@@ -167,21 +167,21 @@ export const getProgramData: LoaderFunction = async ({ params, request }) => {
             return redirectOnError(resp, request);
         }
     }
-    return json({
+    return {
         categories: categories,
         program: program,
         redirect: redirectUrl,
         breadcrumbs
-    });
+    };
 };
 
 export const getProviderPlatforms: LoaderFunction = async () => {
     const response: ServerResponse<ProviderPlatform> =
         await API.get<ProviderPlatform>(`provider-platforms?only=oidc_enabled`);
     if (response.success) {
-        return json({ providerPlatforms: response.data as ProviderPlatform[] });
+        return { providerPlatforms: response.data as ProviderPlatform[] };
     }
-    return json({ providerPlatforms: [] });
+    return { providerPlatforms: [] };
 };
 
 export const getProgramTitle: LoaderFunction = async ({
@@ -306,7 +306,7 @@ export const getProgram: LoaderFunction = async ({ params, request }) => {
     if (!resp.success) {
         return redirectOnError(resp, request);
     }
-    return json(resp.data);
+    return resp.data;
 };
 
 export function resolveTitle<T>(
@@ -344,5 +344,5 @@ async function redirectOnError<T>(resp: ServerResponse<T>, request: Request) {
 
 export const getFilterDropdowns: LoaderFunction = async () => {
     const resp = await API.get(`programs/filters`);
-    return json(resp.data);
+    return resp.data;
 };

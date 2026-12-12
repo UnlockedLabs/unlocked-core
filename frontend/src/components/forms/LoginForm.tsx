@@ -31,7 +31,7 @@ function formatCountdown(seconds: number): string {
 }
 
 export default function LoginForm() {
-    const loaderData = useLoaderData() as AuthFlow;
+    const loaderData = useLoaderData<AuthFlow>();
     const storageBlocked = loaderData.storage_blocked === true;
     const [flowError, setFlowError] = useState(loaderData.flow_error === true);
     const [processing, setProcessing] = useState(false);

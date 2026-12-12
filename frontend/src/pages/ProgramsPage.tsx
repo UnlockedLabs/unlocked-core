@@ -313,7 +313,7 @@ export default function ProgramsPage() {
             setShowAddProgram(false);
             programForm.reset(emptyProgramForm);
 
-            navigate(`/programs/${resp.data.id}`);
+            void navigate(`/programs/${resp.data.id}`);
         } catch {
             toast.error('Failed to create program');
         }
@@ -1227,7 +1227,7 @@ export default function ProgramsPage() {
                                 programs={programs}
                                 pollExhausted={canvasPollExhausted}
                                 onRowClick={(programId) =>
-                                    navigate('/programs/' + programId)
+                                    void navigate('/programs/' + programId)
                                 }
                             />
                         ) : (
@@ -1239,7 +1239,7 @@ export default function ProgramsPage() {
                                         showFacilities={false}
                                         pollExhausted={canvasPollExhausted}
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/programs/' +
                                                     program.program_id
                                             )
@@ -1766,7 +1766,7 @@ function ProgramsTable({
                                                                     e
                                                                 ) => {
                                                                     e.stopPropagation();
-                                                                    navigate(
+                                                                    void navigate(
                                                                         `/facilities?program=${program.program_id}`
                                                                     );
                                                                 }}

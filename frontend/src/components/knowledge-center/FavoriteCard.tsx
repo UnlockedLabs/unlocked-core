@@ -30,14 +30,14 @@ export default function FavoriteCard({
     const handleCardClick = () => {
         if (!favorite.visibility_status) return;
         if (favorite.content_type === 'video') {
-            navigate(`/viewer/videos/${favorite.content_id}`);
+            void navigate(`/viewer/videos/${favorite.content_id}`);
         } else if (favorite.content_type === 'library') {
             if (favorite.url.includes('/api/proxy/')) {
-                navigate(`/viewer/libraries/${favorite.content_id}`, {
+                void navigate(`/viewer/libraries/${favorite.content_id}`, {
                     state: { url: favorite.url }
                 });
             } else {
-                navigate(`/viewer/libraries/${favorite.content_id}`);
+                void navigate(`/viewer/libraries/${favorite.content_id}`);
             }
         } else if (favorite.content_type === 'helpful_link') {
             window.open(favorite.url, '_blank');

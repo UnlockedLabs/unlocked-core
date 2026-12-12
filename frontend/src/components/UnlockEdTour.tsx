@@ -117,7 +117,7 @@ export default function UnlockEdTour() {
                             stepIndex: targetToStepIndexMap['#resident-home'],
                             target: '#resident-home'
                         });
-                        navigate('/home');
+                        void navigate('/home');
                         return;
                     case '#library-viewer-sub-page':
                         setTourState({
@@ -127,7 +127,7 @@ export default function UnlockEdTour() {
                                 ],
                             target: '#knowledge-center-enter-library'
                         });
-                        navigate('/knowledge-center');
+                        void navigate('/knowledge-center');
                         return;
                     case '#popular-content':
                         setTourState({
@@ -135,7 +135,7 @@ export default function UnlockEdTour() {
                                 targetToStepIndexMap['#navigate-homepage'],
                             target: '#navigate-homepage'
                         });
-                        navigate(-1);
+                        void navigate(-1);
                         return;
                     default: {
                         const mapped =

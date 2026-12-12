@@ -372,7 +372,7 @@ export default function Schedule() {
         const d = selectedEvent.start;
         const date = toDateString(d);
         setShowSheet(false);
-        navigate(
+        void navigate(
             `/program-classes/${selectedEvent.cohort_id}/events/${selectedEvent.id}/attendance/${date}`
         );
     };
@@ -380,7 +380,7 @@ export default function Schedule() {
     const handleViewClassDetails = () => {
         if (!selectedEvent) return;
         setShowSheet(false);
-        navigate(`/program-classes/${selectedEvent.cohort_id}/detail`);
+        void navigate(`/program-classes/${selectedEvent.cohort_id}/detail`);
     };
 
     const handleRescheduleClick = () => {
@@ -607,7 +607,7 @@ export default function Schedule() {
                             setSelectedEvent(null);
                         }}
                         onViewClassDetails={() => {
-                            navigate(
+                            void navigate(
                                 `/program-classes/${selectedEvent.cohort_id}/detail`
                             );
                         }}

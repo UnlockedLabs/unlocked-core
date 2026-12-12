@@ -103,12 +103,12 @@ export default function LibraryViewer() {
                         setSrc(response.url);
                     }
                 } else if (response.status === 404) {
-                    navigate('/404', { replace: true });
+                    void navigate('/404', { replace: true });
                 } else {
-                    navigate('/error', { replace: true });
+                    void navigate('/error', { replace: true });
                 }
             } catch {
-                navigate('/404', { replace: true });
+                void navigate('/404', { replace: true });
             } finally {
                 setIsLoading(false);
             }
@@ -175,7 +175,7 @@ export default function LibraryViewer() {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => navigate(backPath)}
+                        onClick={() => void navigate(backPath)}
                     >
                         <ArrowLeft className="size-4 mr-2" />
                         Back

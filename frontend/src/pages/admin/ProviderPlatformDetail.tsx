@@ -121,7 +121,7 @@ export default function ProviderPlatformDetail() {
                             variant="outline"
                             className="mt-4"
                             onClick={() =>
-                                navigate('/learning-platforms/setup')
+                                void navigate('/learning-platforms/setup')
                             }
                         >
                             Back to Platform Setup
@@ -153,7 +153,9 @@ export default function ProviderPlatformDetail() {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => navigate('/learning-platforms/setup')}
+                        onClick={() =>
+                            void navigate('/learning-platforms/setup')
+                        }
                     >
                         <ChevronLeftIcon className="size-4" />
                         Platform Setup

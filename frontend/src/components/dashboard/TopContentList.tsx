@@ -18,9 +18,9 @@ function ContentRow({ item }: { item: OpenContentItem }) {
 
     const handleClick = () => {
         if (item.content_type === 'video') {
-            navigate(`/viewer/videos/${item.content_id}`);
+            void navigate(`/viewer/videos/${item.content_id}`);
         } else if (item.content_type === 'library') {
-            navigate(`/viewer/libraries/${item.content_id}`);
+            void navigate(`/viewer/libraries/${item.content_id}`);
         } else {
             window.open(
                 toExternalUrl(item.url),

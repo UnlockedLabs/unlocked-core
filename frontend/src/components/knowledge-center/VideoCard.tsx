@@ -79,7 +79,7 @@ export default function VideoCard({
                     available ? 'border-border' : 'border-destructive border-2'
                 }`}
                 onClick={() =>
-                    available && navigate(`/viewer/videos/${video.id}`)
+                    available && void navigate(`/viewer/videos/${video.id}`)
                 }
             >
                 {!isAdmin && (
@@ -168,7 +168,9 @@ export default function VideoCard({
             className={`bg-card rounded-lg border p-4 flex items-center gap-4 cursor-pointer hover:shadow-md transition-shadow ${
                 available ? 'border-border' : 'border-destructive border-2'
             }`}
-            onClick={() => available && navigate(`/viewer/videos/${video.id}`)}
+            onClick={() =>
+                available && void navigate(`/viewer/videos/${video.id}`)
+            }
         >
             <img
                 src={thumbnailSrc}

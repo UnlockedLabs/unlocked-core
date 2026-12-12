@@ -156,7 +156,7 @@ export default function ProgramManagementForm() {
                 duration_seconds: flowTimerSeconds(startMsRef.current)
             });
         }
-        navigate(`/programs/${resp.data.id}`);
+        void navigate(`/programs/${resp.data.id}`);
     }
 
     return (
@@ -485,7 +485,7 @@ export default function ProgramManagementForm() {
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => navigate('/programs')}
+                            onClick={() => void navigate('/programs')}
                             className="border-gray-300"
                         >
                             Cancel

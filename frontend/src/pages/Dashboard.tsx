@@ -151,10 +151,10 @@ function FacilityAdminView({
     }, [metrics]);
     const handleAttendanceNavigate = (item: TodaysScheduleItem) => {
         if (!item.event_id) {
-            navigate('/program-classes/' + item.cohort_id + '/attendance');
+            void navigate('/program-classes/' + item.cohort_id + '/attendance');
             return;
         }
-        navigate(
+        void navigate(
             `/program-classes/${item.cohort_id}/events/${item.event_id}/attendance/${item.date}`
         );
     };
@@ -180,7 +180,10 @@ function FacilityAdminView({
         <div>
             {header}
 
-            <MetricCards stats={stats} onNavigate={navigate} />
+            <MetricCards
+                stats={stats}
+                onNavigate={(path) => void navigate(path)}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
@@ -196,7 +199,7 @@ function FacilityAdminView({
                         isLoading={missingAttendanceLoading}
                         variant="facility"
                     />
-                    <QuickActions navigate={navigate} />
+                    <QuickActions navigate={(path) => void navigate(path)} />
                 </div>
             </div>
         </div>
@@ -243,7 +246,10 @@ function DeptAdminView({
         <div>
             {header}
 
-            <MetricCards stats={stats} onNavigate={navigate} />
+            <MetricCards
+                stats={stats}
+                onNavigate={(path) => void navigate(path)}
+            />
 
             <div className="space-y-6">
                 <div>
@@ -261,7 +267,9 @@ function DeptAdminView({
                         />
                     </div>
                     <div className="flex-1 lg:flex-[1] min-w-[250px]">
-                        <QuickActions navigate={navigate} />
+                        <QuickActions
+                            navigate={(path) => void navigate(path)}
+                        />
                     </div>
                 </div>
             </div>
@@ -395,7 +403,7 @@ function TodaysSchedule({
                     </p>
                 </div>
                 <button
-                    onClick={() => navigate('/classes')}
+                    onClick={() => void navigate('/classes')}
                     className="text-sm text-brand hover:text-brand-dark dark:text-[#8fb55e] dark:hover:text-white transition-colors"
                 >
                     View all classes &rarr;
@@ -412,7 +420,7 @@ function TodaysSchedule({
                                 >
                                     <div
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     item.cohort_id
                                             )
@@ -551,7 +559,7 @@ function MissingAttendanceWidget({
                                     )}
                                     onClick={() => {
                                         if (isDepartment) {
-                                            navigate(
+                                            void navigate(
                                                 '/program-classes/' +
                                                     item.cohort_id +
                                                     '/detail'
@@ -576,7 +584,7 @@ function MissingAttendanceWidget({
                                             size="sm"
                                             variant="outline"
                                             onClick={() =>
-                                                navigate(
+                                                void navigate(
                                                     '/program-classes/' +
                                                         item.cohort_id +
                                                         '/events/' +

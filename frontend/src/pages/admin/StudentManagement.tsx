@@ -394,7 +394,7 @@ export default function StudentManagement() {
                                         key={resident.id}
                                         className="hover:bg-gray-50 cursor-pointer"
                                         onClick={() =>
-                                            navigate(
+                                            void navigate(
                                                 `/residents/${resident.id}`
                                             )
                                         }

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import AuthenticatedShell from '@/layouts/AuthenticatedShell';
 import Error from '@/pages/Error';
+import Loading from '@/components/Loading';
 import {
     NonAdminRoutes,
     AdminRoutes,
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
         // mounted once. All authenticated route groups nest as children so the
         // nav bar persists and only the <Outlet/> content swaps on navigation.
         element: <AuthenticatedShell />,
+        HydrateFallback: Loading,
         errorElement: <Error />,
         children: [
             NonAdminRoutes,
@@ -42,5 +44,5 @@ export const router = createBrowserRouter([
         ]
     },
     // Public routes (login, reset-password, error, 404) — no authenticated shell.
-    globalRoutes
+    { ...globalRoutes, HydrateFallback: Loading }
 ]);
