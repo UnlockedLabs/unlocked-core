@@ -1,4 +1,4 @@
-import { Facility } from './facility';
+import { Facility, LocationType } from './facility';
 import { PermissionGrant, ScreenName } from './permissions';
 
 export enum UserRole {
@@ -28,6 +28,12 @@ export enum FeatureAccess {
     ResidentProgramsAccess = 'resident_programs'
 }
 
+/** A group's id and name, for listing a user's groups. */
+export interface GroupName {
+    id: number;
+    name: string;
+}
+
 export interface User {
     id: number;
     name_first: string;
@@ -47,7 +53,11 @@ export interface User {
     permissions?: Partial<Record<ScreenName, PermissionGrant>>;
     /** The screens whose permissions are on; the others aren't checked. */
     enforced_screens?: ScreenName[];
+    /** In the admin list: the groups this admin is in, by name. */
+    groups?: GroupName[];
     timezone: string;
+    /** The type of the user's own facility. */
+    location_type?: LocationType;
     facilities?: Facility[];
     login_metrics: LoginMetrics;
     deactivated_at?: string | null;
@@ -63,6 +73,7 @@ export interface User {
         | FeatureAccess[]
         | Facility[]
         | Facility
+        | GroupName[]
         | LoginMetrics
         | Partial<Record<ScreenName, PermissionGrant>>
         | ScreenName[];

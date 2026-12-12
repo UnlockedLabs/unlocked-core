@@ -15,6 +15,7 @@ import { SessionDetailHeader } from './SessionDetailHeader';
 import { SessionDetailClassDetails } from './SessionDetailClassDetails';
 import { SessionDetailStatusSection } from './SessionDetailStatusSection';
 import { SessionDetailActions } from './SessionDetailActions';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import {
     buildFacilityEvent,
     type SessionDisplay
@@ -92,6 +93,14 @@ export function SessionDetailSheet({
     facilityEvent: facilityEventOverride,
     disableModifyActions = false
 }: SessionDetailSheetProps) {
+    const { user } = useAuth();
+    const canEditSchedule =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_schedule', action: 'edit' });
+    // Taking attendance for a session that has none records new attendance.
+    const canTakeAttendance =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_attendance', action: 'add' });
     const [showCancelModal, setShowCancelModal] = useState(false);
     const [showRescheduleModal, setShowRescheduleModal] = useState(false);
     const [showChangeInstructor, setShowChangeInstructor] = useState(false);
@@ -153,6 +162,7 @@ export function SessionDetailSheet({
     } = session;
 
     const canModify =
+        canEditSchedule &&
         !disableModifyActions &&
         !hasAttendance &&
         !isCancelled &&
@@ -185,7 +195,11 @@ export function SessionDetailSheet({
     };
 
     const showTakeAttendance =
-        !!onTakeAttendance && session.isPast && !isCancelled && !hasAttendance;
+        canTakeAttendance &&
+        !!onTakeAttendance &&
+        session.isPast &&
+        !isCancelled &&
+        !hasAttendance;
 
     return (
         <>
@@ -238,6 +252,7 @@ export function SessionDetailSheet({
                             cancellationReason={cancellationReason}
                             rescheduledDate={rescheduledDate}
                             cancellationActionLabel={cancellationActionLabel}
+                            canUndo={canEditSchedule}
                             onUndo={handleUndo}
                             onUndoCancel={onUndoCancel}
                             onUndoReschedule={onUndoReschedule}

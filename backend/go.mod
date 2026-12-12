@@ -21,7 +21,7 @@ require (
 	gorm.io/gorm v1.31.1
 )
 
-require github.com/UnlockedLabs/unlocked-contracts v0.6.0
+require github.com/UnlockedLabs/unlocked-contracts v0.7.0
 
 require go.yaml.in/yaml/v2 v2.4.3 // indirect
 

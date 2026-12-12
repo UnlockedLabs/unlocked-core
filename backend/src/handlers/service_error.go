@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/database"
 )
 
@@ -12,6 +13,8 @@ type serviceError struct {
 	Status  int
 	Message string
 	Err     error
+	// Data goes in the response body beside Message.
+	Data any
 }
 
 // Can pass a DBError into this, but will only be on rare circumstances used to override status and message
@@ -30,6 +33,19 @@ func NewServiceError(err error, status int, msg string) serviceError {
 // The Error method below is used for implementation purposes only so that the serviceError can be used as an error type. The Error() function is not normally called on the serviceError type.
 func (svcErr serviceError) Error() string {
 	return fmt.Sprintf("service error: %s", svcErr.Err.Error())
+}
+
+// permissionDenied names the permission an admin's groups don't give them, in
+// the body Programs sends, so the app can say which one is missing.
+type permissionDenied struct {
+	Screen permissions.Screen `json:"screen"`
+	Action permissions.Action `json:"action"`
+}
+
+func newPermissionDeniedError(s permissions.Screen, a permissions.Action) serviceError {
+	svcErr := NewServiceError(fmt.Errorf("no %s permission on %s", a, s), http.StatusForbidden, "You don't have permission to do this")
+	svcErr.Data = permissionDenied{Screen: s, Action: a}
+	return svcErr
 }
 
 func newBadRequestServiceError(err error, msg string) serviceError { //default is BadRequest

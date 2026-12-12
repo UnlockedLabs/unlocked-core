@@ -42,11 +42,28 @@ type (
 		// same names.
 		Permissions     map[permissions.Screen]permissions.Grant `json:"permissions"`
 		EnforcedScreens []permissions.Screen                     `json:"enforced_screens"`
+		// LocationType is the type of the user's own facility.
+		LocationType models.LocationType `json:"location_type"`
 	}
 )
 
+// can reports whether the user's groups let them take action a on screen s, by
+// the rule product services use.
+func (c *Claims) can(s permissions.Screen, a permissions.Action) bool {
+	return c.identityClaims().Can(s, a)
+}
+
+// canSwitchFacility reports whether the user sees every facility: system
+// admins, and admins at an A location.
 func (c *Claims) canSwitchFacility() bool {
-	return slices.Contains([]models.UserRole{models.SystemAdmin, models.DepartmentAdmin}, c.Role)
+	return seesAllFacilities(c.Role, c.LocationType)
+}
+
+func seesAllFacilities(role models.UserRole, location models.LocationType) bool {
+	if role == models.SystemAdmin || role == models.DepartmentAdmin {
+		return true
+	}
+	return slices.Contains(models.AdminRoles, role) && location == models.AdminLocation
 }
 
 func (srv *Server) registerAuthRoutes() []routeDef {
@@ -68,6 +85,7 @@ func (claims *Claims) getTraits() map[string]any {
 		"feature_access": claims.FeatureAccess,
 		"doc_id":         claims.DocID,
 		"timezone":       claims.TimeZone,
+		"location_type":  claims.LocationType,
 	}
 }
 
@@ -237,7 +255,7 @@ func (srv *Server) handleCheckAuth(w http.ResponseWriter, r *http.Request, log s
 	if claims.canSwitchFacility() {
 		// if the user can see all the facilities, preload them in the claims so we
 		// aren't fetching them repeatedly in every other route loader.
-		if _, facilities, err := srv.Db.GetAllFacilities(1, 100); err == nil {
+		if _, facilities, err := srv.Db.GetInstitutions(1, 100); err == nil {
 			traits["facilities"] = facilities
 		}
 	} else if !claims.canSwitchFacility() && claims.FacilityID != user.FacilityID {
@@ -372,7 +390,7 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 	if user.DeactivatedAt != nil {
 		return nil, errUserDeactivated
 	}
-	featureAccess, err := srv.Db.GetFacilityFeatureAccess(user.FacilityID)
+	featureAccess, err := srv.userFeatures(&user)
 	if err != nil {
 		log.WithFields(log.Fields{"handler": "claimsForKratosID", "user_id": user.ID}).Errorf("Error resolving facility feature access: %v", err)
 		featureAccess = []models.FeatureAccess{}
@@ -395,7 +413,27 @@ func (srv *Server) claimsForKratosID(kratosID string) (*Claims, error) {
 		TimeZone:        user.Facility.Timezone,
 		Permissions:     grants,
 		EnforcedScreens: enforced,
+		LocationType:    user.Facility.LocationType,
 	}, nil
+}
+
+// userFeatures is the features the user's nav and routes offer: their
+// facility's, or for those who see every facility, those on at any
+// institution. The user must come with their facility.
+func (srv *Server) userFeatures(user *models.User) ([]models.FeatureAccess, error) {
+	if !userSeesAllFacilities(user) {
+		return srv.Db.GetFacilityFeatureAccess(user.FacilityID)
+	}
+	byFacility, err := srv.Db.GetInstitutionFeatureAccess()
+	if err != nil {
+		return nil, err
+	}
+	var features []models.FeatureAccess
+	for _, on := range byFacility {
+		features = append(features, on...)
+	}
+	slices.Sort(features)
+	return slices.Compact(features), nil
 }
 
 // userPermissions is what the user's groups let them do and which screens'
@@ -416,11 +454,32 @@ func (srv *Server) userPermissions(user *models.User) (map[permissions.Screen]pe
 	return models.EffectivePermissions(rows), enforced, nil
 }
 
+// setFirstLoginTimezone gives a system admin's location their browser's
+// timezone when no one has set a password yet: on a new database, SuperAdmin
+// setting up Central Office.
+func (srv *Server) setFirstLoginTimezone(user *models.User, timezone string) error {
+	setBefore, err := srv.Db.AnyAccountHistory(models.SetPassword)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if setBefore {
+		return nil
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return newBadRequestServiceError(err, "Invalid timezone")
+	}
+	if err := srv.Db.SetFacilityTimezone(user.FacilityID, timezone); err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return nil
+}
+
 type ResetPasswordRequest struct {
-	Password     string `json:"password"`
-	Confirm      string `json:"confirm"`
-	FacilityName string `json:"facility_name"`
-	Timezone     string `json:"timezone"`
+	Password string `json:"password"`
+	Confirm  string `json:"confirm"`
+	// Timezone is the browser's. It sets Central Office's timezone on
+	// SuperAdmin's first login and is ignored after that.
+	Timezone string `json:"timezone"`
 }
 
 func (srv *Server) handleResetPassword(w http.ResponseWriter, r *http.Request, log sLog) error {
@@ -443,19 +502,10 @@ func (srv *Server) handleResetPassword(w http.ResponseWriter, r *http.Request, l
 		return newDatabaseServiceError(err)
 	}
 	log.add("username_to_reset", user.Username)
-	if claims.Role == models.SystemAdmin && form.FacilityName != "" {
-		if strings.TrimSpace(form.Timezone) == "" {
+	if user.Role == models.SystemAdmin && strings.TrimSpace(form.Timezone) != "" {
+		if err := srv.setFirstLoginTimezone(user, form.Timezone); err != nil {
 			tx.Rollback()
-			return newBadRequestServiceError(errors.New("timezone is required"), "Timezone is required")
-		}
-		if _, err := time.LoadLocation(form.Timezone); err != nil {
-			tx.Rollback()
-			return newBadRequestServiceError(err, "Invalid timezone")
-		}
-		facility := models.Facility{Name: form.FacilityName, Timezone: form.Timezone}
-		if err := srv.WithUserContext(r).UpdateFacility(&facility, 1); err != nil {
-			tx.Rollback()
-			return newDatabaseServiceError(err)
+			return err
 		}
 	}
 	claims = claimsFromUser(user)

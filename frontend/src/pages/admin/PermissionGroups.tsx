@@ -4,9 +4,15 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Edit, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { Edit, Eye, ListChecks, Plus, Trash2 } from 'lucide-react';
 import API from '@/api/api';
-import { PermissionGroup, ServerResponseMany } from '@/types';
+import { hasPermission, useAuth } from '@/auth/useAuth';
+import {
+    PermissionAction,
+    PermissionGroup,
+    ScreenName,
+    ServerResponseMany
+} from '@/types';
 import {
     Column,
     ConfirmDialog,
@@ -30,14 +36,25 @@ import {
 import { permissionGroupSchema, PermissionGroupInput } from '@/lib/validation';
 import AdminTabs from '@/pages/admin/AdminTabs';
 
-// The group list: every group with its screens and members, where a system
-// admin adds, renames and deletes groups and opens a group's permissions.
+// The group list: every group with its screens and members, where admins add,
+// rename and delete groups and open a group's permissions, as their own groups
+// allow. Without Edit a group opens read-only.
 export default function PermissionGroups() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const can = (screen: ScreenName, action: PermissionAction) =>
+        !!user && hasPermission(user, { screen, action });
+    const canAdd = can('security_groups', 'add');
+    const canEdit = can('security_groups', 'edit');
+    const canDelete = can('security_groups', 'delete');
+    const canViewPermissions = can('security_group_permissions', 'view');
+    const canEditPermissions = can('security_group_permissions', 'edit');
+    const canViewScreens = can('security_screens', 'view');
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [editing, setEditing] = useState<PermissionGroup | null>(null);
     const [showForm, setShowForm] = useState(false);
+    const readOnly = editing !== null && !canEdit;
     const [deleting, setDeleting] = useState<PermissionGroup | null>(null);
 
     useEffect(() => {
@@ -123,34 +140,46 @@ export default function PermissionGroups() {
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0"
-                        title="Edit Group"
-                        aria-label={`Edit ${group.name}`}
+                        title={canEdit ? 'Edit Group' : 'View Group'}
+                        aria-label={`${canEdit ? 'Edit' : 'View'} ${group.name}`}
                         onClick={() => openForm(group)}
                     >
-                        <Edit className="size-4" />
+                        {canEdit ? (
+                            <Edit className="size-4" />
+                        ) : (
+                            <Eye className="size-4" />
+                        )}
                     </Button>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        title="Edit Permissions"
-                        aria-label={`Edit permissions for ${group.name}`}
-                        onClick={() =>
-                            void navigate(`/permission-groups/${group.id}`)
-                        }
-                    >
-                        <ListChecks className="size-4" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        title="Delete Group"
-                        aria-label={`Delete ${group.name}`}
-                        onClick={() => setDeleting(group)}
-                    >
-                        <Trash2 className="size-4" />
-                    </Button>
+                    {canViewPermissions && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title={
+                                canEditPermissions
+                                    ? 'Edit Permissions'
+                                    : 'View Permissions'
+                            }
+                            aria-label={`${canEditPermissions ? 'Edit' : 'View'} permissions for ${group.name}`}
+                            onClick={() =>
+                                void navigate(`/permission-groups/${group.id}`)
+                            }
+                        >
+                            <ListChecks className="size-4" />
+                        </Button>
+                    )}
+                    {canDelete && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="Delete Group"
+                            aria-label={`Delete ${group.name}`}
+                            onClick={() => setDeleting(group)}
+                        >
+                            <Trash2 className="size-4" />
+                        </Button>
+                    )}
                 </div>
             )
         }
@@ -164,16 +193,25 @@ export default function PermissionGroups() {
                 subtitle="Groups decide what admins can view, add, edit and delete on each screen"
                 actions={
                     <>
-                        <Button
-                            variant="outline"
-                            onClick={() => void navigate('/permission-screens')}
-                        >
-                            Screens
-                        </Button>
-                        <Button variant="brand" onClick={() => openForm(null)}>
-                            <Plus className="size-4" />
-                            Add Group
-                        </Button>
+                        {canViewScreens && (
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    void navigate('/permission-screens')
+                                }
+                            >
+                                Screens
+                            </Button>
+                        )}
+                        {canAdd && (
+                            <Button
+                                variant="brand"
+                                onClick={() => openForm(null)}
+                            >
+                                <Plus className="size-4" />
+                                Add Group
+                            </Button>
+                        )}
                     </>
                 }
             />
@@ -200,7 +238,14 @@ export default function PermissionGroups() {
             <FormModal
                 open={showForm}
                 onOpenChange={setShowForm}
-                title={editing ? 'Edit Group' : 'Add Group'}
+                title={
+                    readOnly ? 'Group' : editing ? 'Edit Group' : 'Add Group'
+                }
+                description={
+                    readOnly
+                        ? 'You can view this group but not change it'
+                        : undefined
+                }
                 titleClassName="text-foreground"
             >
                 <Form {...form}>
@@ -218,7 +263,10 @@ export default function PermissionGroups() {
                                     <FormItem>
                                         <FormLabel>Group Name</FormLabel>
                                         <FormControl>
-                                            <Input {...field} />
+                                            <Input
+                                                {...field}
+                                                disabled={readOnly}
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -231,7 +279,10 @@ export default function PermissionGroups() {
                                     <FormItem>
                                         <FormLabel>Description</FormLabel>
                                         <FormControl>
-                                            <Textarea {...field} />
+                                            <Textarea
+                                                {...field}
+                                                disabled={readOnly}
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -244,15 +295,17 @@ export default function PermissionGroups() {
                                 variant="outline"
                                 onClick={() => setShowForm(false)}
                             >
-                                Cancel
+                                {readOnly ? 'Close' : 'Cancel'}
                             </Button>
-                            <Button
-                                type="submit"
-                                variant="brand"
-                                disabled={form.formState.isSubmitting}
-                            >
-                                Save
-                            </Button>
+                            {!readOnly && (
+                                <Button
+                                    type="submit"
+                                    variant="brand"
+                                    disabled={form.formState.isSubmitting}
+                                >
+                                    Save
+                                </Button>
+                            )}
                         </DialogFooter>
                     </form>
                 </Form>

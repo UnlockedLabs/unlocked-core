@@ -54,9 +54,15 @@ import {
     ServerResponseOne,
     Option,
     FeatureAccess,
-    MAX_DOWNLOAD_ATTEMPTS
+    MAX_DOWNLOAD_ATTEMPTS,
+    PermissionAction
 } from '@/types';
-import { useAuth, canSwitchFacility, hasFeature } from '@/auth/useAuth';
+import {
+    useAuth,
+    canSwitchFacility,
+    hasFeature,
+    hasPermission
+} from '@/auth/useAuth';
 import { FacilityVisibilitySheet } from '@/components/knowledge-center';
 import { ManagedContent } from '@/components/knowledge-center/FacilityVisibilitySheet';
 import {
@@ -79,6 +85,9 @@ interface CardHandlers {
         isVisible: boolean
     ) => void;
     onNavigate: (path: string) => void;
+    // Featuring and showing or hiding need Edit on the Knowledge Center
+    // screen; without it the cards show their state only.
+    canEdit: boolean;
 }
 
 function VisibilityFooter({
@@ -86,13 +95,15 @@ function VisibilityFooter({
     visibleFacilityCount,
     facilityCount,
     onToggle,
-    onManage
+    onManage,
+    disabled
 }: {
     visible: boolean;
     visibleFacilityCount?: number;
     facilityCount?: number;
     onToggle: () => void;
     onManage?: () => void;
+    disabled: boolean;
 }) {
     return (
         <div
@@ -116,6 +127,7 @@ function VisibilityFooter({
                         <Switch
                             checked={visible}
                             onCheckedChange={onToggle}
+                            disabled={disabled}
                             className="data-[state=checked]:bg-brand"
                         />
                         <span className="text-gray-700">Visible</span>
@@ -168,6 +180,7 @@ function LibraryCard({
                                     !!library.is_featured
                                 );
                             }}
+                            disabled={!handlers.canEdit}
                             className="btn-corner"
                         >
                             <Star
@@ -207,6 +220,7 @@ function LibraryCard({
                     )
                 }
                 onManage={onManage && (() => onManage(library))}
+                disabled={!handlers.canEdit}
             />
         </div>
     );
@@ -253,6 +267,7 @@ function VideoCard({
                                     !!video.is_featured
                                 );
                             }}
+                            disabled={!handlers.canEdit}
                             className="btn-corner"
                         >
                             <Star
@@ -296,17 +311,18 @@ function VideoCard({
                         {getVideoErrorMessage(video) ??
                             'Video is processing...'}
                     </p>
-                    {video.video_download_attempts.length <
-                        MAX_DOWNLOAD_ATTEMPTS && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs"
-                            onClick={() => onRetry(video)}
-                        >
-                            Try Again
-                        </Button>
-                    )}
+                    {handlers.canEdit &&
+                        video.video_download_attempts.length <
+                            MAX_DOWNLOAD_ATTEMPTS && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs"
+                                onClick={() => onRetry(video)}
+                            >
+                                Try Again
+                            </Button>
+                        )}
                     <Button
                         variant="ghost"
                         size="sm"
@@ -329,6 +345,7 @@ function VideoCard({
                     )
                 }
                 onManage={onManage && (() => onManage(video))}
+                disabled={!handlers.canEdit}
             />
         </div>
     );
@@ -366,6 +383,7 @@ function LinkCard({
                                     !!link.is_featured
                                 );
                             }}
+                            disabled={!handlers.canEdit}
                             className="btn-corner"
                         >
                             <Star
@@ -399,6 +417,7 @@ function LinkCard({
                     )
                 }
                 onManage={onManage && (() => onManage(link))}
+                disabled={!handlers.canEdit}
             />
         </div>
     );
@@ -408,6 +427,10 @@ export default function KnowledgeCenterManagement() {
     const navigate = useNavigate();
     const { user } = useAuth();
     const canManageFacilities = !!user && canSwitchFacility(user);
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'knowledge_center', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
     const canViewHelpfulLinks =
         !!user && hasFeature(user, FeatureAccess.HelpfulLinksAccess);
     const canViewVideos =
@@ -754,7 +777,8 @@ export default function KnowledgeCenterManagement() {
             void handleToggleFeatured(id, type, isFeatured),
         onToggleVisibility: (id, type, isVisible) =>
             void handleToggleVisibility(id, type, isVisible),
-        onNavigate: (path) => void navigate(path)
+        onNavigate: (path) => void navigate(path),
+        canEdit
     };
 
     return (
@@ -864,7 +888,7 @@ export default function KnowledgeCenterManagement() {
                             </SelectContent>
                         </Select>
                     )}
-                    {currentTab === 'videos' && canViewVideos && (
+                    {currentTab === 'videos' && canViewVideos && canAdd && (
                         <Button
                             className="bg-brand hover:bg-brand-dark text-white"
                             onClick={() => setShowAddVideo(true)}
@@ -873,15 +897,17 @@ export default function KnowledgeCenterManagement() {
                             Add Video
                         </Button>
                     )}
-                    {currentTab === 'links' && canViewHelpfulLinks && (
-                        <Button
-                            className="bg-brand hover:bg-brand-dark text-white"
-                            onClick={() => setShowAddLink(true)}
-                        >
-                            <Plus className="size-4 mr-2" />
-                            Add Link
-                        </Button>
-                    )}
+                    {currentTab === 'links' &&
+                        canViewHelpfulLinks &&
+                        canAdd && (
+                            <Button
+                                className="bg-brand hover:bg-brand-dark text-white"
+                                onClick={() => setShowAddLink(true)}
+                            >
+                                <Plus className="size-4 mr-2" />
+                                Add Link
+                            </Button>
+                        )}
                 </div>
 
                 <TabsContent value="libraries" className="space-y-4">
@@ -1177,6 +1203,7 @@ export default function KnowledgeCenterManagement() {
 
             <FacilityVisibilitySheet
                 content={manageContent}
+                readOnly={!canEdit}
                 onClose={() => setManageContent(null)}
                 onChanged={() => {
                     void mutateLibs();

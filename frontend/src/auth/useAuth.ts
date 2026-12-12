@@ -12,7 +12,9 @@ import {
     FeatureAccess,
     Facility,
     Permission,
-    RoutePermission
+    PermissionGrant,
+    RoutePermission,
+    ScreenName
 } from '@/types';
 import API from '@/api/api';
 import { tabSessionManager } from '@/session/tabSession';
@@ -41,8 +43,19 @@ export const AdminRoles = [
 
 export const AllRoles = [UserRole.Student, ...AdminRoles];
 
+// System admins and admins at an A location see every facility.
 export function canSwitchFacility(user: User): boolean {
-    return isSysAdmin(user) || isDeptAdmin(user);
+    return (
+        isSysAdmin(user) ||
+        isDeptAdmin(user) ||
+        (isAdministrator(user) && user.location_type === 'A')
+    );
+}
+
+// The user's own facility when it's an institution. Admins at an A location
+// have none, and choose a facility instead.
+export function ownInstitutionId(user: User): number | undefined {
+    return user.location_type === 'A' ? undefined : user.facility_id;
 }
 
 export const isAdministrator = (user: User | undefined): boolean => {
@@ -225,6 +238,71 @@ export const hasPermission = (
     return grant !== undefined && (action === 'view' || grant[action]);
 };
 
+/**
+ * Whether the user's groups hold this much on the screen, enforced or not. It
+ * mirrors core's rule that an admin gives only access they have themselves.
+ */
+export const holdsGrant = (
+    user: User,
+    screen: string,
+    grant: Partial<PermissionGrant>
+): boolean => {
+    if (isSysAdmin(user)) {
+        return true;
+    }
+    const held = user.permissions?.[screen as ScreenName];
+    return (
+        held !== undefined &&
+        (!grant.add || held.add) &&
+        (!grant.edit || held.edit) &&
+        (!grant.delete || held.delete)
+    );
+};
+
+// The User Groups page lists groups, and opens each one's permissions, so
+// either screen opens it.
+export const USER_GROUPS_PERMISSION: Permission[] = [
+    { screen: 'security_groups', action: 'view' },
+    { screen: 'security_group_permissions', action: 'view' }
+];
+
+export const canOpenUserGroups = (user: User) =>
+    USER_GROUPS_PERMISSION.some((p) => hasPermission(user, p));
+
+// The user management pages the Admins page's tabs offer, each to those whose
+// groups let them view it.
+const USER_MANAGEMENT_PAGES: {
+    to: string;
+    label: string;
+    canOpen: (user: User) => boolean;
+}[] = [
+    {
+        to: '/admins',
+        label: 'Admins',
+        canOpen: (user) =>
+            hasPermission(user, { screen: 'security_users', action: 'view' })
+    },
+    {
+        to: '/permission-groups',
+        label: 'User Groups',
+        canOpen: canOpenUserGroups
+    }
+];
+
+export function userManagementPages(user: User) {
+    return USER_MANAGEMENT_PAGES.filter(({ canOpen }) => canOpen(user));
+}
+
+// Where the sidebar's Admins link goes: the first tab the user can open, or
+// Screens, which User Groups links to, for those who can view only that.
+export function userManagementHome(user: User): string | undefined {
+    const page = userManagementPages(user)[0];
+    if (page) return page.to;
+    return hasPermission(user, { screen: 'security_screens', action: 'view' })
+        ? '/permission-screens'
+        : undefined;
+}
+
 /** The permission the current page needs and the user doesn't have, if any. */
 export function useMissingPermission(): Permission | undefined {
     const { user } = useAuth();
@@ -239,9 +317,9 @@ export function useMissingPermission(): Permission | undefined {
     const { permission } = match.handle as { permission: RoutePermission };
     const needed =
         typeof permission === 'function'
-            ? permission(match.params)
-            : permission;
-    return hasPermission(user, needed) ? undefined : needed;
+            ? [permission(match.params)]
+            : [permission].flat();
+    return needed.some((p) => hasPermission(user, p)) ? undefined : needed[0];
 }
 
 // Top-level features other than Knowledge Center. Its page features

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/UnlockedLabs/unlocked-core/backend/src/database"
@@ -46,6 +47,12 @@ func (mr moduleRouter) Handle(rt module.Route) {
 		// Registration runs once at startup, so an unknown level stops the
 		// server instead of leaving a route open.
 		panic(fmt.Sprintf("module route %q: unknown access level %d", rt.Pattern, rt.Access))
+	}
+	if rt.Screen != "" {
+		if !def.admin {
+			panic(fmt.Sprintf("module route %q: Screen works only on admin routes", rt.Pattern))
+		}
+		def = withPermission(def, rt.Action, rt.Screen)
 	}
 	if rt.UserParam != "" {
 		checks = append(checks, userResolver(rt))
@@ -98,6 +105,7 @@ func (c *Claims) identityClaims() *identity.Claims {
 		TimeZone:        c.TimeZone,
 		Permissions:     c.Permissions,
 		EnforcedScreens: c.EnforcedScreens,
+		LocationType:    c.LocationType,
 	}
 }
 
@@ -125,6 +133,16 @@ func (u coreUsers) Create(ctx context.Context, nu coreapi.NewUser) (coreapi.User
 		Email:      nu.Email,
 		FacilityID: nu.FacilityID,
 		Role:       nu.Role,
+	}
+	// Services create residents only. Admins are added on the Admins screen,
+	// which checks who adds them and which groups they get.
+	if slices.Contains(models.AdminRoles, user.Role) {
+		return coreapi.User{}, fmt.Errorf("create user %s: services can't create admins", nu.Username)
+	}
+	if user.Role == models.Student {
+		if err := u.srv.requireInstitution(user.FacilityID); err != nil {
+			return coreapi.User{}, fmt.Errorf("create user %s: %w", nu.Username, err)
+		}
 	}
 	// The creator comes from ctx the way WithUserContext takes it from a
 	// request.

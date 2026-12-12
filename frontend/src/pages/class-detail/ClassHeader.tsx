@@ -9,6 +9,7 @@ import {
     TooltipTrigger
 } from '@/components/ui/tooltip';
 import { deniedMessage, ScreenName } from '@/types';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import { Cohort } from '@/types/program';
 import { NoDataDash } from '@/components/shared';
 import { SelectedClassStatus } from '@/types/attendance';
@@ -190,7 +191,11 @@ export function ClassHeader({ cls, onMutate }: ClassHeaderProps) {
         cls.status === SelectedClassStatus.Completed ||
         cls.status === SelectedClassStatus.Cancelled;
 
-    const isReadOnly = isTerminal || cls.is_canvas;
+    const { user } = useAuth();
+    const canEditClass =
+        user !== undefined &&
+        hasPermission(user, { screen: 'program_classes', action: 'edit' });
+    const isReadOnly = isTerminal || !!cls.is_canvas || !canEditClass;
 
     return (
         <div>

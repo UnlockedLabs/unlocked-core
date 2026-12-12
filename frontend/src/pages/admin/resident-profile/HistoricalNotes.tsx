@@ -12,7 +12,8 @@ interface Note {
 interface HistoricalNotesProps {
     notes: Note[];
     isDeactivated: boolean;
-    onAddNote: () => void;
+    // The Add Note button shows only when it's given.
+    onAddNote?: () => void;
 }
 
 export function HistoricalNotes({
@@ -26,7 +27,7 @@ export function HistoricalNotes({
                 <h2 className="text-lg font-semibold text-brand-dark">
                     Historical Notes
                 </h2>
-                {!isDeactivated && (
+                {!isDeactivated && onAddNote && (
                     <Button variant="outline" size="sm" onClick={onAddNote}>
                         <MessageSquarePlus className="size-4 mr-2" />
                         Add Note

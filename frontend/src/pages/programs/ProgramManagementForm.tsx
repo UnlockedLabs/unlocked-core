@@ -106,6 +106,12 @@ export default function ProgramManagementForm() {
     const facilities: Facility[] = user?.facilities ?? [];
 
     async function onSubmit(data: ProgramFormInput) {
+        if (user && canSwitchFacility(user) && data.facility_ids.length === 0) {
+            form.setError('facility_ids', {
+                message: 'Choose at least one facility'
+            });
+            return;
+        }
         const payload = {
             ...(program_id && { id: Number(program_id) }),
             name: data.name,

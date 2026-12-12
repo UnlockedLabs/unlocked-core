@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SubmitHandler, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CheckIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import API from '@/api/api';
-import { AuthResponse, ServerResponseOne, UserRole, Timezones } from '@/types';
-import {
-    buildChangePasswordSchema,
-    ChangePasswordInput
-} from '@/lib/validation';
+import { AuthResponse, ServerResponseOne, Timezones } from '@/types';
+import { changePasswordSchema, ChangePasswordInput } from '@/lib/validation';
 import { AUTHCALLBACK, fetchUser } from '@/auth/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
@@ -20,15 +17,10 @@ import {
     FormLabel,
     FormMessage
 } from '@/components/ui/form';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue
-} from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
 
+// The browser's timezone, when it's one a facility can have. The server uses
+// it only for Central Office, on SuperAdmin's first login.
 function getDefaultTimezone(): string {
     const allowed = Object.values(Timezones) as string[];
     const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -39,20 +31,10 @@ export default function ChangePasswordForm() {
     const navigate = useNavigate();
     const [errorMessage, setErrorMessage] = useState('');
     const [processing, setProcessing] = useState(false);
-    const [isFirstLogin, setIsFirstLogin] = useState(false);
 
-    const resolver = useMemo(
-        () => zodResolver(buildChangePasswordSchema(isFirstLogin)),
-        [isFirstLogin]
-    );
     const form = useForm<ChangePasswordInput>({
-        resolver,
-        defaultValues: {
-            password: '',
-            confirm: '',
-            facility_name: '',
-            timezone: getDefaultTimezone()
-        }
+        resolver: zodResolver(changePasswordSchema),
+        defaultValues: { password: '', confirm: '' }
     });
     const { control, handleSubmit, reset } = form;
 
@@ -62,34 +44,27 @@ export default function ChangePasswordForm() {
             if (!authUser?.password_reset) {
                 void navigate(AUTHCALLBACK);
             }
-            setIsFirstLogin(
-                authUser?.role === UserRole.SystemAdmin &&
-                    authUser?.facility.name === 'Default'
-            );
         };
         void getUser();
     }, [navigate]);
 
     const password = useWatch({ control, name: 'password' });
     const confirm = useWatch({ control, name: 'confirm' });
-    const facility = useWatch({ control, name: 'facility_name' });
 
     const isLengthValid = password && password.length >= 8;
     const hasNumber = /\d/.test(password);
     const passwordsMatch = !!password && password === confirm;
-    const validFacility =
-        facility && facility.length > 2 && facility.trim().length > 2;
 
     const submit: SubmitHandler<ChangePasswordInput> = async (data) => {
         setErrorMessage('');
         setProcessing(true);
-        if (data.facility_name) {
-            data.facility_name = data.facility_name.trim();
-        }
-        const response = (await API.post<AuthResponse, ChangePasswordInput>(
-            'reset-password',
-            data
-        )) as ServerResponseOne<AuthResponse>;
+        const response = (await API.post<
+            AuthResponse,
+            ChangePasswordInput & { timezone: string }
+        >('reset-password', {
+            ...data,
+            timezone: getDefaultTimezone()
+        })) as ServerResponseOne<AuthResponse>;
         if (response.success) {
             // This form renders outside AuthProvider (reset-password is a
             // public route), so there's no context user to update here — a
@@ -198,72 +173,6 @@ export default function ChangePasswordForm() {
                     <p className="mt-3 text-sm text-destructive">
                         {errorMessage}
                     </p>
-                )}
-
-                {isFirstLogin && (
-                    <>
-                        <FormField
-                            control={control}
-                            name="facility_name"
-                            render={({ field }) => (
-                                <FormItem className="space-y-2 mt-4">
-                                    <FormLabel className="text-foreground">
-                                        New default facility name
-                                    </FormLabel>
-                                    <FormControl>
-                                        <Input
-                                            type="text"
-                                            maxLength={50}
-                                            {...field}
-                                        />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-
-                        <div className="mt-2 text-sm">
-                            <ValidationItem
-                                valid={!!validFacility}
-                                text="Valid facility name"
-                            />
-                        </div>
-
-                        <FormField
-                            control={control}
-                            name="timezone"
-                            render={({ field }) => (
-                                <FormItem className="space-y-2 mt-4">
-                                    <FormLabel className="text-foreground">
-                                        Timezone
-                                    </FormLabel>
-                                    <Select
-                                        value={field.value}
-                                        onValueChange={field.onChange}
-                                    >
-                                        <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder="Select a timezone" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            {Object.entries(Timezones).map(
-                                                ([label, value]) => (
-                                                    <SelectItem
-                                                        key={value}
-                                                        value={value}
-                                                    >
-                                                        {label}
-                                                    </SelectItem>
-                                                )
-                                            )}
-                                        </SelectContent>
-                                    </Select>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                    </>
                 )}
 
                 <div className="flex items-center justify-end mt-6">

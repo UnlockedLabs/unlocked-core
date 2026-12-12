@@ -7,7 +7,6 @@ import {
     ActivityMapData,
     UserRole,
     Option,
-    ProviderPlatform,
     Program,
     RouteTitleHandler,
     Cohort,
@@ -173,15 +172,6 @@ export const getProgramData: LoaderFunction = async ({ params, request }) => {
         redirect: redirectUrl,
         breadcrumbs
     };
-};
-
-export const getProviderPlatforms: LoaderFunction = async () => {
-    const response: ServerResponse<ProviderPlatform> =
-        await API.get<ProviderPlatform>(`provider-platforms?only=oidc_enabled`);
-    if (response.success) {
-        return { providerPlatforms: response.data as ProviderPlatform[] };
-    }
-    return { providerPlatforms: [] };
 };
 
 export const getProgramTitle: LoaderFunction = async ({

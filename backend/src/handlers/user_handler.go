@@ -19,6 +19,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/jasper"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 )
 
@@ -40,24 +41,21 @@ func (srv *Server) registerUserRoutes() []routeDef {
 		validatedRoute("GET /api/users/{id}/notes", srv.handleGetUserNotes, resolver),
 		validatedAdminRoute("POST /api/users/{id}/notes", srv.handleCreateUserNote, FacilityAdminResolver("users", "id")),
 		/* admin */
-		newAdminRoute("GET /api/users/stats", srv.handleGetUserStats),
+		withPermission(newAdminRoute("GET /api/users/stats", srv.handleGetUserStats), permissions.View, permissions.Residents),
 		newAdminRoute("GET /api/users", srv.handleIndexUsers),
 		newAdminRoute("POST /api/users", srv.handleCreateUser),
-		newAdminRoute("GET /api/users/resident-verify", srv.handleResidentVerification),
-		newDeptAdminRoute("PATCH /api/users/resident-transfer", srv.handleResidentTransfer),
-		validatedAdminRoute("POST /api/users/{id}/student-password", srv.handleResetStudentPassword, func(tx *database.DB, r *http.Request) bool {
-			role, err := tx.GetUserRoleByID(r.Context(), r.PathValue("id"))
-			return err == nil && canResetUserPassword(r.Context().Value(ClaimsKey).(*Claims), role)
-		}),
-		validatedAdminRoute("DELETE /api/users/{id}", srv.handleDeleteUser, FacilityAdminResolver("users", "id")),
-		validatedAdminRoute("PATCH /api/users/{id}", srv.handleUpdateUser, FacilityAdminResolver("users", "id")),
+		withPermission(newAdminRoute("GET /api/users/resident-verify", srv.handleResidentVerification), permissions.Edit, permissions.Residents),
+		withPermission(newDeptAdminRoute("PATCH /api/users/resident-transfer", srv.handleResidentTransfer), permissions.Edit, permissions.Residents),
+		validatedAdminRoute("POST /api/users/{id}/student-password", srv.handleResetStudentPassword, ManagedUserResolver("id")),
+		validatedAdminRoute("DELETE /api/users/{id}", srv.handleDeleteUser, ManagedUserResolver("id")),
+		validatedAdminRoute("PATCH /api/users/{id}", srv.handleUpdateUser, ManagedUserResolver("id")),
 		validatedAdminRoute("GET /api/users/{id}/account-history", srv.handleGetUserAccountHistory, resolver),
-		newAdminRoute("POST /api/users/bulk/upload", srv.handleBulkUpload),
-		newAdminRoute("POST /api/users/bulk/create", srv.handleBulkCreate),
+		withPermission(newAdminRoute("POST /api/users/bulk/upload", srv.handleBulkUpload), permissions.Add, permissions.Residents),
+		withPermission(newAdminRoute("POST /api/users/bulk/create", srv.handleBulkCreate), permissions.Add, permissions.Residents),
 		newAdminRoute("POST /api/users/bulk/reset-password", srv.handleBulkResetPassword),
-		newAdminRoute("POST /api/users/bulk/deactivate", srv.handleBulkDeactivateUsers),
+		withPermission(newAdminRoute("POST /api/users/bulk/deactivate", srv.handleBulkDeactivateUsers), permissions.Delete, permissions.Residents),
 		newAdminRoute("POST /api/users/bulk/delete", srv.handleBulkDeleteUsers),
-		validatedAdminRoute("POST /api/users/{id}/deactivate", srv.handleDeactivateUser, FacilityAdminResolver("users", "id")),
+		validatedAdminRoute("POST /api/users/{id}/deactivate", srv.handleDeactivateUser, ManagedUserResolver("id")),
 		validatedAdminRoute("GET /api/users/{id}/usage-report", srv.handleGenerateUsageReportPDF, FacilityAdminResolver("users", "id")),
 	}
 }
@@ -72,6 +70,9 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 	var err error
 	switch {
 	case slices.Contains(include, "only_unmapped"):
+		if claims := r.Context().Value(ClaimsKey).(*Claims); !claims.can(permissions.LearningPlatforms, permissions.View) {
+			return newPermissionDeniedError(permissions.LearningPlatforms, permissions.View)
+		}
 		providerId := r.URL.Query().Get("provider_id")
 		return srv.handleGetUnmappedUsers(w, r, providerId, log)
 
@@ -102,11 +103,32 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 		if claims.canSwitchFacility() && r.URL.Query().Get("facility_id") == "" {
 			args.FacilityID = 0
 		}
+		// The resident list needs the Residents screen, or a Reports grant,
+		// since exports pick residents from it. The grant itself counts, not
+		// can: Reports is often off, which would let everyone through.
+		// Anything else can hold admins, so it needs the Admins screen and
+		// lists only the admins the caller may see.
+		admins := role != string(models.Student)
+		if admins {
+			if !claims.can(permissions.SecurityUsers, permissions.View) {
+				return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+			}
+			role = string(claims.adminListRole())
+		} else if _, exports := claims.Permissions[permissions.Reports]; !exports && !claims.can(permissions.Residents, permissions.View) {
+			return newPermissionDeniedError(permissions.Residents, permissions.View)
+		}
 		users, err = srv.Db.GetCurrentUsers(&args, role)
 		if err != nil {
 			log.add("facility_id", args.FacilityID)
 			log.add("search", args.Search)
 			return newDatabaseServiceError(err)
+		}
+		if admins {
+			rows, err := srv.adminsWithGroups(users)
+			if err != nil {
+				return err
+			}
+			return writePaginatedResponse(w, http.StatusOK, rows, args.IntoMeta())
 		}
 	}
 	return writePaginatedResponse(w, http.StatusOK, users, args.IntoMeta())
@@ -115,7 +137,7 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 func (srv *Server) handleGetUserStats(w http.ResponseWriter, r *http.Request, log sLog) error {
 	claims := r.Context().Value(ClaimsKey).(*Claims)
 	var facilityID *uint
-	if fid := r.URL.Query().Get("facility_id"); fid != "" {
+	if fid := r.URL.Query().Get("facility_id"); fid != "" && claims.canSwitchFacility() {
 		id, err := strconv.Atoi(fid)
 		if err != nil {
 			return newInvalidIdServiceError(err, "facility ID")
@@ -192,6 +214,9 @@ func (srv *Server) handleShowUser(w http.ResponseWriter, r *http.Request, log sL
 		log.add("userId", id)
 		return newDatabaseServiceError(err)
 	}
+	if err := checkViewUser(r.Context().Value(ClaimsKey).(*Claims), user); err != nil {
+		return err
+	}
 
 	resp := UserResponse{
 		ID:            user.ID,
@@ -219,6 +244,7 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	reqForm := struct {
 		User      models.User `json:"user"`
 		Providers []int       `json:"provider_platforms"`
+		GroupIDs  []uint      `json:"group_ids"`
 	}{}
 	err := json.NewDecoder(r.Body).Decode(&reqForm)
 	if err != nil {
@@ -239,15 +265,37 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 		log.add("requested_role", reqForm.User.Role)
 		return NewServiceError(errors.New("not allowed to create this role"), http.StatusForbidden, "You can't create a user with this role")
 	}
+	if reqForm.User.Role == models.Student && !claims.can(permissions.Residents, permissions.Add) {
+		return newPermissionDeniedError(permissions.Residents, permissions.Add)
+	}
+	inGroups := reqForm.User.Role != models.Student && reqForm.User.Role != models.SystemAdmin
+	if inGroups {
+		if !claims.can(permissions.SecurityUsers, permissions.Add) {
+			return newPermissionDeniedError(permissions.SecurityUsers, permissions.Add)
+		}
+		if len(reqForm.GroupIDs) == 0 {
+			return newBadRequestServiceError(errors.New("no groups"), "Choose at least one group")
+		}
+		if err := srv.checkCanGiveGroups(claims, reqForm.GroupIDs); err != nil {
+			return err
+		}
+	}
 	if !claims.canSwitchFacility() {
 		// A facility admin can only create users in their own facility.
 		reqForm.User.FacilityID = claims.FacilityID
 	} else if reqForm.User.FacilityID == 0 {
 		return newBadRequestServiceError(nil, "facility selection is required")
+	} else if err := srv.requireLocation(reqForm.User.FacilityID); err != nil {
+		return err
 	}
 	invalidUser := validateUser(&reqForm.User)
 	if invalidUser != "" {
 		return newBadRequestServiceError(errors.New("invalid user"), invalidUser)
+	}
+	if reqForm.User.Role == models.Student {
+		if err := srv.requireInstitution(reqForm.User.FacilityID); err != nil {
+			return err
+		}
 	}
 
 	reqForm.User.DocID = models.NilIfBlank(strings.TrimSpace(models.FormatNullableString(reqForm.User.DocID)))
@@ -266,6 +314,12 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 	err = srv.WithUserContext(r).CreateUser(&reqForm.User)
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	if inGroups {
+		log.add("group_ids", reqForm.GroupIDs)
+		if err := srv.Db.SetUserPermissionGroups(claims.UserID, reqForm.User.ID, reqForm.GroupIDs); err != nil {
+			return permissionServiceError(err)
+		}
 	}
 	if len(reqForm.Providers) > 0 {
 		providerIDs := make([]uint, len(reqForm.Providers))
@@ -331,6 +385,10 @@ func (srv *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request, log 
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if err := checkManageUser(claims, user, permissions.Delete); err != nil {
+		return err
+	}
 	log.add("deleted_username", user.Username)
 	if err := srv.deleteIdentityInKratos(r.Context(), user.KratosID); err != nil {
 		log.add("deleted_kratos_id", user.KratosID)
@@ -363,8 +421,11 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		return newDatabaseServiceError(err)
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
-	if !canUpdateUser(claims, toUpdate.Role) {
-		return NewServiceError(errors.New("not allowed to update this role"), http.StatusForbidden, "You can't update this user")
+	// Everyone can change their own name and email.
+	if toUpdate.ID != claims.UserID {
+		if err := checkManageUser(claims, toUpdate, permissions.Edit); err != nil {
+			return err
+		}
 	}
 	// Check if user is deactivated
 	if toUpdate.DeactivatedAt != nil {
@@ -384,8 +445,16 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		DocID:      user.DocID,
 		FacilityID: user.FacilityID,
 	}
-	if !claims.canSwitchFacility() {
+	// Only admins who see every facility move admins, and no one moves
+	// themselves. Residents move only by transfer, which also ends their
+	// enrollments.
+	if !claims.canSwitchFacility() || toUpdate.ID == claims.UserID || toUpdate.Role == models.Student {
 		user.FacilityID = toUpdate.FacilityID
+	}
+	if user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
+		if err := srv.requireLocation(user.FacilityID); err != nil {
+			return err
+		}
 	}
 	// Casing is fixed at creation; even a same-identity resubmission must not
 	// silently re-case the stored value via UpdateStruct below.
@@ -441,6 +510,9 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 		return resetFailed(err)
 	}
 	log.add("student.user_id", user.ID)
+	if err := checkManageUser(claims, user, permissions.Edit); err != nil {
+		return err
+	}
 	lockedStatus, err := srv.Db.IsAccountLocked(user.ID)
 	if err != nil {
 		return resetFailed(err)
@@ -478,52 +550,157 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 	return writeJsonResponse(w, http.StatusOK, response)
 }
 
-func canResetUserPassword(currentUser *Claims, toUpdate models.UserRole) bool {
-	switch toUpdate {
-	case models.DepartmentAdmin: // department admin can only reset password of users in their department
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin: // system admin can only reset password of other system admins
-		return currentUser.Role == toUpdate
-	default: // user is garaunteed to be admin already at this point, can reset facility + student passwords
-		return currentUser.isAdmin()
+// canManage reports whether the admin may change, reset, deactivate or delete
+// user: someone within their reach who can't see more than they can. Only
+// system admins manage system admins.
+func (claims *Claims) canManage(user *models.User) bool {
+	switch {
+	case user.Role == models.SystemAdmin:
+		return claims.Role == models.SystemAdmin
+	case userSeesAllFacilities(user) && !claims.canSwitchFacility():
+		return false
+	default:
+		return claims.canSwitchFacility() || user.FacilityID == claims.FacilityID
 	}
 }
 
+// adminListRole is which admins the user's admin list shows, as
+// GetCurrentUsers names them: system admins see every admin, admins who see
+// every facility see every admin but system admins, and others the facility
+// admins at their facility.
+func (claims *Claims) adminListRole() models.UserRole {
+	switch {
+	case claims.Role == models.SystemAdmin:
+		return models.SystemAdmin
+	case claims.canSwitchFacility():
+		return models.DepartmentAdmin
+	default:
+		return models.FacilityAdmin
+	}
+}
+
+// userSeesAllFacilities reports whether the user can view every facility. The
+// user must come with their facility.
+func userSeesAllFacilities(user *models.User) bool {
+	return seesAllFacilities(user.Role, user.Facility.LocationType)
+}
+
 // canCreateUser reports whether currentUser may create a user with this role.
-// No one can create a user with more access than their own.
+// No one can create a user with more access than their own, and only admins
+// who see every facility add admins. Admins are added as facility admins;
+// where they work and their groups set what they can do.
 func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 	switch role {
 	case models.Student:
 		return currentUser.isAdmin()
-	case models.FacilityAdmin, models.DepartmentAdmin:
+	case models.FacilityAdmin:
 		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
+	case models.DepartmentAdmin, models.SystemAdmin:
 		return currentUser.Role == models.SystemAdmin
 	default:
 		return false
 	}
 }
 
-func canUpdateUser(currentUser *Claims, toUpdate models.UserRole) bool {
-	switch toUpdate {
-	case models.DepartmentAdmin:
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
-		return currentUser.Role == toUpdate
-	default:
-		return currentUser.isAdmin()
+// checkManageUser refuses action on a resident unless the Residents screen
+// allows it, and on an admin account unless the Admins screen does.
+func checkManageUser(claims *Claims, user *models.User, action permissions.Action) error {
+	if claims.Role == models.SystemAdmin {
+		return nil
 	}
+	if user.Role == models.Student {
+		if !claims.can(permissions.Residents, action) {
+			return newPermissionDeniedError(permissions.Residents, action)
+		}
+		return nil
+	}
+	if !claims.can(permissions.SecurityUsers, action) {
+		return newPermissionDeniedError(permissions.SecurityUsers, action)
+	}
+	return nil
 }
 
-func canDeleteUser(currentUser *Claims, toDelete models.UserRole) bool {
-	switch toDelete {
-	case models.DepartmentAdmin:
-		return currentUser.canSwitchFacility()
-	case models.SystemAdmin:
-		return currentUser.Role == toDelete
-	default:
-		return currentUser.isAdmin()
+// givableGroups reports, for each of these groups, whether the caller holds
+// everything it allows, so may give it or take it away.
+func (srv *Server) givableGroups(claims *Claims, groupIDs []uint) (map[uint]bool, error) {
+	givable := make(map[uint]bool, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return givable, nil
 	}
+	rows, err := srv.Db.GroupsScreens(groupIDs)
+	if err != nil {
+		return nil, permissionServiceError(err)
+	}
+	byGroup := make(map[uint][]models.PermissionGroupScreen, len(groupIDs))
+	for _, row := range rows {
+		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
+	}
+	for _, id := range groupIDs {
+		givable[id] = claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(byGroup[id]))
+	}
+	return givable, nil
+}
+
+// adminListRow is an admin in the admin list and their groups.
+type adminListRow struct {
+	models.User
+	Groups []models.GroupName `json:"groups"`
+}
+
+// adminsWithGroups lists each admin with their groups.
+func (srv *Server) adminsWithGroups(admins []models.User) ([]adminListRow, error) {
+	ids := make([]uint, len(admins))
+	for i, u := range admins {
+		ids[i] = u.ID
+	}
+	groups, err := srv.Db.UsersGroupNames(ids)
+	if err != nil {
+		return nil, newDatabaseServiceError(err)
+	}
+	rows := make([]adminListRow, len(admins))
+	for i := range admins {
+		u := &admins[i]
+		rows[i] = adminListRow{
+			User:   *u,
+			Groups: append([]models.GroupName{}, groups[u.ID]...),
+		}
+	}
+	return rows, nil
+}
+
+// checkViewUser refuses viewing another user's account without View on its
+// screen: Resident Profile for a resident, Admins for an admin.
+func checkViewUser(claims *Claims, user *models.User) error {
+	screen := permissions.SecurityUsers
+	if user.Role == models.Student {
+		screen = permissions.ResidentProfile
+	}
+	if user.ID != claims.UserID && !claims.can(screen, permissions.View) {
+		return newPermissionDeniedError(screen, permissions.View)
+	}
+	return nil
+}
+
+func (srv *Server) checkViewUserByID(r *http.Request, id uint) error {
+	user, err := srv.Db.GetUserByID(id)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return checkViewUser(r.Context().Value(ClaimsKey).(*Claims), user)
+}
+
+// checkCanGiveGroups refuses unknown groups, and groups that allow something
+// the caller's own groups don't, so no one can give more access than they
+// have.
+func (srv *Server) checkCanGiveGroups(claims *Claims, groupIDs []uint) error {
+	rows, err := srv.Db.GroupsScreens(groupIDs)
+	if err != nil {
+		return permissionServiceError(err)
+	}
+	if claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(rows)) {
+		return nil
+	}
+	return NewServiceError(errors.New("group allows more than the admin holds"), http.StatusForbidden, "You can only give groups whose access you have yourself")
 }
 
 func stripNonAlphaChars(str string, keepCharacter func(char rune) bool) string {
@@ -594,6 +771,9 @@ func (srv *Server) handleGetUserAccountHistory(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		return newInvalidIdServiceError(err, "user ID")
 	}
+	if err := srv.checkViewUserByID(r, uint(id)); err != nil {
+		return err
+	}
 	args := srv.getQueryContext(r)
 	categories := r.URL.Query()["categories"]
 	history, err := srv.Db.GetUserAccountHistory(&args, uint(id), categories)
@@ -657,6 +837,28 @@ func (srv *Server) handleResidentVerification(w http.ResponseWriter, r *http.Req
 	return writeJsonResponse(w, http.StatusOK, transferNotes)
 }
 
+// requireLocation refuses a facility that doesn't exist. Nothing in the
+// database stops a user being placed at one.
+func (srv *Server) requireLocation(facilityID uint) error {
+	if _, err := srv.Db.GetFacilityByID(int(facilityID)); err != nil {
+		return newDatabaseServiceError(err)
+	}
+	return nil
+}
+
+// requireInstitution refuses a facility that isn't an institution: residents
+// belong to institutions, and an A location holds only staff.
+func (srv *Server) requireInstitution(facilityID uint) error {
+	facility, err := srv.Db.GetFacilityByID(int(facilityID))
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if facility.LocationType != models.Institution {
+		return newBadRequestServiceError(nil, "Residents can only be at an institution")
+	}
+	return nil
+}
+
 func (srv *Server) handleResidentTransfer(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
 	var transRequest struct {
@@ -679,8 +881,8 @@ func (srv *Server) handleResidentTransfer(w http.ResponseWriter, r *http.Request
 	if user.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot transfer deactivated user"), "User is deactivated")
 	}
-	if _, err := srv.Db.GetFacilityByID(transRequest.TransFacilityID); err != nil {
-		return newDatabaseServiceError(err)
+	if err := srv.requireInstitution(uint(transRequest.TransFacilityID)); err != nil {
+		return err
 	}
 	// Programs goes first, and ending the enrollments again changes nothing,
 	// so a transfer that fails after this is finished by trying again.
@@ -719,6 +921,9 @@ func (srv *Server) handleGetUserNotes(w http.ResponseWriter, r *http.Request, lo
 	if err != nil {
 		return newInvalidIdServiceError(err, "error converting user_id")
 	}
+	if err := srv.checkViewUserByID(r, uint(userId)); err != nil {
+		return err
+	}
 	notes, err := srv.Db.GetUserNotes(r.Context(), uint(userId))
 	if err != nil {
 		return newDatabaseServiceError(err)
@@ -733,6 +938,19 @@ func (srv *Server) handleCreateUserNote(w http.ResponseWriter, r *http.Request, 
 		return newInvalidIdServiceError(err, "error converting user_id")
 	}
 	claims := r.Context().Value(ClaimsKey).(*Claims)
+	user, err := srv.Db.GetUserByID(uint(userId))
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	// A note on a resident is added on their profile; one on an admin
+	// changes their account.
+	screen, action := permissions.SecurityUsers, permissions.Edit
+	if user.Role == models.Student {
+		screen, action = permissions.ResidentProfile, permissions.Add
+	}
+	if !claims.can(screen, action) {
+		return newPermissionDeniedError(screen, action)
+	}
 	var body struct {
 		Note string `json:"note"`
 	}
@@ -875,6 +1093,9 @@ func (srv *Server) handleBulkCreate(w http.ResponseWriter, r *http.Request, log 
 	if err != nil {
 		return err
 	}
+	if err := srv.requireInstitution(facilityID); err != nil {
+		return err
+	}
 
 	log.add("admin_id", claims.UserID)
 	log.add("facility_id", facilityID)
@@ -913,6 +1134,13 @@ func (srv *Server) handleDeactivateUser(w http.ResponseWriter, r *http.Request, 
 	}
 
 	claims := r.Context().Value(ClaimsKey).(*Claims)
+	user, err := srv.Db.GetUserByID(uint(id))
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if err := checkManageUser(claims, user, permissions.Delete); err != nil {
+		return err
+	}
 	if err := srv.deactivateUser(r.Context(), uint(id), claims.UserID); err != nil {
 		return err
 	}
@@ -942,6 +1170,9 @@ func (srv *Server) handleGenerateUsageReportPDF(w http.ResponseWriter, r *http.R
 	subject, err := srv.Db.GetUserByID(uint(userID))
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	if err := checkViewUser(r.Context().Value(ClaimsKey).(*Claims), subject); err != nil {
+		return err
 	}
 	subjectFeatures, err := srv.Db.GetFacilityFeatureAccess(subject.FacilityID)
 	if err != nil {
@@ -998,9 +1229,9 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 	var failures []failedEntry
 	for i := range users {
 		user := &users[i]
-		if !canResetUserPassword(claims, user.Role) {
+		if !claims.canManage(user) || checkManageUser(claims, user, permissions.Edit) != nil {
 			log.add("user_id", user.ID)
-			log.warn("bulk reset: caller not authorized for target role")
+			log.warn("bulk reset: caller can't reset this user's password")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})
 			continue
 		}
@@ -1151,9 +1382,9 @@ func (srv *Server) handleBulkDeleteUsers(w http.ResponseWriter, r *http.Request,
 	var successCount int
 	failures := reportMissingUserIDs(req.UserIDs, users)
 	for _, user := range users {
-		if !canDeleteUser(claims, user.Role) {
+		if !claims.canManage(&user) || checkManageUser(claims, &user, permissions.Delete) != nil {
 			log.add("user_id", user.ID)
-			log.warn("bulk delete: caller not authorized for target role")
+			log.warn("bulk delete: caller can't delete this user")
 			failures = append(failures, bulkUserFailure{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to delete this user"})
 			continue
 		}

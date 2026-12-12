@@ -5,7 +5,15 @@ import { toast } from 'sonner';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import API from '@/api/api';
 import {
+    canOpenUserGroups,
+    hasPermission,
+    holdsGrant,
+    useAuth
+} from '@/auth/useAuth';
+import {
     GroupScreen,
+    PermissionAction,
+    PermissionGrant,
     PermissionGroup,
     PermissionScreen,
     ServerResponseMany,
@@ -49,11 +57,33 @@ function flagsOf(row: GroupScreen): Flags {
     };
 }
 
+function grantOf(flags: Flags): Partial<PermissionGrant> {
+    return {
+        add: flags.can_add,
+        edit: flags.can_edit,
+        delete: flags.can_delete
+    };
+}
+
+const NOT_HELD = 'You can only change access you have yourself';
+
 // One group's permissions: what its members may do on each screen. The
-// checkboxes are saved together with Save Permissions.
+// checkboxes are saved together with Save Permissions. What an admin can do
+// here follows their own groups: the page's Add, Edit and Delete, and only
+// access they hold themselves.
 export default function PermissionGroupScreens() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const can = (action: PermissionAction) =>
+        !!user &&
+        hasPermission(user, { screen: 'security_group_permissions', action });
+    const canAdd = can('add');
+    const canEdit = can('edit');
+    const canDelete = can('delete');
+    const canViewGroups = !!user && canOpenUserGroups(user);
+    const holds = (screen: string, grant: Partial<PermissionGrant>) =>
+        !!user && holdsGrant(user, screen, grant);
     const [draft, setDraft] = useState<Record<string, Flags>>({});
     const [saving, setSaving] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
@@ -89,11 +119,13 @@ export default function PermissionGroupScreens() {
         return d && FLAGS.some(({ key }) => d[key] !== r[key]);
     });
 
-    // Only screens the group doesn't have yet can be added.
+    // Only screens the group doesn't have yet, and the admin has, can be added.
     const unassigned = useMemo(() => {
         const have = new Set(rows.map((r) => r.screen_name));
-        return (screensResp?.data ?? []).filter((s) => !have.has(s.name));
-    }, [rows, screensResp]);
+        return (screensResp?.data ?? []).filter(
+            (s) => !have.has(s.name) && !!user && holdsGrant(user, s.name, {})
+        );
+    }, [rows, screensResp, user]);
 
     if (groupError) {
         return (
@@ -112,10 +144,18 @@ export default function PermissionGroupScreens() {
     const handleUpdate = async () => {
         setSaving(true);
         try {
-            const body = rows.map((r) => ({
-                screen_name: r.screen_name,
-                ...draft[r.screen_name]
-            }));
+            // Only the changed screens, so a screen the admin can't change
+            // doesn't stop the rest from saving.
+            const body = rows
+                .filter((r) =>
+                    FLAGS.some(
+                        ({ key }) => draft[r.screen_name][key] !== r[key]
+                    )
+                )
+                .map((r) => ({
+                    screen_name: r.screen_name,
+                    ...draft[r.screen_name]
+                }));
             const resp = await API.patch<string, object>(
                 `permission-groups/${id}/screens`,
                 body
@@ -130,6 +170,11 @@ export default function PermissionGroupScreens() {
             setSaving(false);
         }
     };
+
+    // A screen the group has more on than the admin can't be changed or
+    // removed by them.
+    const lockedRow = (row: GroupScreen) =>
+        !holds(row.screen_name, grantOf(flagsOf(row)));
 
     const openAdd = () => {
         setNewScreen('');
@@ -194,39 +239,58 @@ export default function PermissionGroupScreens() {
             header: label,
             headerClassName: 'w-20 text-center',
             className: 'text-center',
-            render: (row: GroupScreen) => (
-                <Checkbox
-                    aria-label={`${label} on ${row.title}`}
-                    checked={draft[row.screen_name]?.[key] ?? false}
-                    disabled={saving}
-                    onCheckedChange={() => toggle(row.screen_name, key)}
-                />
-            )
+            render: (row: GroupScreen) => {
+                const notHeld =
+                    lockedRow(row) ||
+                    !holds(
+                        row.screen_name,
+                        grantOf({ ...NO_FLAGS, [key]: true })
+                    );
+                return (
+                    <span title={canEdit && notHeld ? NOT_HELD : undefined}>
+                        <Checkbox
+                            aria-label={`${label} on ${row.title}`}
+                            checked={draft[row.screen_name]?.[key] ?? false}
+                            disabled={saving || !canEdit || notHeld}
+                            onCheckedChange={() => toggle(row.screen_name, key)}
+                        />
+                    </span>
+                );
+            }
         })),
-        {
-            key: 'actions',
-            header: 'Actions',
-            headerClassName: 'text-right',
-            className: 'text-right',
-            render: (row) => (
-                <div className="flex items-center justify-end gap-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        title={lockedTitle ?? 'Remove Screen'}
-                        aria-label={`Remove ${row.title}`}
-                        disabled={dirty || saving}
-                        onClick={() => setRemoving(row)}
-                    >
-                        <Trash2 className="size-4" />
-                    </Button>
-                </div>
-            )
-        }
+        ...(canDelete
+            ? [
+                  {
+                      key: 'actions',
+                      header: 'Actions',
+                      headerClassName: 'text-right',
+                      className: 'text-right',
+                      render: (row: GroupScreen) => (
+                          <div className="flex items-center justify-end gap-2">
+                              <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 p-0"
+                                  title={
+                                      lockedTitle ??
+                                      (lockedRow(row)
+                                          ? NOT_HELD
+                                          : 'Remove Screen')
+                                  }
+                                  aria-label={`Remove ${row.title}`}
+                                  disabled={dirty || saving || lockedRow(row)}
+                                  onClick={() => setRemoving(row)}
+                              >
+                                  <Trash2 className="size-4" />
+                              </Button>
+                          </div>
+                      )
+                  }
+              ]
+            : [])
     ];
 
-    const updateButton = (
+    const updateButton = canEdit && (
         <Button
             variant="brand"
             disabled={!dirty || saving}
@@ -244,32 +308,47 @@ export default function PermissionGroupScreens() {
                         ? `${groupResp.data.name} Permissions`
                         : 'Group Permissions'
                 }
-                subtitle="Members can view every screen listed here. Tick what else they can do on each one."
+                subtitle={
+                    canEdit
+                        ? 'Members can view every screen listed here. Tick what else they can do on each one.'
+                        : 'Members can view every screen listed here, and do what is ticked on each one.'
+                }
                 actions={
-                    <Button
-                        variant="outline"
-                        onClick={() => void navigate('/permission-groups')}
-                    >
-                        <ArrowLeft className="size-4" />
-                        Back to User Groups
-                    </Button>
+                    canViewGroups && (
+                        <Button
+                            variant="outline"
+                            onClick={() => void navigate('/permission-groups')}
+                        >
+                            <ArrowLeft className="size-4" />
+                            Back to User Groups
+                        </Button>
+                    )
                 }
             />
 
-            <div className="flex items-center justify-between">
-                <Button
-                    variant="outline"
-                    title={lockedTitle}
-                    disabled={
-                        dirty || saving || !rowsResp || unassigned.length === 0
-                    }
-                    onClick={openAdd}
-                >
-                    <Plus className="size-4" />
-                    Add Screen to Group
-                </Button>
-                {updateButton}
-            </div>
+            {(canAdd || canEdit) && (
+                <div className="flex items-center justify-between">
+                    {canAdd ? (
+                        <Button
+                            variant="outline"
+                            title={lockedTitle}
+                            disabled={
+                                dirty ||
+                                saving ||
+                                !rowsResp ||
+                                unassigned.length === 0
+                            }
+                            onClick={openAdd}
+                        >
+                            <Plus className="size-4" />
+                            Add Screen to Group
+                        </Button>
+                    ) : (
+                        <span />
+                    )}
+                    {updateButton}
+                </div>
+            )}
 
             {rowsError && !rowsResp ? (
                 <div className="flex items-center gap-3 text-red-600">
@@ -288,7 +367,7 @@ export default function PermissionGroupScreens() {
                 />
             )}
 
-            <div className="flex justify-end">{updateButton}</div>
+            {canEdit && <div className="flex justify-end">{updateButton}</div>}
 
             <FormModal
                 open={showAdd}
@@ -300,7 +379,13 @@ export default function PermissionGroupScreens() {
                 <div className="space-y-4 py-4">
                     <div className="space-y-2">
                         <Label>Screen</Label>
-                        <Select value={newScreen} onValueChange={setNewScreen}>
+                        <Select
+                            value={newScreen}
+                            onValueChange={(screen) => {
+                                setNewScreen(screen);
+                                setNewFlags(NO_FLAGS);
+                            }}
+                        >
                             <SelectTrigger aria-label="Screen">
                                 <SelectValue placeholder="Select a screen" />
                             </SelectTrigger>
@@ -319,6 +404,16 @@ export default function PermissionGroupScreens() {
                                 <Checkbox
                                     id={`new-${key}`}
                                     checked={newFlags[key]}
+                                    disabled={
+                                        !newScreen ||
+                                        !holds(
+                                            newScreen,
+                                            grantOf({
+                                                ...NO_FLAGS,
+                                                [key]: true
+                                            })
+                                        )
+                                    }
                                     onCheckedChange={() =>
                                         setNewFlags((f) => ({
                                             ...f,

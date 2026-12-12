@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,25 +20,27 @@ import (
 // migration 00081).
 const maxPermissionNameLen = 255
 
-// Only system admins manage permissions. Permissions never govern them, so
-// no one can lock every manager out.
+// Each route needs its user management screen's permission. Permissions never
+// govern system admins, so no one can lock every manager out.
 func (srv *Server) registerPermissionRoutes() []routeDef {
 	return []routeDef{
-		newSystemAdminRoute("GET /api/permission-screens", srv.handleIndexPermissionScreens),
-		newSystemAdminRoute("GET /api/permission-screens/available", srv.handleIndexAvailableScreens),
-		newSystemAdminRoute("POST /api/permission-screens", srv.handleCreatePermissionScreen),
-		newSystemAdminRoute("PATCH /api/permission-screens/{name}", srv.handleUpdatePermissionScreen),
-		newSystemAdminRoute("GET /api/permission-groups", srv.handleIndexPermissionGroups),
-		newSystemAdminRoute("POST /api/permission-groups", srv.handleCreatePermissionGroup),
-		newSystemAdminRoute("GET /api/permission-groups/{id}", srv.handleShowPermissionGroup),
-		newSystemAdminRoute("PATCH /api/permission-groups/{id}", srv.handleUpdatePermissionGroup),
-		newSystemAdminRoute("DELETE /api/permission-groups/{id}", srv.handleDeletePermissionGroup),
-		newSystemAdminRoute("GET /api/permission-groups/{id}/screens", srv.handleIndexGroupScreens),
-		newSystemAdminRoute("POST /api/permission-groups/{id}/screens", srv.handleAddGroupScreen),
-		newSystemAdminRoute("PATCH /api/permission-groups/{id}/screens", srv.handleUpdateGroupScreens),
-		newSystemAdminRoute("DELETE /api/permission-groups/{id}/screens/{screen}", srv.handleRemoveGroupScreen),
-		newSystemAdminRoute("GET /api/users/{id}/permission-groups", srv.handleIndexUserPermissionGroups),
-		newSystemAdminRoute("PUT /api/users/{id}/permission-groups", srv.handleSetUserPermissionGroups),
+		// Group Permissions lists the screens a group can be given.
+		withPermission(newAdminRoute("GET /api/permission-screens", srv.handleIndexPermissionScreens), permissions.View, permissions.SecurityScreens, permissions.SecurityGroupPermissions),
+		withPermission(newAdminRoute("GET /api/permission-screens/available", srv.handleIndexAvailableScreens), permissions.View, permissions.SecurityScreens),
+		withPermission(newAdminRoute("POST /api/permission-screens", srv.handleCreatePermissionScreen), permissions.Add, permissions.SecurityScreens),
+		withPermission(newAdminRoute("PATCH /api/permission-screens/{name}", srv.handleUpdatePermissionScreen), permissions.Edit, permissions.SecurityScreens),
+		// The Admins screen lists groups to put admins in.
+		withPermission(newAdminRoute("GET /api/permission-groups", srv.handleIndexPermissionGroups), permissions.View, permissions.SecurityGroups, permissions.SecurityGroupPermissions, permissions.SecurityUsers),
+		withPermission(newAdminRoute("POST /api/permission-groups", srv.handleCreatePermissionGroup), permissions.Add, permissions.SecurityGroups),
+		withPermission(newAdminRoute("GET /api/permission-groups/{id}", srv.handleShowPermissionGroup), permissions.View, permissions.SecurityGroups, permissions.SecurityGroupPermissions),
+		withPermission(newAdminRoute("PATCH /api/permission-groups/{id}", srv.handleUpdatePermissionGroup), permissions.Edit, permissions.SecurityGroups),
+		withPermission(newAdminRoute("DELETE /api/permission-groups/{id}", srv.handleDeletePermissionGroup), permissions.Delete, permissions.SecurityGroups),
+		withPermission(newAdminRoute("GET /api/permission-groups/{id}/screens", srv.handleIndexGroupScreens), permissions.View, permissions.SecurityGroupPermissions),
+		withPermission(newAdminRoute("POST /api/permission-groups/{id}/screens", srv.handleAddGroupScreen), permissions.Add, permissions.SecurityGroupPermissions),
+		withPermission(newAdminRoute("PATCH /api/permission-groups/{id}/screens", srv.handleUpdateGroupScreens), permissions.Edit, permissions.SecurityGroupPermissions),
+		withPermission(newAdminRoute("DELETE /api/permission-groups/{id}/screens/{screen}", srv.handleRemoveGroupScreen), permissions.Delete, permissions.SecurityGroupPermissions),
+		withPermission(validatedAdminRoute("GET /api/users/{id}/permission-groups", srv.handleIndexUserPermissionGroups, ManagedUserResolver("id")), permissions.View, permissions.SecurityUsers),
+		validatedAdminRoute("PUT /api/users/{id}/permission-groups", srv.handleSetUserPermissionGroups, ManagedUserResolver("id")),
 	}
 }
 
@@ -150,6 +153,16 @@ func (srv *Server) handleUpdatePermissionScreen(w http.ResponseWriter, r *http.R
 		return err
 	}
 	log.add("enforced", req.Enforced)
+	if req.Enforced != nil && r.Context().Value(ClaimsKey).(*Claims).Role != models.SystemAdmin {
+		screens, err := srv.Db.PermissionScreens()
+		if err != nil {
+			return newDatabaseServiceError(err)
+		}
+		// Switching a screen off opens it to every admin, whatever their groups.
+		if slices.ContainsFunc(screens, func(s models.PermissionScreen) bool { return s.Name == name && s.Enforced != *req.Enforced }) {
+			return NewServiceError(errors.New("enforced switch"), http.StatusForbidden, "Only system admins can switch a screen's permissions on or off")
+		}
+	}
 	screen, err := srv.Db.UpdatePermissionScreen(adminID(r), name, title, optionalText(req.Description), req.Enforced)
 	if err != nil {
 		return newDatabaseServiceError(err)
@@ -166,6 +179,17 @@ func (srv *Server) handleIndexPermissionGroups(w http.ResponseWriter, r *http.Re
 	groups, err := srv.Db.PermissionGroups(r.URL.Query().Get("search"))
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	ids := make([]uint, len(groups))
+	for i, g := range groups {
+		ids[i] = g.ID
+	}
+	givable, err := srv.givableGroups(r.Context().Value(ClaimsKey).(*Claims), ids)
+	if err != nil {
+		return err
+	}
+	for i := range groups {
+		groups[i].CanGive = givable[groups[i].ID]
 	}
 	return writeJsonResponse(w, http.StatusOK, groups)
 }
@@ -283,6 +307,9 @@ func (srv *Server) handleAddGroupScreen(w http.ResponseWriter, r *http.Request, 
 		return newJSONReqBodyServiceError(err)
 	}
 	log.add("screen", req.ScreenName)
+	if err := requireHeld(r, map[permissions.Screen]permissions.Grant{req.ScreenName: req.grant()}); err != nil {
+		return err
+	}
 	if err := srv.Db.AddGroupScreen(adminID(r), id, req.ScreenName, req.grant()); err != nil {
 		return permissionServiceError(err)
 	}
@@ -310,6 +337,12 @@ func (srv *Server) handleUpdateGroupScreens(w http.ResponseWriter, r *http.Reque
 		}
 		grants[row.ScreenName] = row.grant()
 	}
+	if err := srv.requireHeldBefore(r, id, slices.Collect(maps.Keys(grants))...); err != nil {
+		return err
+	}
+	if err := requireHeld(r, grants); err != nil {
+		return err
+	}
 	if err := srv.Db.UpdateGroupScreens(adminID(r), id, grants); err != nil {
 		return permissionServiceError(err)
 	}
@@ -328,6 +361,9 @@ func (srv *Server) handleRemoveGroupScreen(w http.ResponseWriter, r *http.Reques
 	screen := permissions.Screen(r.PathValue("screen"))
 	log.add("group_id", id)
 	log.add("screen", screen)
+	if err := srv.requireHeldBefore(r, id, screen); err != nil {
+		return err
+	}
 	if err := srv.Db.RemoveGroupScreen(adminID(r), id, screen); err != nil {
 		return permissionServiceError(err)
 	}
@@ -350,6 +386,17 @@ func (srv *Server) handleIndexUserPermissionGroups(w http.ResponseWriter, r *htt
 	groups, err := srv.Db.UserPermissionGroups(id)
 	if err != nil {
 		return newDatabaseServiceError(err)
+	}
+	ids := make([]uint, len(groups))
+	for i, g := range groups {
+		ids[i] = g.ID
+	}
+	givable, err := srv.givableGroups(r.Context().Value(ClaimsKey).(*Claims), ids)
+	if err != nil {
+		return err
+	}
+	for i := range groups {
+		groups[i].CanGive = givable[groups[i].ID]
 	}
 	return writeJsonResponse(w, http.StatusOK, groups)
 }
@@ -379,9 +426,35 @@ func (srv *Server) handleSetUserPermissionGroups(w http.ResponseWriter, r *http.
 	if !slices.Contains([]models.UserRole{models.FacilityAdmin, models.DepartmentAdmin}, user.Role) {
 		return newBadRequestServiceError(fmt.Errorf("role %q", user.Role), "Only facility and department admins can be in groups")
 	}
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if err := checkManageUser(claims, user, permissions.Edit); err != nil {
+		return err
+	}
 	slices.Sort(req.GroupIDs)
 	groupIDs := slices.Compact(req.GroupIDs)
 	log.add("group_ids", groupIDs)
+	if len(groupIDs) == 0 {
+		return newBadRequestServiceError(errors.New("no groups"), "Choose at least one group")
+	}
+	current, err := srv.Db.UserPermissionGroups(id)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	// Taking a group away counts as giving it: both need its access.
+	var changed []uint
+	for _, g := range current {
+		if g.Member != slices.Contains(groupIDs, g.ID) {
+			changed = append(changed, g.ID)
+		}
+	}
+	for _, gid := range groupIDs {
+		if !slices.ContainsFunc(current, func(g models.UserPermissionGroup) bool { return g.ID == gid }) {
+			changed = append(changed, gid)
+		}
+	}
+	if err := srv.checkCanGiveGroups(claims, changed); err != nil {
+		return err
+	}
 	if err := srv.Db.SetUserPermissionGroups(adminID(r), id, groupIDs); err != nil {
 		return permissionServiceError(err)
 	}
@@ -407,6 +480,33 @@ func permissionServiceError(err error) error {
 	default:
 		return newDatabaseServiceError(err)
 	}
+}
+
+// requireHeld refuses grants beyond the caller's own, so no one can give more
+// access than they have.
+func requireHeld(r *http.Request, grants map[permissions.Screen]permissions.Grant) error {
+	claims := r.Context().Value(ClaimsKey).(*Claims)
+	if claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, grants) {
+		return nil
+	}
+	return NewServiceError(errors.New("grants more than the admin holds"), http.StatusForbidden, "You can only give access you have yourself")
+}
+
+// requireHeldBefore refuses changing a group's screens unless the caller holds
+// what the group has on them now, so no one can change access they don't have.
+func (srv *Server) requireHeldBefore(r *http.Request, groupID uint, screens ...permissions.Screen) error {
+	rows, err := srv.Db.GroupsScreens([]uint{groupID})
+	if err != nil {
+		return permissionServiceError(err)
+	}
+	current := models.EffectivePermissions(rows)
+	before := make(map[permissions.Screen]permissions.Grant, len(screens))
+	for _, s := range screens {
+		if g, ok := current[s]; ok {
+			before[s] = g
+		}
+	}
+	return requireHeld(r, before)
 }
 
 // adminID is the logged-in admin's user id.

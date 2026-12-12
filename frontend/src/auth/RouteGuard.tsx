@@ -3,6 +3,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
     AUTHCALLBACK,
+    canSwitchFacility,
     hasFeature,
     useAuth,
     useMissingPermission
@@ -17,7 +18,12 @@ function canOpen(
     allowedRoles?: UserRole[],
     features?: FeatureAccess[]
 ): boolean {
-    if (allowedRoles && !allowedRoles.includes(user.role)) {
+    // Department admin pages are for everyone who sees every facility,
+    // including admins at an A location.
+    const allSeeing =
+        allowedRoles?.includes(UserRole.DepartmentAdmin) &&
+        canSwitchFacility(user);
+    if (allowedRoles && !allowedRoles.includes(user.role) && !allSeeing) {
         return false;
     }
     return !features || hasFeature(user, ...features);

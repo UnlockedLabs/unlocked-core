@@ -14,6 +14,8 @@ export interface PermissionGroup {
     description: string | null;
     screen_count: number;
     member_count: number;
+    /** Whether the logged-in admin holds all the group allows, so may give it. */
+    can_give: boolean;
 }
 
 // One screen in a group: having it means view, plus the flags below.
@@ -32,6 +34,8 @@ export interface UserPermissionGroup {
     name: string;
     description: string | null;
     member: boolean;
+    /** Whether the logged-in admin holds all the group allows, so may change it. */
+    can_give: boolean;
 }
 
 // The screens, as unlocked-contracts names them, and what messages call them.
@@ -41,7 +45,20 @@ const SCREEN_LABELS = {
     program_schedule: 'schedules',
     program_enrollments: 'enrollments',
     program_attendance: 'attendance',
-    program_reports: 'reports'
+    program_reports: 'reports',
+    program_costs: 'program costs',
+    program_insights: 'program insights',
+    facilities: 'facilities',
+    residents: 'residents',
+    resident_profile: 'resident profiles',
+    knowledge_center: 'the knowledge center',
+    knowledge_center_insights: 'knowledge center insights',
+    learning_platforms: 'learning platforms',
+    platform_insights: 'platform insights',
+    security_users: 'admins',
+    security_groups: 'user groups',
+    security_group_permissions: 'group permissions',
+    security_screens: 'screens'
 };
 
 export type ScreenName = keyof typeof SCREEN_LABELS;
@@ -59,10 +76,11 @@ export interface Permission {
     action: PermissionAction;
 }
 
-// The permission a page needs, for its route's handle. Pages that both add and
-// edit choose by their URL's params.
+// The permission a page needs, for its route's handle: one, or any of a list.
+// Pages that both add and edit choose by their URL's params.
 export type RoutePermission =
     | Permission
+    | Permission[]
     | ((params: Record<string, string | undefined>) => Permission);
 
 export class PermissionDeniedError extends Error {}

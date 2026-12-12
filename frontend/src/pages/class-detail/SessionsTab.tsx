@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Cohort } from '@/types/program';
 import { ClassEventInstance } from '@/types/events';
 import { ServerResponseMany } from '@/types/server';
+import { PermissionAction, ScreenName } from '@/types';
+import { hasPermission, useAuth } from '@/auth/useAuth';
 import { BulkCancelSession } from './BulkCancelSessionsModal';
 import { ChangeInstructorSession } from './ChangeInstructorModal';
 import { ChangeRoomSession } from './ChangeRoomModal';
@@ -46,6 +48,12 @@ export function SessionsTab({
     onClassMutate
 }: SessionsTabProps) {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const can = (screen: ScreenName, action: PermissionAction) =>
+        user !== undefined && hasPermission(user, { screen, action });
+    const canEditSchedule = can('program_schedule', 'edit');
+    const canTakeAttendance = can('program_attendance', 'add');
+    const canEditAttendance = can('program_attendance', 'edit');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
     const [cancelSessions, setCancelSessions] = useState<BulkCancelSession[]>(
@@ -297,6 +305,10 @@ export function SessionsTab({
             onReschedule={() => setRescheduleTarget(session)}
             onUndo={() => void handleUndo(session)}
             onUndoCancel={() => void handleUndoCancel(session)}
+            canEditSchedule={canEditSchedule}
+            canTakeAttendance={canTakeAttendance}
+            canEditAttendance={canEditAttendance}
+            canViewAttendance={canViewAttendance}
         />
     );
 

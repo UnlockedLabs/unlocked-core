@@ -2,18 +2,25 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 
 interface UserGroupsFieldProps {
-    groups: { id: number; name: string }[];
+    // can_give is false for a group that allows something the logged-in admin
+    // can't do themselves; they can't give it or take it away.
+    groups: { id: number; name: string; can_give?: boolean }[];
     selected: number[];
     onChange: (ids: number[]) => void;
     isLoading?: boolean;
+    disabled?: boolean;
 }
+
+const NOT_GIVABLE =
+    "This group allows things you can't do yourself, so you can't give it or take it away";
 
 // The groups an admin belongs to, as a Group Name / Member checklist.
 export default function UserGroupsField({
     groups,
     selected,
     onChange,
-    isLoading
+    isLoading,
+    disabled = false
 }: UserGroupsFieldProps) {
     const toggle = (id: number) =>
         onChange(
@@ -43,6 +50,11 @@ export default function UserGroupsField({
                         <div
                             key={group.id}
                             className="flex items-center gap-3 px-3 py-2 odd:bg-background even:bg-muted/40"
+                            title={
+                                group.can_give === false
+                                    ? NOT_GIVABLE
+                                    : undefined
+                            }
                         >
                             <Label
                                 htmlFor={`group-${group.id}`}
@@ -55,6 +67,9 @@ export default function UserGroupsField({
                                     id={`group-${group.id}`}
                                     checked={selected.includes(group.id)}
                                     onCheckedChange={() => toggle(group.id)}
+                                    disabled={
+                                        disabled || group.can_give === false
+                                    }
                                 />
                             </div>
                         </div>

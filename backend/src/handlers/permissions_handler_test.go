@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,9 +79,10 @@ func (w permissionWorld) changeLog(t *testing.T) []models.PermissionChangeLog {
 	return entries
 }
 
-// Only system admins manage permissions: every other admin is turned away by
-// every route.
-func TestPermissionRoutesAreSystemAdminOnly(t *testing.T) {
+// Each route needs its security screen's permission, so an admin in no group
+// is refused with a 403 naming it, and residents get no further than the
+// admin check.
+func TestPermissionRoutesNeedTheirScreen(t *testing.T) {
 	w := seedPermissionWorld(t)
 	group := w.createGroup(t, "Coordinators")
 	routes := []struct{ method, path string }{
@@ -103,8 +105,13 @@ func TestPermissionRoutesAreSystemAdminOnly(t *testing.T) {
 	for _, rt := range routes {
 		for _, user := range []*models.User{w.deptAdmin, w.facAdmin, w.resident} {
 			t.Run(fmt.Sprintf("%s %s as %s", rt.method, rt.path, user.Role), func(t *testing.T) {
-				rec := w.call(t, user, rt.method, rt.path, map[string]any{})
-				assert.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
+				rec := httptest.NewRecorder()
+				w.srv.Mux.ServeHTTP(rec, featureControlRequest(t, rt.method, rt.path, "{}", enforcedClaims(t, w.srv, user)))
+				want := http.StatusForbidden
+				if user == w.resident {
+					want = http.StatusUnauthorized
+				}
+				assert.Equal(t, want, rec.Code, rec.Body.String())
 			})
 		}
 	}
@@ -271,8 +278,9 @@ func TestSetUserPermissionGroups(t *testing.T) {
 		fmt.Sprintf("group_user_removed %d", coordinators),
 	}, changes)
 
+	// Like every route for one user, a missing user is out of reach.
 	missing := w.call(t, w.sysAdmin, http.MethodGet, "/api/users/9999/permission-groups", nil)
-	assert.Equal(t, http.StatusBadRequest, missing.Code)
+	assert.Equal(t, http.StatusUnauthorized, missing.Code)
 }
 
 // A screen's changes are saved and logged, saving it unchanged isn't logged,
@@ -426,15 +434,17 @@ func seedUserWorld(t *testing.T) permissionWorld {
 }
 
 // No one can create a user with more access than their own, since a system
-// admin isn't limited by permissions. Facility admins create only residents.
+// admin isn't limited by permissions. Admins add residents, and those who see
+// every facility add facility admins too.
 func TestCreateUserRoles(t *testing.T) {
 	w := seedUserWorld(t)
+	staff := w.createGroup(t, "Staff")
 	tests := []struct {
 		creator *models.User
 		allowed []models.UserRole
 	}{
 		{w.sysAdmin, []models.UserRole{models.Student, models.FacilityAdmin, models.DepartmentAdmin, models.SystemAdmin}},
-		{w.deptAdmin, []models.UserRole{models.Student, models.FacilityAdmin, models.DepartmentAdmin}},
+		{w.deptAdmin, []models.UserRole{models.Student, models.FacilityAdmin}},
 		{w.facAdmin, []models.UserRole{models.Student}},
 	}
 	n := 0
@@ -446,7 +456,7 @@ func TestCreateUserRoles(t *testing.T) {
 				rec := w.call(t, tt.creator, http.MethodPost, "/api/users", map[string]any{"user": map[string]any{
 					"username": username, "name_first": "New", "name_last": "User", "role": role,
 					"facility_id": tt.creator.FacilityID, "doc_id": fmt.Sprintf("D%d", n),
-				}})
+				}, "group_ids": []uint{staff}})
 				var count int64
 				require.NoError(t, w.srv.Db.Model(&models.User{}).Where("username = ?", username).Count(&count).Error)
 				if slices.Contains(tt.allowed, role) {
@@ -481,7 +491,8 @@ func TestCreateUserIgnoresOtherFields(t *testing.T) {
 }
 
 // Updating a user never changes their role, login or record, or anyone
-// else's, and only admins who can switch facility can change their facility.
+// else's, and only admins who can switch facility can change someone else's
+// facility.
 func TestUpdateUserKeepsAccess(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -490,7 +501,7 @@ func TestUpdateUserKeepsAccess(t *testing.T) {
 	}{
 		{"a facility admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.facAdmin, w.facAdmin }, false},
 		{"a facility admin, a resident", func(w permissionWorld) (*models.User, *models.User) { return w.facAdmin, w.resident }, false},
-		{"a department admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.deptAdmin, w.deptAdmin }, true},
+		{"a department admin, themself", func(w permissionWorld) (*models.User, *models.User) { return w.deptAdmin, w.deptAdmin }, false},
 		{"a system admin, a facility admin", func(w permissionWorld) (*models.User, *models.User) { return w.sysAdmin, w.facAdmin }, true},
 	}
 	for _, tt := range tests {
@@ -542,7 +553,8 @@ func TestUpdateUserCannotRaiseOwnAccess(t *testing.T) {
 	}
 }
 
-// Admins can't update a user with more access than their own.
+// Admins can't update a user with more access than their own. The route's
+// check refuses it, with the 401 every refused route check returns.
 func TestUpdateUserAboveRole(t *testing.T) {
 	w := seedUserWorld(t)
 	tests := []struct {
@@ -555,10 +567,110 @@ func TestUpdateUserAboveRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%s updates %s", tt.by.Role, tt.target.Role), func(t *testing.T) {
 			rec := w.call(t, tt.by, http.MethodPatch, fmt.Sprintf("/api/users/%d", tt.target.ID), map[string]any{"name_first": "Changed"})
-			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
 			var got models.User
 			require.NoError(t, w.srv.Db.First(&got, tt.target.ID).Error)
 			assert.Equal(t, "Test", got.NameFirst)
 		})
 	}
+}
+
+// Admins with the other security screens manage groups and screens, but give
+// a group only access they hold themselves, change only what they hold, and
+// can't switch a screen's permissions on or off: switching one off opens it
+// to every admin.
+func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
+	w := seedAdminsWorld(t)
+	full := permissions.Grant{Add: true, Edit: true, Delete: true}
+	keeper := createTestUser(t, w.srv, "groupkeeper", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Group Keepers", map[permissions.Screen]permissions.Grant{
+		permissions.SecurityGroups: full, permissions.SecurityGroupPermissions: full,
+		permissions.SecurityScreens: full, permissions.Programs: {},
+	}, keeper)
+	gridKeeper := createTestUser(t, w.srv, "gridkeeper", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "Grid Keepers", map[permissions.Screen]permissions.Grant{
+		permissions.SecurityGroupPermissions: {Add: true},
+	}, gridKeeper)
+	empty := createGroupWith(t, w.srv, w.root, "Empty", nil, w.target)
+	screens := func(group uint) string { return fmt.Sprintf("/api/permission-groups/%d/screens", group) }
+	row := func(screen permissions.Screen, g permissions.Grant) groupScreenRequest {
+		return groupScreenRequest{ScreenName: screen, CanAdd: g.Add, CanEdit: g.Edit, CanDelete: g.Delete}
+	}
+	tests := []struct {
+		name   string
+		by     *models.User
+		method string
+		path   string
+		body   any
+		want   int
+	}{
+		{"Admins View lists groups", w.viewer, http.MethodGet, "/api/permission-groups", nil, http.StatusOK},
+		{"Admins View can't add a group", w.viewer, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Mine"}, http.StatusForbidden},
+		{"User Groups Add adds a group", keeper, http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Theirs"}, http.StatusCreated},
+		{"Group Permissions lists the screens to give", gridKeeper, http.MethodGet, "/api/permission-screens", nil, http.StatusOK},
+		{"Admins View can't list the screens", w.viewer, http.MethodGet, "/api/permission-screens", nil, http.StatusForbidden},
+		{"a held screen is given", keeper, http.MethodPost, screens(empty), row(permissions.Programs, permissions.Grant{}), http.StatusCreated},
+		{"an unheld screen isn't", keeper, http.MethodPost, screens(empty), row(permissions.Classes, permissions.Grant{}), http.StatusForbidden},
+		{"more than held isn't", keeper, http.MethodPatch, screens(empty), []groupScreenRequest{row(permissions.Programs, full)}, http.StatusForbidden},
+		{"what another group has beyond the caller can't be changed", keeper, http.MethodPatch, screens(w.coordsGroup), []groupScreenRequest{row(permissions.Programs, permissions.Grant{})}, http.StatusForbidden},
+		{"or taken away", keeper, http.MethodDelete, screens(w.coordsGroup) + "/programs", nil, http.StatusForbidden},
+		{"a held screen is taken away", keeper, http.MethodDelete, screens(empty) + "/programs", nil, http.StatusOK},
+		{"a screen's title is changed", keeper, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": false}, http.StatusOK},
+		{"its switch isn't", keeper, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusForbidden},
+		{"a system admin switches it", w.root, http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs", "enforced": true}, http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := w.send(t, tt.by, tt.method, tt.path, tt.body)
+			require.Equal(t, tt.want, rec.Code, rec.Body.String())
+		})
+	}
+}
+
+// Facilities, Knowledge Center Insights and Platform Insights are each a
+// screen: their routes name it, and the permission middleware refuses an admin
+// without the grant.
+func TestPageRoutesNameTheirScreen(t *testing.T) {
+	srv := newTestingServer()
+	routes := map[string]*routePermission{}
+	for _, register := range []func() []routeDef{srv.registerFacilitiesRoutes, srv.registerDashboardRoutes} {
+		for _, rt := range register() {
+			routes[rt.routeMethod] = rt.permission
+		}
+	}
+	tests := []struct {
+		pattern string
+		screen  permissions.Screen
+		action  permissions.Action
+	}{
+		{"POST /api/facilities", permissions.Facilities, permissions.Add},
+		{"PATCH /api/facilities/{id}", permissions.Facilities, permissions.Edit},
+		{"GET /api/facilities/{id}/delete-check", permissions.Facilities, permissions.Delete},
+		{"DELETE /api/facilities/{id}", permissions.Facilities, permissions.Delete},
+		{"GET /api/department-metrics/knowledge-center", permissions.KnowledgeCenterInsights, permissions.View},
+		{"GET /api/department-metrics", permissions.PlatformInsights, permissions.View},
+		{"GET /api/department-metrics/login-trend", permissions.PlatformInsights, permissions.View},
+		{"GET /api/department-metrics/facility-comparison", permissions.PlatformInsights, permissions.View},
+	}
+	for _, tt := range tests {
+		t.Run(tt.pattern, func(t *testing.T) {
+			got, ok := routes[tt.pattern]
+			require.True(t, ok, "no route")
+			require.NotNil(t, got, "no screen")
+			assert.Equal(t, routePermission{screens: []permissions.Screen{tt.screen}, action: tt.action}, *got)
+		})
+	}
+	t.Run("the facility picker stays open", func(t *testing.T) {
+		assert.Nil(t, routes["GET /api/facilities"])
+	})
+
+	srv.register(srv.registerFacilitiesRoutes)
+	office := createAdminLocation(t, srv, "Central Office")
+	officeAdmin := createTestUser(t, srv, "officeadmin", models.FacilityAdmin, office)
+	claims := Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation,
+		Permissions: map[permissions.Screen]permissions.Grant{permissions.Facilities: {Add: true}}, EnforcedScreens: permissions.All}
+	rec := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(rec, featureControlRequest(t, http.MethodPatch, "/api/facilities/"+strconv.Itoa(int(office)), `{"name":"Renamed"}`, claims))
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"screen":"facilities","action":"edit"`)
 }

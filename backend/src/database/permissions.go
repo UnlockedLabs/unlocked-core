@@ -55,6 +55,46 @@ func (db *DB) UserGroupScreens(userID uint) ([]models.PermissionGroupScreen, err
 	return rows, nil
 }
 
+// UsersGroupNames is the groups each of these users is in, by user id, in
+// name order.
+func (db *DB) UsersGroupNames(userIDs []uint) (map[uint][]models.GroupName, error) {
+	var rows []struct {
+		models.GroupName
+		UserID uint
+	}
+	if err := db.Model(&models.PermissionGroup{}).
+		Select("permission_groups.id, permission_groups.name, gu.user_id").
+		Joins("JOIN permission_group_users gu ON gu.group_id = permission_groups.id").
+		Where("gu.user_id IN ?", userIDs).
+		Order("permission_groups.name").
+		Scan(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_groups")
+	}
+	byUser := make(map[uint][]models.GroupName, len(userIDs))
+	for _, row := range rows {
+		byUser[row.UserID] = append(byUser[row.UserID], row.GroupName)
+	}
+	return byUser, nil
+}
+
+// GroupsScreens returns the screens of these groups, or
+// ErrUnknownPermissionGroup when one of them doesn't exist.
+func (db *DB) GroupsScreens(groupIDs []uint) ([]models.PermissionGroupScreen, error) {
+	groupIDs = slices.Compact(slices.Sorted(slices.Values(groupIDs)))
+	var found int64
+	if err := db.Model(&models.PermissionGroup{}).Where("id IN ?", groupIDs).Count(&found).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_groups")
+	}
+	if found != int64(len(groupIDs)) {
+		return nil, ErrUnknownPermissionGroup
+	}
+	var rows []models.PermissionGroupScreen
+	if err := db.Where("group_id IN ?", groupIDs).Find(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "permission_group_screens")
+	}
+	return rows, nil
+}
+
 // CreatePermissionScreen adds a screen, switched off and in no group.
 func (db *DB) CreatePermissionScreen(adminID uint, name permissions.Screen, title string, description *string) (*models.PermissionScreen, error) {
 	screen := models.PermissionScreen{Name: name, Title: title, Description: description, UpdateUserID: &adminID}

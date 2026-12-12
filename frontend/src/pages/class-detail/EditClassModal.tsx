@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import useSWR from 'swr';
 import { AlertCircle, X } from 'lucide-react';
 import API from '@/api/api';
-import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, hasPermission, useAuth } from '@/auth/useAuth';
 import { FormModal } from '@/components/shared';
 import { AddInstructorDialog } from '@/components/programs/AddInstructorDialog';
 import { Button } from '@/components/ui/button';
@@ -225,8 +225,16 @@ export function EditClassModal({
     const [conflicts, setConflicts] = useState<RoomConflict[]>([]);
     const [showAddRoom, setShowAddRoom] = useState(false);
     const [showAddInstructor, setShowAddInstructor] = useState(false);
-    // Only department and system admins create admins.
-    const canAddInstructor = !!user && canSwitchFacility(user);
+    // An instructor is an admin account, so only admins who see every
+    // facility add one, and they need Add on Admins.
+    const canAddInstructor =
+        !!user &&
+        canSwitchFacility(user) &&
+        hasPermission(user, { screen: 'security_users', action: 'add' });
+    // A room is added like a class, with Add on Classes.
+    const canAddRoom =
+        !!user &&
+        hasPermission(user, { screen: 'program_classes', action: 'add' });
     const [newRoomName, setNewRoomName] = useState('');
     const [scheduleDays, setScheduleDays] = useState<string[]>(
         initialSchedule.days
@@ -712,12 +720,14 @@ export function EditClassModal({
                                                                 {room.name}
                                                             </SelectItem>
                                                         ))}
-                                                        <SelectItem
-                                                            value="__add__"
-                                                            className="text-brand font-medium"
-                                                        >
-                                                            + Add Room
-                                                        </SelectItem>
+                                                        {canAddRoom && (
+                                                            <SelectItem
+                                                                value="__add__"
+                                                                className="text-brand font-medium"
+                                                            >
+                                                                + Add Room
+                                                            </SelectItem>
+                                                        )}
                                                     </SelectContent>
                                                 </Select>
                                                 <FormMessage />

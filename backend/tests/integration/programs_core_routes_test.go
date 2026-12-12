@@ -11,6 +11,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/handlers"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 	"github.com/stretchr/testify/require"
 )
@@ -201,6 +202,36 @@ func TestProgramsCoreRouteAccess(t *testing.T) {
 			resp := NewRequest[any](client, t, http.MethodGet, path, nil).
 				WithTestClaims(facAdmin).AsRaw().Do()
 			require.NotEqual(t, http.StatusUnauthorized, resp.resp.StatusCode, resp.rawBody)
+		})
+	}
+}
+
+// Program Insights' metrics need View on its screen once that screen's
+// permissions are on.
+func TestProgramInsightsNeedItsScreen(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.CleanupTestEnv()
+	w := seedProgramsRoutes(t, env)
+
+	without := *w.claims(w.facAdmin)
+	without.EnforcedScreens = []permissions.Screen{permissions.ProgramInsights}
+	with := without
+	with.Permissions = map[permissions.Screen]permissions.Grant{permissions.ProgramInsights: {}}
+	for _, path := range []string{
+		"/api/department-metrics/programs/engagement-overview",
+		"/api/department-metrics/programs/second-enrollment",
+		"/api/department-metrics/programs/completion-matrix",
+		"/api/department-metrics/programs/load-distribution",
+		"/api/department-metrics/programs/enrollment-by-type",
+	} {
+		t.Run(path, func(t *testing.T) {
+			resp := NewRequest[any](env.Client, t, http.MethodGet, path, nil).
+				WithTestClaims(&without).AsRaw().Do()
+			require.Equal(t, http.StatusForbidden, resp.resp.StatusCode, resp.rawBody)
+			require.Contains(t, resp.rawBody, `"screen":"program_insights"`)
+			resp = NewRequest[any](env.Client, t, http.MethodGet, path, nil).
+				WithTestClaims(&with).AsRaw().Do()
+			require.Equal(t, http.StatusOK, resp.resp.StatusCode, resp.rawBody)
 		})
 	}
 }

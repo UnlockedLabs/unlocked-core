@@ -10,7 +10,7 @@ import {
     ProviderResponse,
     ServerResponseMany
 } from '@/types';
-import { useAuth, hasFeature } from '@/auth/useAuth';
+import { useAuth, hasFeature, hasPermission } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import API from '@/api/api';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -43,6 +43,18 @@ export default function ProviderPlatformManagement() {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [showAddModal, setShowAddModal] = useState(false);
+    const canAdd =
+        !!user &&
+        hasPermission(user, { screen: 'learning_platforms', action: 'add' });
+    const addButton = canAdd ? (
+        <Button
+            onClick={() => setShowAddModal(true)}
+            className="bg-[#203622] text-white hover:bg-[#203622]/90"
+        >
+            <PlusIcon className="size-4 mr-1" />
+            Add Learning Platform
+        </Button>
+    ) : undefined;
     const { page, perPage, setPage, setPerPage } = useUrlPagination(1, 20);
 
     const {
@@ -111,15 +123,7 @@ export default function ProviderPlatformManagement() {
                 <PageHeader
                     title="Learning Platforms"
                     subtitle="Manage connected learning management systems"
-                    actions={
-                        <Button
-                            onClick={() => setShowAddModal(true)}
-                            className="bg-[#203622] text-white hover:bg-[#203622]/90"
-                        >
-                            <PlusIcon className="size-4 mr-1" />
-                            Add Learning Platform
-                        </Button>
-                    }
+                    actions={addButton}
                 />
 
                 {error ? (
@@ -135,15 +139,7 @@ export default function ProviderPlatformManagement() {
                         }
                         title="No learning platforms"
                         description="Connect your first learning management system to get started."
-                        action={
-                            <Button
-                                onClick={() => setShowAddModal(true)}
-                                className="bg-[#203622] text-white hover:bg-[#203622]/90"
-                            >
-                                <PlusIcon className="size-4 mr-1" />
-                                Add Learning Platform
-                            </Button>
-                        }
+                        action={addButton}
                     />
                 ) : (
                     <div>

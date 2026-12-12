@@ -19,6 +19,8 @@ import { ResidentProgramOverview, externalSourceLabel } from '@/types';
 
 interface IncompleteEnrollmentsProps {
     enrollments: ResidentProgramOverview[];
+    // The Attendance column needs Attendance View.
+    canViewAttendance: boolean;
 }
 
 function stripIncompletePrefix(status: string): string {
@@ -26,7 +28,8 @@ function stripIncompletePrefix(status: string): string {
 }
 
 export function IncompleteEnrollments({
-    enrollments
+    enrollments,
+    canViewAttendance
 }: IncompleteEnrollmentsProps) {
     const [isOpen, setIsOpen] = useState(false);
 
@@ -67,7 +70,9 @@ export function IncompleteEnrollments({
                                     <TableHead>Ended</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead>Reason</TableHead>
-                                    <TableHead>Attendance</TableHead>
+                                    {canViewAttendance && (
+                                        <TableHead>Attendance</TableHead>
+                                    )}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -135,9 +140,11 @@ export function IncompleteEnrollments({
                                                 {enrollment.change_reason ??
                                                     '-'}
                                             </TableCell>
-                                            <TableCell className="text-sm text-gray-600">
-                                                {present}/{total} ({rate}%)
-                                            </TableCell>
+                                            {canViewAttendance && (
+                                                <TableCell className="text-sm text-gray-600">
+                                                    {present}/{total} ({rate}%)
+                                                </TableCell>
+                                            )}
                                         </TableRow>
                                     );
                                 })}

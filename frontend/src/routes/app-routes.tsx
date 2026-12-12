@@ -4,11 +4,11 @@ import {
     AllRoles,
     checkExistingFlow,
     checkRole,
-    checkDefaultFacility
+    checkDefaultFacility,
+    USER_GROUPS_PERMISSION
 } from '@/auth/useAuth';
 import { RoutePermission } from '@/types/permissions';
 import { UserRole } from '@/types/user';
-import { getProviderPlatforms } from '@/loaders/routeLoaders';
 import Error from '@/pages/Error';
 import Login from '@/pages/auth/Login';
 import ResetPassword from '@/pages/auth/ResetPassword';
@@ -36,17 +36,65 @@ import { getStudentLevel1Data } from '@/loaders/routeLoaders';
 const deptAdminRoutes = declareAuthenticatedRoutes(
     [
         {
-            path: 'admins',
-            element: <AdminManagement />,
-            loader: getProviderPlatforms,
-            errorElement: <Error />,
-            handle: { title: 'Admins' }
-        },
-        {
             path: 'facilities',
-            handle: { title: 'Facilities' },
+            handle: {
+                title: 'Facilities',
+                permission: {
+                    screen: 'facilities',
+                    action: 'view'
+                } satisfies RoutePermission
+            },
             element: <FacilityManagement />,
             errorElement: <Error />
+        },
+        // User management is for admins who see every facility, as the Admins
+        // link is. Each page also needs its screen's grant.
+        {
+            path: 'admins',
+            element: <AdminManagement />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Admins',
+                permission: {
+                    screen: 'security_users',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-groups',
+            element: <PermissionGroups />,
+            errorElement: <Error />,
+            handle: {
+                title: 'User Groups',
+                permission: USER_GROUPS_PERMISSION
+            }
+        },
+        {
+            path: 'permission-groups/:id',
+            element: <PermissionGroupScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Group Permissions',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_group_permissions',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
+        },
+        {
+            path: 'permission-screens',
+            element: <PermissionScreens />,
+            errorElement: <Error />,
+            handle: {
+                title: 'Screens',
+                path: ['permission-groups'],
+                permission: {
+                    screen: 'security_screens',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         }
     ],
     [UserRole.SystemAdmin, UserRole.DepartmentAdmin]
@@ -61,24 +109,6 @@ const systemAdminRoutes = declareAuthenticatedRoutes(
             element: <FeatureControl />,
             errorElement: <Error />,
             handle: { title: 'Feature Control' }
-        },
-        {
-            path: 'permission-groups',
-            element: <PermissionGroups />,
-            errorElement: <Error />,
-            handle: { title: 'User Groups' }
-        },
-        {
-            path: 'permission-groups/:id',
-            element: <PermissionGroupScreens />,
-            errorElement: <Error />,
-            handle: { title: 'Group Permissions', path: ['permission-groups'] }
-        },
-        {
-            path: 'permission-screens',
-            element: <PermissionScreens />,
-            errorElement: <Error />,
-            handle: { title: 'Screens', path: ['permission-groups'] }
         }
     ],
     [UserRole.SystemAdmin]
@@ -96,7 +126,13 @@ const adminRoutes = declareAuthenticatedRoutes(
             path: 'platform-insights',
             element: <PlatformInsights />,
             errorElement: <Error />,
-            handle: { title: 'Platform Insights' }
+            handle: {
+                title: 'Platform Insights',
+                permission: {
+                    screen: 'platform_insights',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         },
         {
             // The old single Insights page (EN-349).
@@ -105,17 +141,26 @@ const adminRoutes = declareAuthenticatedRoutes(
         },
         {
             path: 'residents',
-            loader: getProviderPlatforms,
             element: <StudentManagement />,
             errorElement: <Error />,
-            handle: { title: 'Residents' }
+            handle: {
+                title: 'Residents',
+                permission: {
+                    screen: 'residents',
+                    action: 'view'
+                } satisfies RoutePermission
+            }
         },
         {
             path: 'residents/:user_id',
             element: <ResidentProfile />,
             handle: {
                 title: 'Resident Profile',
-                path: ['residents']
+                path: ['residents'],
+                permission: {
+                    screen: 'resident_profile',
+                    action: 'view'
+                } satisfies RoutePermission
             }
         },
         {

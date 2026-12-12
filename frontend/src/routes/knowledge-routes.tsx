@@ -1,6 +1,6 @@
 import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
 import { AdminRoles, AllRoles } from '@/auth/useAuth';
-import { FeatureAccess } from '@/types';
+import { FeatureAccess, RoutePermission } from '@/types';
 import Error from '@/pages/Error';
 import type { RouteObject } from 'react-router-dom';
 
@@ -13,7 +13,13 @@ export const KnowledgeCenterAdminRoutes: RouteObject =
                     import('@/features/open-content/admin').then((m) => ({
                         Component: m.KnowledgeCenterManagement
                     })),
-                handle: { title: 'Knowledge Center' }
+                handle: {
+                    title: 'Knowledge Center',
+                    permission: {
+                        screen: 'knowledge_center',
+                        action: 'view'
+                    } satisfies RoutePermission
+                }
             },
             {
                 path: 'knowledge-center-insights',
@@ -22,7 +28,13 @@ export const KnowledgeCenterAdminRoutes: RouteObject =
                         (m) => ({ Component: m.default })
                     ),
                 errorElement: <Error />,
-                handle: { title: 'Knowledge Center Insights' }
+                handle: {
+                    title: 'Knowledge Center Insights',
+                    permission: {
+                        screen: 'knowledge_center_insights',
+                        action: 'view'
+                    } satisfies RoutePermission
+                }
             }
         ],
         AdminRoles,
