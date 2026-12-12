@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useCanvasLoadingPoll } from '@/hooks/useCanvasLoadingPoll';
 import useSWR from 'swr';
@@ -63,6 +63,7 @@ import {
     TableRow
 } from '@/components/ui/table';
 import { getInstructorName } from '@/lib/formatters';
+import { ANALYTICS_EVENTS, captureEvent } from '@/lib/events';
 
 const classStatusColors: Record<string, string> = {
     Active: 'bg-green-100 text-green-700 border-green-200',
@@ -227,6 +228,22 @@ export default function ProgramOverviewStatewide() {
     } = useSWR<ServerResponseOne<ProgramCostSummary>, Error>(
         showCosts ? `/api/programs/${program_id}/costs/summary` : null
     );
+    // Once for each program whose cost section shows.
+    useEffect(() => {
+        if (showCosts) {
+            captureEvent(ANALYTICS_EVENTS.ProgramCostViewOpened, {
+                view: 'statewide_section'
+            });
+        }
+    }, [showCosts, program_id]);
+
+    function showFacilityCosts() {
+        if (facilityTab === 'cost') return;
+        setFacilityTab('cost');
+        captureEvent(ANALYTICS_EVENTS.ProgramCostViewOpened, {
+            view: 'facility_comparison'
+        });
+    }
 
     async function handleArchiveCheck() {
         if (!program || archiveCheckLoading) return;
@@ -880,7 +897,7 @@ export default function ProgramOverviewStatewide() {
                                     }
                                     size="sm"
                                     aria-pressed={facilityTab === 'cost'}
-                                    onClick={() => setFacilityTab('cost')}
+                                    onClick={showFacilityCosts}
                                 >
                                     Cost
                                 </Button>

@@ -10,9 +10,11 @@ import {
     centsToDollars,
     computeTotals,
     costAmountSummary,
+    costExportEventProps,
     costNotices,
     costPeriodLabel,
     costRecordDetail,
+    costRecordEventProps,
     costToFormState,
     defaultEndDate,
     figuresReason,
@@ -805,4 +807,38 @@ void test('unsplitNote and isCapped explain a figure', () => {
         false,
         'not measured, so nothing to cap'
     );
+});
+
+void test('cost analytics props carry enums and counts, never an amount', () => {
+    assert.deepEqual(
+        costRecordEventProps({ facility_id: 3, pricing_method: 'per_seat' }),
+        { scope: 'facility', pricing_method: 'per_seat' }
+    );
+    assert.deepEqual(
+        costRecordEventProps({ facility_id: null, pricing_method: 'bulk' }),
+        { scope: 'statewide', pricing_method: 'bulk' }
+    );
+    assert.deepEqual(
+        costRecordEventProps({ pricing_method: 'bulk' }),
+        { scope: 'statewide', pricing_method: 'bulk' },
+        'a new statewide record leaves facility_id out'
+    );
+    assert.deepEqual(
+        Object.keys(
+            costRecordEventProps({
+                ...storedCost({ facility_id: 2 }),
+                pricing_method: 'per_seat'
+            })
+        ),
+        ['scope', 'pricing_method'],
+        'nothing else of the record'
+    );
+
+    assert.deepEqual(costExportEventProps('pdf', 16, 0), {
+        format: 'pdf',
+        column_count: 16,
+        facility_scope: 'all'
+    });
+    assert.equal(costExportEventProps('csv', 3, 1).facility_scope, 'one');
+    assert.equal(costExportEventProps('excel', 3, 2).facility_scope, 'several');
 });

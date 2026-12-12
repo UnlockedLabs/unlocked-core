@@ -351,6 +351,42 @@ export function buildCostPatch(
     return patch;
 }
 
+/** A cost record's analytics props (EN-346): its scope and pricing method,
+ * never an amount. */
+export function costRecordEventProps(cost: {
+    facility_id?: number | null;
+    pricing_method: PricingMethod;
+}): { scope: CostScope; pricing_method: PricingMethod } {
+    return {
+        scope: cost.facility_id ? 'facility' : 'statewide',
+        pricing_method: cost.pricing_method
+    };
+}
+
+/** The Program Costs export's analytics props: its format and how many
+ * columns and facilities it covers, never what it holds. No facilities means
+ * all of them. */
+export function costExportEventProps(
+    format: string,
+    columnCount: number,
+    facilityCount: number
+): {
+    format: string;
+    column_count: number;
+    facility_scope: 'all' | 'one' | 'several';
+} {
+    return {
+        format,
+        column_count: columnCount,
+        facility_scope:
+            facilityCount === 0
+                ? 'all'
+                : facilityCount === 1
+                  ? 'one'
+                  : 'several'
+    };
+}
+
 // The cost views (EN-345) show whole dollars; the form keeps cents.
 export function formatWholeUsd(cents: number): string {
     return `$${Math.round(cents / 100).toLocaleString('en-US')}`;

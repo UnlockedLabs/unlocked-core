@@ -39,6 +39,20 @@ export const ANALYTICS_EVENTS = {
     // facility and distinct_id all ride along as the existing super
     // properties/identity set by initAnalytics()/identifyUser() below.
     LearningRecordExported: 'learning_record_exported',
+    // Program costs (EN-346). Properties are enums and counts only, never an
+    // amount: see costRecordEventProps and costExportEventProps in
+    // programCost.ts. A record's or view's facility rides along as
+    // programFacilityProps. Created fires once per record saved, so a form
+    // that saves several facilities' records fires once for each.
+    ProgramCostCreated: 'program_cost_created',
+    ProgramCostEdited: 'program_cost_edited',
+    // view: statewide_section, facility_comparison (the Cost switch under
+    // Performance by Facility), facility_tab, or insights.
+    ProgramCostViewOpened: 'program_cost_view_opened',
+    ProgramCostInsightsSorted: 'program_cost_insights_sorted',
+    ProgramCostInsightsGrouped: 'program_cost_insights_grouped',
+    // Fired on a successful download only.
+    ProgramCostsExported: 'program_costs_exported',
     // Errors & friction
     ApiError: 'api_error'
 } as const;

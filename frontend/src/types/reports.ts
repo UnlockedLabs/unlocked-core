@@ -5,7 +5,8 @@ export enum ReportType {
     PROGRAM_OUTCOMES = 'program_outcomes',
     FACILITY_COMPARISON = 'facility_comparison',
     CLASS_ROSTER = 'class_roster',
-    RESIDENT_PROFILE = 'resident_profile'
+    RESIDENT_PROFILE = 'resident_profile',
+    PROGRAM_COSTS = 'program_costs'
 }
 
 export enum ReportFormat {
@@ -36,4 +37,7 @@ export interface ReportGenerateRequest {
     include_incomplete_reason?: boolean;
     include_attendance_rate?: boolean;
     include_enrollment_dates?: boolean;
+    // Program Costs: the columns to include, in any order; every column when
+    // left out.
+    columns?: string[];
 }

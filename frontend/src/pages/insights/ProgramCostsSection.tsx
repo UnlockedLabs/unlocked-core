@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useSWR from 'swr';
 import { ChevronDown, ChevronUp, DollarSign, TrendingDown } from 'lucide-react';
@@ -26,6 +26,11 @@ import {
     sortByCost,
     unsplitNote
 } from '@/lib/programCost';
+import {
+    ANALYTICS_EVENTS,
+    captureEvent,
+    programFacilityProps
+} from '@/lib/events';
 import { MetricCard } from './MetricCard';
 import { SectionError, UpdatingBadge } from './ProgramMatrixTable';
 
@@ -110,6 +115,13 @@ export function ProgramCostsSection({
     const [direction, setDirection] = useState<SortDirection>('desc');
     const atFacility = selectedFacility !== '' && selectedFacility !== 'all';
     const facilityId = atFacility ? selectedFacility : null;
+    // Once for each scope the section shows.
+    useEffect(() => {
+        captureEvent(ANALYTICS_EVENTS.ProgramCostViewOpened, {
+            view: 'insights',
+            ...programFacilityProps(facilityId ? Number(facilityId) : null)
+        });
+    }, [facilityId]);
     const {
         data: resp,
         error,
@@ -137,12 +149,21 @@ export function ProgramCostsSection({
     const sortedBy = COLUMNS.find((c) => c.key === sortKey)?.describe ?? '';
 
     function sortBy(key: CostSortKey) {
-        if (key === sortKey) {
-            setDirection(direction === 'asc' ? 'desc' : 'asc');
-        } else {
-            setSortKey(key);
-            setDirection('desc');
-        }
+        const next = key === sortKey && direction === 'desc' ? 'asc' : 'desc';
+        setSortKey(key);
+        setDirection(next);
+        captureEvent(ANALYTICS_EVENTS.ProgramCostInsightsSorted, {
+            column: key,
+            direction: next
+        });
+    }
+
+    function groupBy(next: Grouping) {
+        if (next === grouping) return;
+        setGrouping(next);
+        captureEvent(ANALYTICS_EVENTS.ProgramCostInsightsGrouped, {
+            grouping: next
+        });
     }
 
     return (
@@ -178,7 +199,7 @@ export function ProgramCostsSection({
                             }
                             size="sm"
                             aria-pressed={grouping === 'program'}
-                            onClick={() => setGrouping('program')}
+                            onClick={() => groupBy('program')}
                         >
                             By program
                         </Button>
@@ -190,7 +211,7 @@ export function ProgramCostsSection({
                             }
                             size="sm"
                             aria-pressed={grouping === 'funding_type'}
-                            onClick={() => setGrouping('funding_type')}
+                            onClick={() => groupBy('funding_type')}
                         >
                             By funding type
                         </Button>
