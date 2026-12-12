@@ -21,4 +21,5 @@ jobs:
          corepack install -g yarn && \
          yarn && \
          yarn lint-staged && \
+         yarn test && \
          yarn build
