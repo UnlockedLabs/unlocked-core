@@ -14,10 +14,10 @@ import {
     formatUsd,
     parseDollarsToCents,
     parseSeats,
+    readDollars,
     rowTotalCents,
     pendingPayloads,
     rowStatusFromResponse,
-    validateCostForm,
     type CostFormState
 } from './programCost.ts';
 import type { ProgramCost } from '../types/cost.ts';
@@ -86,20 +86,12 @@ void test('parseDollarsToCents accepts dollar signs, commas and a leading point'
     }
 });
 
-void test('an amount over the cap is reported as too large, not as missing', () => {
-    const over = String(MAX_AMOUNT_CENTS / 100 + 1);
-    const bulk = baseState({
-        scope: 'statewide',
-        method: 'bulk',
-        amount: over
+void test('readDollars reports an amount over the cap as too large, not as invalid', () => {
+    assert.deepEqual(readDollars(String(MAX_AMOUNT_CENTS / 100 + 1)), {
+        error: 'large'
     });
-    assert.equal(validateCostForm(bulk), 'The total is too large');
-    const perSeat = baseState({
-        scope: 'statewide',
-        seats: '2',
-        price: '99999999999999'
-    });
-    assert.equal(validateCostForm(perSeat), 'The total is too large');
+    assert.deepEqual(readDollars('99999999999999'), { error: 'large' });
+    assert.deepEqual(readDollars('abc'), { error: 'invalid' });
 });
 
 void test('parseDollarsToCents rejects bad input and over-limit values', () => {
@@ -113,11 +105,21 @@ void test('parseDollarsToCents rejects bad input and over-limit values', () => {
     assert.equal(parseDollarsToCents(String(MAX_AMOUNT_CENTS / 100 + 1)), null);
 });
 
-void test('parseSeats accepts whole positive numbers up to the limit', () => {
-    assert.equal(parseSeats('25'), 25);
-    for (const bad of ['0', '2.5', '-3', '', 'x', String(MAX_SEATS + 1)]) {
-        assert.equal(parseSeats(bad), null, bad);
+void test('parseSeats accepts whole positive numbers, with or without commas', () => {
+    assert.deepEqual(parseSeats('25'), { seats: 25 });
+    assert.deepEqual(parseSeats(' 1,000 '), { seats: 1000 });
+    assert.deepEqual(parseSeats(MAX_SEATS.toLocaleString('en-US')), {
+        seats: MAX_SEATS
+    });
+    for (const bad of ['0', '2.5', '-3', '', 'x', '1,00', '1,0000', '1,000,']) {
+        assert.deepEqual(parseSeats(bad), { error: 'invalid' }, bad);
     }
+});
+
+void test('parseSeats reports more than the limit as too large, not as invalid', () => {
+    assert.deepEqual(parseSeats(String(MAX_SEATS + 1)), { error: 'large' });
+    assert.deepEqual(parseSeats('2,000,000'), { error: 'large' });
+    assert.deepEqual(parseSeats('9'.repeat(30)), { error: 'large' });
 });
 
 void test('centsToDollars and formatUsd', () => {
@@ -232,62 +234,6 @@ void test('fillAll leaves the other pricing method values as typed', () => {
     );
 });
 
-void test('validateCostForm accepts a valid per-facility per-seat form', () => {
-    assert.equal(validateCostForm(baseState()), null);
-});
-
-void test('validateCostForm accepts a zero price and an end date equal to the start', () => {
-    const state = baseState({ endDate: '2026-01-01' });
-    state.rows[0].price = '0';
-    assert.equal(validateCostForm(state), null);
-});
-
-void test('validateCostForm names the row that is incomplete', () => {
-    const state = baseState();
-    state.rows[1].seats = '2.5';
-    assert.equal(
-        validateCostForm(state),
-        'South needs a whole number of seats and a price. Fill it in or skip it'
-    );
-    const bulk = baseState({ method: 'bulk' });
-    assert.equal(
-        validateCostForm(bulk),
-        'North needs an amount. Fill it in or skip it'
-    );
-});
-
-void test('validateCostForm requires an included facility, dates, and ordered dates', () => {
-    const none = baseState();
-    none.rows.forEach((r) => (r.included = false));
-    assert.equal(validateCostForm(none), 'Select at least one facility');
-    assert.equal(
-        validateCostForm(baseState({ startDate: '' })),
-        'Enter a start and end date'
-    );
-    assert.equal(
-        validateCostForm(baseState({ endDate: '2025-12-31' })),
-        "End date can't be before the start date"
-    );
-});
-
-void test('validateCostForm checks the statewide fields and the total limit', () => {
-    const sw = baseState({ scope: 'statewide', seats: '', price: '' });
-    assert.equal(validateCostForm(sw), 'Enter the number of seats purchased');
-    assert.equal(
-        validateCostForm({ ...sw, seats: '25' }),
-        'Enter a price per seat'
-    );
-    assert.equal(
-        validateCostForm({ ...sw, method: 'bulk' }),
-        'Enter a total amount'
-    );
-    assert.equal(
-        validateCostForm({ ...sw, seats: String(MAX_SEATS), price: '100000' }),
-        'The total is too large'
-    );
-    assert.equal(validateCostForm({ ...sw, seats: '25', price: '720' }), null);
-});
-
 void test('buildCostPayloads makes one ordinary record per included facility', () => {
     const state = baseState();
     state.rows[1].included = false;
@@ -339,10 +285,6 @@ void test('buildCostPayloads ignores stale values of the other pricing method', 
     const [entry] = buildCostPayloads(state);
     assert.equal('seats_purchased' in entry.body, false);
     assert.equal('price_per_seat_cents' in entry.body, false);
-});
-
-void test('buildCostPayloads returns nothing for an invalid form', () => {
-    assert.deepEqual(buildCostPayloads(baseState({ startDate: '' })), []);
 });
 
 void test('rowStatusFromResponse maps success, server errors and timeouts', () => {
@@ -479,6 +421,18 @@ void test('rowTotalCents is the record total, or null while incomplete', () => {
     );
     assert.equal(
         rowTotalCents('per_seat', { seats: '', price: '1', amount: '' }),
+        null
+    );
+    assert.equal(
+        rowTotalCents('per_seat', { seats: '1,000', price: '0', amount: '' }),
+        0
+    );
+    assert.equal(
+        rowTotalCents('per_seat', {
+            seats: String(MAX_SEATS),
+            price: '100000',
+            amount: ''
+        }),
         null
     );
 });

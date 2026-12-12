@@ -5,9 +5,9 @@ import type {
     ProgramCostPayload
 } from '../types/cost';
 
-// Logic for the cost entry form, kept free of React and of path aliases so
-// `node --test` runs it directly. The server stays the authority on every rule
-// here; these checks only save the user a round trip.
+// Parsing, totals and payloads for the cost entry form, kept free of React and
+// of path aliases so `node --test` runs them directly. The form's rules live in
+// costFormSchema; the server stays the authority on all of them.
 
 /** $100,000,000, in cents. The server only rejects negatives, so this keeps
  * seats x price well inside the safe integer range. */
@@ -71,11 +71,15 @@ export function parseDollarsToCents(input: string): number | null {
     return 'cents' in r ? r.cents : null;
 }
 
-export function parseSeats(input: string): number | null {
-    const t = input.trim();
-    if (!/^\d{1,7}$/.test(t)) return null;
-    const n = Number(t);
-    return n >= 1 && n <= MAX_SEATS ? n : null;
+const SEATS = /^(\d{1,3}(?:,\d{3})+|\d+)$/;
+
+export type SeatsResult = { seats: number } | { error: 'invalid' | 'large' };
+
+export function parseSeats(input: string): SeatsResult {
+    const m = SEATS.exec(input.trim());
+    const seats = m ? Number(m[1].replace(/,/g, '')) : 0;
+    if (seats < 1) return { error: 'invalid' };
+    return seats > MAX_SEATS ? { error: 'large' } : { seats };
 }
 
 export function centsToDollars(cents: number): string {
@@ -91,7 +95,7 @@ export function formatUsd(cents: number): string {
     return `$${whole}.${String(cents % 100).padStart(2, '0')}`;
 }
 
-function parseIsoDate(s: string): Date | null {
+export function parseIsoDate(s: string): Date | null {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     if (!m) return null;
     const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -119,51 +123,36 @@ export function defaultEndDate(start: string): string {
     return end.getUTCFullYear() > 9999 ? '' : end.toISOString().slice(0, 10);
 }
 
-type AmountError = 'seats' | 'price' | 'amount' | 'large';
-type Amounts =
-    | {
-          ok: true;
-          totalCents: number;
-          fields: Pick<
-              ProgramCostPayload,
-              'seats_purchased' | 'price_per_seat_cents' | 'total_amount_cents'
-          >;
-      }
-    | { ok: false; error: AmountError };
+interface Amounts {
+    totalCents: number;
+    fields: Pick<
+        ProgramCostPayload,
+        'seats_purchased' | 'price_per_seat_cents' | 'total_amount_cents'
+    >;
+}
 
 // Reads only the fields the pricing method uses, so values left over from the
-// other method never reach a payload.
-function readAmounts(method: PricingMethod, v: CostValues): Amounts {
+// other method never reach a payload. Null while any of them is not valid.
+function readAmounts(method: PricingMethod, v: CostValues): Amounts | null {
     if (method === 'bulk') {
         const total = readDollars(v.amount);
-        if ('error' in total) {
-            return {
-                ok: false,
-                error: total.error === 'large' ? 'large' : 'amount'
-            };
-        }
+        if ('error' in total) return null;
         return {
-            ok: true,
             totalCents: total.cents,
             fields: { total_amount_cents: total.cents }
         };
     }
     const seats = parseSeats(v.seats);
-    if (seats === null) return { ok: false, error: 'seats' };
-    const priceResult = readDollars(v.price);
-    if ('error' in priceResult) {
-        return {
-            ok: false,
-            error: priceResult.error === 'large' ? 'large' : 'price'
-        };
-    }
-    const price = priceResult.cents;
-    const total = seats * price;
-    if (total > MAX_AMOUNT_CENTS) return { ok: false, error: 'large' };
+    const price = readDollars(v.price);
+    if ('error' in seats || 'error' in price) return null;
+    const total = seats.seats * price.cents;
+    if (total > MAX_AMOUNT_CENTS) return null;
     return {
-        ok: true,
         totalCents: total,
-        fields: { seats_purchased: seats, price_per_seat_cents: price }
+        fields: {
+            seats_purchased: seats.seats,
+            price_per_seat_cents: price.cents
+        }
     };
 }
 
@@ -172,8 +161,7 @@ export function rowTotalCents(
     method: PricingMethod,
     v: CostValues
 ): number | null {
-    const a = readAmounts(method, v);
-    return a.ok ? a.totalCents : null;
+    return readAmounts(method, v)?.totalCents ?? null;
 }
 
 /** Copies the values the pricing method uses onto every row, leaving the
@@ -221,7 +209,7 @@ export function computeTotals(state: CostFormState): {
     let recordCount = 0;
     for (const src of recordSources(state)) {
         const a = readAmounts(state.method, src.values);
-        if (a.ok) {
+        if (a) {
             totalCents += a.totalCents;
             recordCount++;
         }
@@ -229,44 +217,9 @@ export function computeTotals(state: CostFormState): {
     return { totalCents, recordCount };
 }
 
-function rowError(name: string, method: PricingMethod, e: AmountError): string {
-    if (e === 'large') return `${name}'s total is too large`;
-    return method === 'bulk'
-        ? `${name} needs an amount. Fill it in or skip it`
-        : `${name} needs a whole number of seats and a price. Fill it in or skip it`;
-}
-
-const STATEWIDE_ERRORS: Record<AmountError, string> = {
-    seats: 'Enter the number of seats purchased',
-    price: 'Enter a price per seat',
-    amount: 'Enter a total amount',
-    large: 'The total is too large'
-};
-
-/** The first thing wrong with the form, or null. */
-export function validateCostForm(state: CostFormState): string | null {
-    const sources = recordSources(state);
-    if (sources.length === 0) return 'Select at least one facility';
-    for (const src of sources) {
-        const a = readAmounts(state.method, src.values);
-        if (a.ok) continue;
-        return state.scope === 'statewide'
-            ? STATEWIDE_ERRORS[a.error]
-            : rowError(src.name, state.method, a.error);
-    }
-    if (!parseIsoDate(state.startDate) || !parseIsoDate(state.endDate)) {
-        return 'Enter a start and end date';
-    }
-    if (state.endDate < state.startDate) {
-        return "End date can't be before the start date";
-    }
-    return null;
-}
-
 /** One create body per record the form saves, keyed so a retry can tell which
- * were saved. Empty when the form is invalid. */
+ * were saved. Call it only once costFormSchema has passed. */
 export function buildCostPayloads(state: CostFormState): CostPayloadEntry[] {
-    if (validateCostForm(state) !== null) return [];
     const base = {
         pricing_method: state.method,
         start_date: state.startDate,
@@ -275,7 +228,7 @@ export function buildCostPayloads(state: CostFormState): CostPayloadEntry[] {
     const entries: CostPayloadEntry[] = [];
     for (const src of recordSources(state)) {
         const a = readAmounts(state.method, src.values);
-        if (!a.ok) continue;
+        if (!a) continue;
         const facility =
             src.facilityId === undefined ? {} : { facility_id: src.facilityId };
         entries.push({
@@ -351,16 +304,15 @@ export function costToFormState(cost: ProgramCost): CostFormState {
 
 /** The edit body: only what changed. A pricing method switch sends the new
  * method with all of its amounts, and the service clears the old method's.
- * Never sends facility_id. Empty when the form is invalid. */
+ * Never sends facility_id. Call it only once costFormSchema has passed. */
 export function buildCostPatch(
     original: ProgramCost,
     state: CostFormState
 ): ProgramCostPatch {
-    if (validateCostForm(state) !== null) return {};
     const v = state.scope === 'statewide' ? state : state.rows[0];
     if (!v) return {};
     const a = readAmounts(state.method, v);
-    if (!a.ok) return {};
+    if (!a) return {};
 
     const patch: ProgramCostPatch = {};
     const switched = state.method !== original.pricing_method;

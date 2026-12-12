@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { FieldArrayWithId, useFormContext } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ProgramCostField } from '@/components/programs/ProgramCostField';
 import {
     CostValues,
@@ -11,12 +14,17 @@ import {
     formatUsd,
     rowTotalCents
 } from '@/lib/programCost';
+import { CostFormInput } from '@/lib/validation';
 import { PricingMethod } from '@/types/cost';
 
 const GRID =
-    'grid grid-cols-[28px_1fr_84px_96px_96px] items-center gap-2 px-0.5 py-1';
+    'grid grid-cols-[28px_1fr_84px_96px_96px] items-start gap-2 px-0.5 py-1';
 
 interface ProgramCostFacilityRowsProps {
+    /** useFieldArray's fields. Their ids key the rows; their values are only
+     * as fresh as the last array change, so the inputs read the form. */
+    fields: FieldArrayWithId<CostFormInput, 'rows'>[];
+    /** The rows' current values, for the subtotals. */
     rows: FacilityRow[];
     method: PricingMethod;
     /** Locks every input while a save is in flight. */
@@ -26,22 +34,26 @@ interface ProgramCostFacilityRowsProps {
     /** Shows the include checkboxes and the fill-all block. */
     multiple: boolean;
     statuses: Record<string, RowStatus>;
-    errors: Record<string, string>;
-    onRowChange: (index: number, row: FacilityRow) => void;
+    /** The server's message for each facility that was not saved. */
+    saveErrors: Record<string, string>;
+    /** Runs after the user changes a facility's row. */
+    onRowEdit: (facilityKey: string) => void;
     onFill: (rows: FacilityRow[]) => void;
 }
 
 export function ProgramCostFacilityRows({
+    fields,
     rows,
     method,
     disabled,
     allowFill,
     multiple,
     statuses,
-    errors,
-    onRowChange,
+    saveErrors,
+    onRowEdit,
     onFill
 }: ProgramCostFacilityRowsProps) {
+    const { control } = useFormContext<CostFormInput>();
     const [fill, setFill] = useState<CostValues>({
         seats: '',
         price: '',
@@ -49,10 +61,6 @@ export function ProgramCostFacilityRows({
     });
     const bulk = method === 'bulk';
     const fillLocked = disabled || !allowFill;
-
-    function update(index: number, patch: Partial<FacilityRow>) {
-        onRowChange(index, { ...rows[index], ...patch });
-    }
 
     function subtotal(row: FacilityRow): string {
         if (statuses[String(row.facilityId)] === 'saved') return 'Saved';
@@ -70,8 +78,7 @@ export function ProgramCostFacilityRows({
                     </p>
                     <div className="flex flex-wrap items-end gap-2">
                         {bulk ? (
-                            <ProgramCostField
-                                compact
+                            <FillField
                                 label="Amount ($)"
                                 value={fill.amount}
                                 disabled={fillLocked}
@@ -81,8 +88,7 @@ export function ProgramCostFacilityRows({
                             />
                         ) : (
                             <>
-                                <ProgramCostField
-                                    compact
+                                <FillField
                                     label="Seats"
                                     value={fill.seats}
                                     disabled={fillLocked}
@@ -91,8 +97,7 @@ export function ProgramCostFacilityRows({
                                         setFill({ ...fill, seats })
                                     }
                                 />
-                                <ProgramCostField
-                                    compact
+                                <FillField
                                     label="Price ($)"
                                     value={fill.price}
                                     disabled={fillLocked}
@@ -131,82 +136,79 @@ export function ProgramCostFacilityRows({
                         )}
                         <span className="text-right">Subtotal</span>
                     </div>
-                    {rows.map((row, i) => {
+                    {fields.map((field, i) => {
+                        const row = rows[i];
                         const key = String(row.facilityId);
                         const locked = disabled || statuses[key] === 'saved';
+                        const off = locked || !row.included;
+                        const edited = () => onRowEdit(key);
                         return (
-                            <div key={key}>
+                            <div key={field.id}>
                                 <div className={GRID}>
-                                    {multiple ? (
-                                        <Checkbox
-                                            checked={row.included}
-                                            disabled={locked}
-                                            aria-label={`Include ${row.name}`}
-                                            onCheckedChange={(v) =>
-                                                update(i, {
-                                                    included: v === true
-                                                })
-                                            }
-                                        />
-                                    ) : (
-                                        <span />
-                                    )}
-                                    <span className="truncate text-sm">
+                                    <div className="flex h-9 items-center">
+                                        {multiple && (
+                                            <FormField
+                                                control={control}
+                                                name={`rows.${i}.included`}
+                                                render={({ field: box }) => (
+                                                    <Checkbox
+                                                        checked={box.value}
+                                                        disabled={locked}
+                                                        aria-label={`Include ${row.name}`}
+                                                        onCheckedChange={(
+                                                            v
+                                                        ) => {
+                                                            box.onChange(
+                                                                v === true
+                                                            );
+                                                            edited();
+                                                        }}
+                                                    />
+                                                )}
+                                            />
+                                        )}
+                                    </div>
+                                    <span className="truncate text-sm leading-9">
                                         {row.name}
                                     </span>
                                     {bulk ? (
-                                        <Input
+                                        <ProgramCostField
+                                            name={`rows.${i}.amount`}
+                                            label={`${row.name} amount`}
+                                            hideLabel
                                             className="col-span-2"
-                                            inputMode="decimal"
-                                            value={row.amount}
-                                            disabled={locked || !row.included}
-                                            aria-label={`${row.name} amount`}
-                                            onChange={(e) =>
-                                                update(i, {
-                                                    amount: e.target.value
-                                                })
-                                            }
+                                            disabled={off}
+                                            onChange={edited}
                                         />
                                     ) : (
                                         <>
-                                            <Input
-                                                inputMode="numeric"
-                                                value={row.seats}
-                                                disabled={
-                                                    locked || !row.included
-                                                }
-                                                aria-label={`${row.name} seats`}
-                                                onChange={(e) =>
-                                                    update(i, {
-                                                        seats: e.target.value
-                                                    })
-                                                }
+                                            <ProgramCostField
+                                                name={`rows.${i}.seats`}
+                                                label={`${row.name} seats`}
+                                                hideLabel
+                                                numeric
+                                                disabled={off}
+                                                onChange={edited}
                                             />
-                                            <Input
-                                                inputMode="decimal"
-                                                value={row.price}
-                                                disabled={
-                                                    locked || !row.included
-                                                }
-                                                aria-label={`${row.name} price`}
-                                                onChange={(e) =>
-                                                    update(i, {
-                                                        price: e.target.value
-                                                    })
-                                                }
+                                            <ProgramCostField
+                                                name={`rows.${i}.price`}
+                                                label={`${row.name} price`}
+                                                hideLabel
+                                                disabled={off}
+                                                onChange={edited}
                                             />
                                         </>
                                     )}
-                                    <span className="text-right text-sm text-muted-foreground">
+                                    <span className="text-right text-sm leading-9 text-muted-foreground">
                                         {subtotal(row)}
                                     </span>
                                 </div>
-                                {errors[key] && (
+                                {saveErrors[key] && (
                                     <p
                                         role="alert"
                                         className="px-0.5 pb-1 text-xs text-destructive"
                                     >
-                                        {errors[key]}
+                                        {saveErrors[key]}
                                     </p>
                                 )}
                             </div>
@@ -214,6 +216,44 @@ export function ProgramCostFacilityRows({
                     })}
                 </div>
             </div>
+        </div>
+    );
+}
+
+interface FillFieldProps {
+    label: string;
+    value: string;
+    disabled: boolean;
+    numeric?: boolean;
+    onChange: (value: string) => void;
+}
+
+/** An input in the fill-all bar. It holds values to copy, so it sits outside
+ * the form. */
+function FillField({
+    label,
+    value,
+    disabled,
+    numeric,
+    onChange
+}: FillFieldProps) {
+    const id = useId();
+    return (
+        <div className="space-y-1.5">
+            <Label
+                htmlFor={id}
+                className="text-xs font-normal text-muted-foreground"
+            >
+                {label}
+            </Label>
+            <Input
+                id={id}
+                className="w-28"
+                inputMode={numeric ? 'numeric' : 'decimal'}
+                value={value}
+                disabled={disabled}
+                onChange={(e) => onChange(e.target.value)}
+            />
         </div>
     );
 }

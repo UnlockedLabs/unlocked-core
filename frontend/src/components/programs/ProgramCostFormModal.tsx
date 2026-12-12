@@ -5,11 +5,14 @@ import { toast } from 'sonner';
 import API from '@/api/api';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import { Form } from '@/components/ui/form';
 import { FormModal } from '@/components/shared';
 import { ProgramCostField } from '@/components/programs/ProgramCostField';
 import { ProgramCostFacilityRows } from '@/components/programs/ProgramCostFacilityRows';
 import {
     CostFormState,
+    CostScope,
+    FacilityRow,
     RowStatus,
     STATEWIDE_KEY,
     buildCostPatch,
@@ -19,8 +22,7 @@ import {
     defaultEndDate,
     formatUsd,
     pendingPayloads,
-    rowStatusFromResponse,
-    validateCostForm
+    rowStatusFromResponse
 } from '@/lib/programCost';
 import { CostFormInput, costFormSchema } from '@/lib/validation';
 import {
@@ -133,11 +135,12 @@ function ProgramCostForm({
         resolver: zodResolver(costFormSchema),
         defaultValues: initialState(program.facilities, facilityId, cost)
     });
-    const { replace, update } = useFieldArray({
+    const { fields, replace } = useFieldArray({
         control: form.control,
         name: 'rows'
     });
     const state: CostFormState = form.watch();
+    const { errors, isSubmitted } = form.formState;
     const [endTouched, setEndTouched] = useState(cost !== undefined);
     const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
     const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -148,47 +151,46 @@ function ProgramCostForm({
     const anySaved = Object.values(statuses).includes('saved');
     const { totalCents, recordCount } = computeTotals(state);
     const statewide = state.scope === 'statewide';
+    // react-hook-form moves an array's own error to root once it has fields.
+    const rowsError = errors.rows?.root?.message ?? errors.rows?.message;
 
-    function set<K extends Exclude<keyof CostFormInput, 'rows'>>(
-        name: K,
-        value: CostFormInput[K]
-    ) {
+    /** Runs after every change the user makes. A save message is about the
+     * values that were sent, so it goes: one facility's, or all of them. */
+    function edited(facilityKey?: string) {
         setFormError('');
-        // The generic key defeats react-hook-form's path typing.
-        form.setValue(name as 'seats', value);
-    }
-
-    function clearRowErrors(keys: string[]) {
         setRowErrors((errs) =>
-            Object.fromEntries(
-                Object.entries(errs).filter(([key]) => !keys.includes(key))
-            )
+            facilityKey === undefined
+                ? {}
+                : Object.fromEntries(
+                      Object.entries(errs).filter(
+                          ([key]) => key !== facilityKey
+                      )
+                  )
         );
+        // After a failed save, check the whole form again: react-hook-form
+        // only re-checks the field typed in, and a message can depend on
+        // another field (an end date on the start date, a total on the seats).
+        if (isSubmitted) void form.trigger();
     }
 
-    function changeRow(index: number, row: CostFormInput['rows'][number]) {
-        setFormError('');
-        clearRowErrors([String(row.facilityId)]);
-        update(index, row);
+    function changeScope(scope: CostScope) {
+        form.setValue('scope', scope);
+        edited();
     }
 
-    function fillRows(rows: CostFormInput['rows']) {
-        setFormError('');
-        clearRowErrors(rows.map((r) => String(r.facilityId)));
+    function changeMethod(method: PricingMethod) {
+        form.setValue('method', method);
+        edited();
+    }
+
+    function fillRows(rows: FacilityRow[]) {
         replace(rows);
-    }
-
-    function changeShared<K extends Exclude<keyof CostFormInput, 'rows'>>(
-        name: K,
-        value: CostFormInput[K]
-    ) {
-        setRowErrors({});
-        set(name, value);
+        edited();
     }
 
     function changeStart(startDate: string) {
-        changeShared('startDate', startDate);
-        if (!endTouched) set('endDate', defaultEndDate(startDate));
+        if (!endTouched) form.setValue('endDate', defaultEndDate(startDate));
+        edited();
     }
 
     /** Resolves true when everything was saved. */
@@ -270,10 +272,6 @@ function ProgramCostForm({
         if (done) onOpenChange(false);
     }
 
-    function handleInvalid() {
-        setFormError(validateCostForm(form.getValues()) ?? '');
-    }
-
     const offered = program.facilities.length;
     const totalLabel = cost
         ? 'Total'
@@ -282,188 +280,201 @@ function ProgramCostForm({
           : 'Total across included facilities';
 
     return (
-        <form
-            className="space-y-4"
-            onSubmit={(e) => {
-                void form.handleSubmit(handleSave, handleInvalid)(e);
-            }}
-        >
-            {fundingTypeLabel && (
-                <p className="text-sm text-muted-foreground">
-                    Funding type: {fundingTypeLabel}, from the program
-                </p>
-            )}
+        <Form {...form}>
+            <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                    void form.handleSubmit(handleSave)(e);
+                }}
+            >
+                {fundingTypeLabel && (
+                    <p className="text-sm text-muted-foreground">
+                        Funding type: {fundingTypeLabel}, from the program
+                    </p>
+                )}
 
-            {!fixedScope && (
-                <fieldset className="space-y-2" disabled={anySaved || saving}>
-                    <legend className="mb-2 text-sm font-medium">
-                        Is this funding for the whole program or for each
-                        facility
-                    </legend>
-                    <div className="grid grid-cols-2 gap-2">
-                        <Choice
-                            selected={statewide}
-                            title="Whole program, statewide"
-                            hint="One amount. Facilities see their share"
-                            onClick={() => set('scope', 'statewide')}
-                        />
-                        <Choice
-                            selected={!statewide}
-                            title="Per facility"
-                            hint={`Offered at ${offered} ${offered === 1 ? 'facility' : 'facilities'}`}
-                            onClick={() => set('scope', 'facility')}
-                        />
-                    </div>
-                </fieldset>
-            )}
-
-            <fieldset className="space-y-2" disabled={anySaved || saving}>
-                <legend className="mb-2 text-sm font-medium">
-                    How is it paid for
-                </legend>
-                <div className="grid grid-cols-2 gap-2">
-                    {(
-                        [
-                            ['per_seat', 'Per seat'],
-                            ['bulk', 'Bulk']
-                        ] as [PricingMethod, string][]
-                    ).map(([method, label]) => (
-                        <Choice
-                            key={method}
-                            selected={state.method === method}
-                            title={label}
-                            onClick={() => changeShared('method', method)}
-                        />
-                    ))}
-                </div>
-            </fieldset>
-
-            {statewide ? (
-                <div className="space-y-2">
-                    {state.method === 'per_seat' ? (
-                        <div className="grid grid-cols-2 gap-3">
-                            <ProgramCostField
-                                label="Seats purchased"
-                                value={state.seats}
-                                numeric
-                                disabled={saving}
-                                onChange={(seats) => set('seats', seats)}
+                {!fixedScope && (
+                    <fieldset
+                        className="space-y-2"
+                        disabled={anySaved || saving}
+                    >
+                        <legend className="mb-2 text-sm font-medium">
+                            Is this funding for the whole program or for each
+                            facility
+                        </legend>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Choice
+                                selected={statewide}
+                                title="Whole program, statewide"
+                                hint="One amount. Facilities see their share"
+                                onClick={() => changeScope('statewide')}
                             />
-                            <ProgramCostField
-                                label="Price per seat ($)"
-                                value={state.price}
-                                disabled={saving}
-                                onChange={(price) => set('price', price)}
+                            <Choice
+                                selected={!statewide}
+                                title="Per facility"
+                                hint={`Offered at ${offered} ${offered === 1 ? 'facility' : 'facilities'}`}
+                                onClick={() => changeScope('facility')}
                             />
                         </div>
-                    ) : (
-                        <ProgramCostField
-                            label="Total amount ($)"
-                            value={state.amount}
+                    </fieldset>
+                )}
+
+                <fieldset className="space-y-2" disabled={anySaved || saving}>
+                    <legend className="mb-2 text-sm font-medium">
+                        How is it paid for
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                        {(
+                            [
+                                ['per_seat', 'Per seat'],
+                                ['bulk', 'Bulk']
+                            ] as [PricingMethod, string][]
+                        ).map(([method, label]) => (
+                            <Choice
+                                key={method}
+                                selected={state.method === method}
+                                title={label}
+                                onClick={() => changeMethod(method)}
+                            />
+                        ))}
+                    </div>
+                </fieldset>
+
+                {statewide ? (
+                    <div className="space-y-2">
+                        {state.method === 'per_seat' ? (
+                            <div className="grid grid-cols-2 gap-3">
+                                <ProgramCostField
+                                    name="seats"
+                                    label="Seats purchased"
+                                    numeric
+                                    disabled={saving}
+                                    onChange={() => edited()}
+                                />
+                                <ProgramCostField
+                                    name="price"
+                                    label="Price per seat ($)"
+                                    disabled={saving}
+                                    onChange={() => edited()}
+                                />
+                            </div>
+                        ) : (
+                            <ProgramCostField
+                                name="amount"
+                                label="Total amount ($)"
+                                disabled={saving}
+                                onChange={() => edited()}
+                            />
+                        )}
+                        {!cost && (
+                            <p className="text-xs text-muted-foreground">
+                                Each facility sees its share, based on seat-days
+                                used there.
+                            </p>
+                        )}
+                    </div>
+                ) : state.rows.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                        This program is not offered at any facility yet.
+                    </p>
+                ) : (
+                    <div className="space-y-1">
+                        <ProgramCostFacilityRows
+                            fields={fields}
+                            rows={state.rows}
+                            method={state.method}
                             disabled={saving}
-                            onChange={(amount) => set('amount', amount)}
+                            allowFill={!anySaved}
+                            multiple={!fixedScope}
+                            statuses={statuses}
+                            saveErrors={rowErrors}
+                            onRowEdit={edited}
+                            onFill={fillRows}
                         />
-                    )}
-                    {!cost && (
-                        <p className="text-xs text-muted-foreground">
-                            Each facility sees its share, based on seat-days
-                            used there.
-                        </p>
-                    )}
-                </div>
-            ) : state.rows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                    This program is not offered at any facility yet.
-                </p>
-            ) : (
-                <div className="space-y-1">
-                    <ProgramCostFacilityRows
-                        rows={state.rows}
-                        method={state.method}
-                        disabled={saving}
-                        allowFill={!anySaved}
-                        multiple={!fixedScope}
-                        statuses={statuses}
-                        errors={rowErrors}
-                        onRowChange={changeRow}
-                        onFill={fillRows}
-                    />
-                    {!fixedScope && (
-                        <p className="text-xs text-muted-foreground">
-                            Untick a facility to skip it. Each one is saved as
-                            its own record you can edit later.
-                        </p>
-                    )}
-                </div>
-            )}
-
-            <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-3">
-                    <ProgramCostField
-                        label="Start date"
-                        type="date"
-                        value={state.startDate}
-                        disabled={saving}
-                        onChange={changeStart}
-                    />
-                    <ProgramCostField
-                        label="End date"
-                        type="date"
-                        value={state.endDate}
-                        disabled={saving}
-                        onChange={(endDate) => {
-                            setEndTouched(true);
-                            changeShared('endDate', endDate);
-                        }}
-                    />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                    End date defaults to 12 months after the start date.
-                </p>
-            </div>
-
-            <div
-                className="flex items-center justify-between rounded-md border p-3"
-                aria-live="polite"
-            >
-                <div>
-                    <p className="text-xs text-muted-foreground">
-                        {totalLabel}
-                    </p>
-                    <p className="text-lg font-medium">
-                        {formatUsd(totalCents)}
-                    </p>
-                </div>
-                {!cost && (
-                    <div className="text-right">
-                        <p className="text-xs text-muted-foreground">
-                            Records created
-                        </p>
-                        <p className="text-lg font-medium">{recordCount}</p>
+                        {!fixedScope && (
+                            <p className="text-xs text-muted-foreground">
+                                Untick a facility to skip it. Each one is saved
+                                as its own record you can edit later.
+                            </p>
+                        )}
                     </div>
                 )}
-            </div>
+                {!statewide && rowsError && (
+                    <p className="text-sm text-destructive">{rowsError}</p>
+                )}
 
-            {formError && (
-                <p role="alert" className="text-sm text-destructive">
-                    {formError}
-                </p>
-            )}
+                <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                        <ProgramCostField
+                            name="startDate"
+                            label="Start date"
+                            type="date"
+                            disabled={saving}
+                            onChange={changeStart}
+                        />
+                        <ProgramCostField
+                            name="endDate"
+                            label="End date"
+                            type="date"
+                            disabled={saving}
+                            onChange={() => {
+                                setEndTouched(true);
+                                edited();
+                            }}
+                        />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        End date defaults to 12 months after the start date.
+                    </p>
+                </div>
 
-            <DialogFooter>
-                <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => onOpenChange(false)}
+                <div
+                    className="flex items-center justify-between rounded-md border p-3"
+                    aria-live="polite"
                 >
-                    {anySaved ? 'Close' : 'Cancel'}
-                </Button>
-                <Button type="submit" variant="brand" disabled={saving}>
-                    {saving ? 'Saving...' : cost ? 'Save Changes' : 'Save Cost'}
-                </Button>
-            </DialogFooter>
-        </form>
+                    <div>
+                        <p className="text-xs text-muted-foreground">
+                            {totalLabel}
+                        </p>
+                        <p className="text-lg font-medium">
+                            {formatUsd(totalCents)}
+                        </p>
+                    </div>
+                    {!cost && (
+                        <div className="text-right">
+                            <p className="text-xs text-muted-foreground">
+                                Records created
+                            </p>
+                            <p className="text-lg font-medium">{recordCount}</p>
+                        </div>
+                    )}
+                </div>
+
+                {formError && (
+                    <p role="alert" className="text-sm text-destructive">
+                        {formError}
+                    </p>
+                )}
+
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={saving}
+                        onClick={() => onOpenChange(false)}
+                    >
+                        {anySaved ? 'Close' : 'Cancel'}
+                    </Button>
+                    <Button type="submit" variant="brand" disabled={saving}>
+                        {saving
+                            ? 'Saving...'
+                            : cost
+                              ? 'Save Changes'
+                              : 'Save Cost'}
+                    </Button>
+                </DialogFooter>
+            </form>
+        </Form>
     );
 }
 

@@ -9,7 +9,14 @@ import {
     ProgramEffectiveStatus,
     CancelEventReason
 } from '@/types';
-import { validateCostForm } from '@/lib/programCost';
+import { PricingMethod } from '@/types/cost';
+import {
+    MAX_AMOUNT_CENTS,
+    MAX_SEATS,
+    parseIsoDate,
+    parseSeats,
+    readDollars
+} from '@/lib/programCost';
 
 /**
  * Central form-validation module.
@@ -877,6 +884,58 @@ const costValues = {
     amount: z.string()
 };
 
+/**
+ * Checks the amounts the pricing method uses, with the parsers the form saves
+ * with, and puts each message on its field under `path`.
+ */
+function checkCostValues(
+    ctx: z.RefinementCtx,
+    method: PricingMethod,
+    values: { seats: string; price: string; amount: string },
+    path: (string | number)[]
+) {
+    const issue = (field: string, message: string) =>
+        ctx.addIssue({ code: 'custom', path: [...path, field], message });
+    if (method === 'bulk') {
+        const amount = readDollars(values.amount);
+        if ('error' in amount) {
+            issue(
+                'amount',
+                amount.error === 'large'
+                    ? 'Amount is too large'
+                    : 'Enter an amount'
+            );
+        }
+        return;
+    }
+    const seats = parseSeats(values.seats);
+    const price = readDollars(values.price);
+    if ('error' in seats) {
+        issue(
+            'seats',
+            seats.error === 'large'
+                ? `Seats can't be more than ${MAX_SEATS.toLocaleString('en-US')}`
+                : 'Enter a whole number of seats'
+        );
+    }
+    if ('error' in price) {
+        issue(
+            'price',
+            price.error === 'large' ? 'Price is too large' : 'Enter a price'
+        );
+    } else if (
+        'seats' in seats &&
+        seats.seats * price.cents > MAX_AMOUNT_CENTS
+    ) {
+        issue('price', 'The total is too large');
+    }
+}
+
+/**
+ * Add / Edit Cost modal. A statewide record checks the top-level amounts; a
+ * per-facility form checks each included row, under `rows.<i>`. The end date
+ * may equal the start date.
+ */
 export const costFormSchema = z
     .object({
         ...costValues,
@@ -894,7 +953,38 @@ export const costFormSchema = z
         )
     })
     .superRefine((state, ctx) => {
-        const message = validateCostForm(state);
-        if (message) ctx.addIssue({ code: 'custom', message, path: [] });
+        const issue = (field: string, message: string) =>
+            ctx.addIssue({ code: 'custom', path: [field], message });
+
+        if (state.scope === 'statewide') {
+            checkCostValues(ctx, state.method, state, []);
+        } else if (!state.rows.some((row) => row.included)) {
+            issue('rows', VMSG.selectOne('facility'));
+        } else {
+            state.rows.forEach((row, i) => {
+                if (row.included) {
+                    checkCostValues(ctx, state.method, row, ['rows', i]);
+                }
+            });
+        }
+
+        const dates = [
+            ['startDate', 'Start date'],
+            ['endDate', 'End date']
+        ] as const;
+        for (const [field, label] of dates) {
+            if (!state[field]) {
+                issue(field, VMSG.required(label));
+            } else if (!parseIsoDate(state[field])) {
+                issue(field, 'Enter a valid date');
+            }
+        }
+        if (
+            parseIsoDate(state.startDate) &&
+            parseIsoDate(state.endDate) &&
+            state.endDate < state.startDate
+        ) {
+            issue('endDate', 'End date must be on or after the start date');
+        }
     });
 export type CostFormInput = z.infer<typeof costFormSchema>;

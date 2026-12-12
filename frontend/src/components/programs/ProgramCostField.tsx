@@ -1,49 +1,79 @@
-import { useId } from 'react';
+import { useFormContext } from 'react-hook-form';
+import {
+    FormControl,
+    FormField,
+    FormItem,
+    FormLabel,
+    FormMessage
+} from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+import { CostFormInput } from '@/lib/validation';
+
+type AmountField = 'seats' | 'price' | 'amount';
+
+/** The cost form's text inputs: the statewide amounts, the dates, and each
+ * facility row's amounts. */
+export type CostTextField =
+    | AmountField
+    | 'startDate'
+    | 'endDate'
+    | `rows.${number}.${AmountField}`;
 
 interface ProgramCostFieldProps {
+    name: CostTextField;
     label: string;
-    value: string;
+    /** Keeps the label for screen readers only, as in the facility rows. */
+    hideLabel?: boolean;
     disabled: boolean;
     type?: 'date';
     numeric?: boolean;
-    /** The small variant used in the fill-all bar. */
-    compact?: boolean;
-    onChange: (value: string) => void;
+    className?: string;
+    /** Runs after the form takes the new value. */
+    onChange?: (value: string) => void;
 }
 
 export function ProgramCostField({
+    name,
     label,
-    value,
+    hideLabel,
     disabled,
     type,
     numeric,
-    compact,
+    className,
     onChange
 }: ProgramCostFieldProps) {
-    const id = useId();
+    const { control } = useFormContext<CostFormInput>();
     return (
-        <div className="space-y-1.5">
-            <Label
-                htmlFor={id}
-                className={
-                    compact
-                        ? 'text-xs font-normal text-muted-foreground'
-                        : undefined
-                }
-            >
-                {label}
-            </Label>
-            <Input
-                id={id}
-                type={type}
-                className={compact ? 'w-28' : undefined}
-                inputMode={type ? undefined : numeric ? 'numeric' : 'decimal'}
-                value={value}
-                disabled={disabled}
-                onChange={(e) => onChange(e.target.value)}
-            />
-        </div>
+        <FormField
+            control={control}
+            name={name}
+            render={({ field }) => (
+                <FormItem className={cn(hideLabel && 'gap-1', className)}>
+                    <FormLabel className={cn(hideLabel && 'sr-only')}>
+                        {label}
+                    </FormLabel>
+                    <FormControl>
+                        <Input
+                            {...field}
+                            type={type}
+                            inputMode={
+                                type
+                                    ? undefined
+                                    : numeric
+                                      ? 'numeric'
+                                      : 'decimal'
+                            }
+                            disabled={disabled}
+                            onChange={(e) => {
+                                field.onChange(e);
+                                onChange?.(e.target.value);
+                            }}
+                        />
+                    </FormControl>
+                    <FormMessage className={cn(hideLabel && 'text-xs')} />
+                </FormItem>
+            )}
+        />
     );
 }
