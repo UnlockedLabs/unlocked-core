@@ -280,6 +280,27 @@ func TestProgramsChangesFirst(t *testing.T) {
 	require.Empty(t, withdrawn)
 }
 
+// Only residents are transferred. An admin's location is changed on the
+// Admins screen, which checks who may change it, so a transfer leaves an admin
+// where they are. Programs fails its changes here, so a transfer that asked it
+// would answer 500, not 400.
+func TestTransferOnlyMovesResidents(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.CleanupTestEnv()
+	w := seedProgramsRoutes(t, env)
+	env.Programs.set(func(f *fakePrograms) { f.failChanges = true })
+
+	NewRequest[any](env.Client, t, http.MethodPatch, "/api/users/resident-transfer", map[string]any{
+		"user_id": w.facAdmin.ID, "curr_facility_id": w.north.ID, "trans_facility_id": w.south.ID,
+	}).WithTestClaims(w.claims(w.deptAdmin)).Do().
+		ExpectStatus(http.StatusBadRequest).ExpectMessage("Only residents can be transferred")
+	admin, err := env.DB.GetUserByID(w.facAdmin.ID)
+	require.NoError(t, err)
+	require.Equal(t, w.north.ID, admin.FacilityID)
+	ended, _ := env.Programs.changes()
+	require.Empty(t, ended)
+}
+
 // A transfer to a facility that doesn't exist fails before Programs ends any
 // enrollments, so the resident's classes stay as they were. Programs fails its
 // changes here, so a transfer that asked it would answer 500, not 400.
