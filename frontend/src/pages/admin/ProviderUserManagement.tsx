@@ -24,7 +24,12 @@ import {
     UserMatchResult
 } from '@/types';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
+import {
+    useAuth,
+    canSwitchFacility,
+    hasPermission,
+    ownInstitutionId
+} from '@/auth/useAuth';
 import { AddResidentDialog } from '@/components/residents/AddResidentDialog';
 import { FormModal } from '@/components/shared/FormModal';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -1924,7 +1929,7 @@ export default function ProviderUserManagement() {
                     showFacilityColumn={showFacilityColumn}
                     defaultFacilityId={
                         showFacilityColumn && authUser
-                            ? authUser.facility_id
+                            ? ownInstitutionId(authUser)
                             : undefined
                     }
                     onSuccess={(newUser) => void handleResidentCreated(newUser)}

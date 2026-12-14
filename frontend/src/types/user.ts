@@ -55,6 +55,11 @@ export interface User {
     enforced_screens?: ScreenName[];
     /** In the admin list: the groups this admin is in, by name. */
     groups?: GroupName[];
+    /**
+     * In the admin list: whether the logged-in admin can reset this admin's
+     * password, which needs every access this admin has.
+     */
+    can_reset?: boolean;
     timezone: string;
     /** The type of the user's own facility. */
     location_type?: LocationType;

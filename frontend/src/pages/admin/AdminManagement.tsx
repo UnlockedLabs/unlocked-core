@@ -834,7 +834,7 @@ export default function AdminManagement() {
                                                     <Eye className="size-4" />
                                                 )}
                                             </Button>
-                                            {canEdit && (
+                                            {canEdit && admin.can_reset && (
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"

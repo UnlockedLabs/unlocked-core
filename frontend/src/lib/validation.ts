@@ -238,16 +238,32 @@ export type AddPermissionScreenInput = z.infer<
  * Residents — add / edit / bulk / transfer / note
  * ------------------------------------------------------------------ */
 
-/** "Add Resident" form. `facility_id` is a Radix Select string; coerce at payload. */
-export const addResidentSchema = z.object({
-    name_first: requiredString('First name', 50),
-    name_last: requiredString('Last name', 50),
-    username: requiredString('Username', 50),
-    doc_id: requiredString('Resident ID', 32),
-    facility_id: z.string().optional()
-});
+/**
+ * "Add Resident" form. Facility is required whenever the form shows it.
+ * `facility_id` is a Radix Select string; coerce at payload.
+ */
+export const buildAddResidentSchema = (requireFacility: boolean) =>
+    z
+        .object({
+            name_first: requiredString('First name', 50),
+            name_last: requiredString('Last name', 50),
+            username: requiredString('Username', 50),
+            doc_id: requiredString('Resident ID', 32),
+            facility_id: z.string().optional()
+        })
+        .superRefine((data, ctx) => {
+            if (requireFacility && !data.facility_id) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['facility_id'],
+                    message: VMSG.required('Facility')
+                });
+            }
+        });
 
-export type AddResidentInput = z.infer<typeof addResidentSchema>;
+export type AddResidentInput = z.infer<
+    ReturnType<typeof buildAddResidentSchema>
+>;
 
 /** "Edit Resident" dialog. `username` is read-only; `doc_id` is required (ID-835). */
 export const editResidentSchema = z.object({
