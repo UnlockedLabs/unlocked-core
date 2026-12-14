@@ -106,12 +106,16 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 		// The resident list needs the Residents screen, or a Reports grant,
 		// since exports pick residents from it. The grant itself counts, not
 		// can: Reports is often off, which would let everyone through.
-		// Anything else can hold admins, so it needs the Admins screen and
-		// lists only the admins the caller may see.
+		// Anything else can hold admins, so it needs the Admins screen and an
+		// admin at Central Office, and lists only the admins the caller may
+		// see.
 		admins := role != string(models.Student)
 		if admins {
 			if !claims.can(permissions.SecurityUsers, permissions.View) {
 				return newPermissionDeniedError(permissions.SecurityUsers, permissions.View)
+			}
+			if !claims.canSwitchFacility() {
+				return newCentralOfficeOnlyError()
 			}
 			role = string(claims.adminListRole())
 		} else if _, exports := claims.Permissions[permissions.Reports]; !exports && !claims.can(permissions.Residents, permissions.View) {
@@ -124,7 +128,7 @@ func (srv *Server) handleIndexUsers(w http.ResponseWriter, r *http.Request, log 
 			return newDatabaseServiceError(err)
 		}
 		if admins {
-			rows, err := srv.adminsWithGroups(users)
+			rows, err := srv.adminsWithGroups(claims, users)
 			if err != nil {
 				return err
 			}
@@ -311,15 +315,14 @@ func (srv *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, log 
 		return newResidentIDInUseError()
 	}
 	reqForm.User.Username = stripNonAlphaChars(reqForm.User.Username, isUsernameChar)
-	err = srv.WithUserContext(r).CreateUser(&reqForm.User)
-	if err != nil {
-		return newDatabaseServiceError(err)
-	}
 	if inGroups {
 		log.add("group_ids", reqForm.GroupIDs)
-		if err := srv.Db.SetUserPermissionGroups(claims.UserID, reqForm.User.ID, reqForm.GroupIDs); err != nil {
-			return permissionServiceError(err)
-		}
+		err = srv.WithUserContext(r).CreateUserInGroups(&reqForm.User, claims.UserID, reqForm.GroupIDs)
+	} else {
+		err = srv.WithUserContext(r).CreateUser(&reqForm.User)
+	}
+	if err != nil {
+		return permissionServiceError(err)
 	}
 	if len(reqForm.Providers) > 0 {
 		providerIDs := make([]uint, len(reqForm.Providers))
@@ -445,10 +448,12 @@ func (srv *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, log 
 		DocID:      user.DocID,
 		FacilityID: user.FacilityID,
 	}
-	// Only admins who see every facility move admins, and no one moves
-	// themselves. Residents move only by transfer, which also ends their
-	// enrollments.
-	if !claims.canSwitchFacility() || toUpdate.ID == claims.UserID || toUpdate.Role == models.Student {
+	if toUpdate.ID == claims.UserID && user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
+		return NewServiceError(errors.New("own location"), http.StatusForbidden, "You can't change your own location")
+	}
+	// Only admins who see every facility move admins. Residents move only by
+	// transfer, which also ends their enrollments.
+	if !claims.canSwitchFacility() || toUpdate.Role == models.Student {
 		user.FacilityID = toUpdate.FacilityID
 	}
 	if user.FacilityID != 0 && user.FacilityID != toUpdate.FacilityID {
@@ -510,7 +515,7 @@ func (srv *Server) handleResetStudentPassword(w http.ResponseWriter, r *http.Req
 		return resetFailed(err)
 	}
 	log.add("student.user_id", user.ID)
-	if err := checkManageUser(claims, user, permissions.Edit); err != nil {
+	if err := srv.checkResetPassword(claims, user); err != nil {
 		return err
 	}
 	lockedStatus, err := srv.Db.IsAccountLocked(user.ID)
@@ -603,7 +608,8 @@ func canCreateUser(currentUser *Claims, role models.UserRole) bool {
 }
 
 // checkManageUser refuses action on a resident unless the Residents screen
-// allows it, and on an admin account unless the Admins screen does.
+// allows it, and on an admin account unless the Admins screen does and the
+// caller is at Central Office.
 func checkManageUser(claims *Claims, user *models.User, action permissions.Action) error {
 	if claims.Role == models.SystemAdmin {
 		return nil
@@ -616,6 +622,29 @@ func checkManageUser(claims *Claims, user *models.User, action permissions.Actio
 	}
 	if !claims.can(permissions.SecurityUsers, action) {
 		return newPermissionDeniedError(permissions.SecurityUsers, action)
+	}
+	if !claims.canSwitchFacility() {
+		return newCentralOfficeOnlyError()
+	}
+	return nil
+}
+
+// checkResetPassword refuses a password reset checkManageUser refuses, and one
+// for an admin whose groups allow anything the caller's don't: the caller sees
+// the temporary password, so could sign in with that access.
+func (srv *Server) checkResetPassword(claims *Claims, user *models.User) error {
+	if err := checkManageUser(claims, user, permissions.Edit); err != nil {
+		return err
+	}
+	if claims.Role == models.SystemAdmin || user.Role == models.Student {
+		return nil
+	}
+	grants, _, err := srv.userPermissions(user)
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
+	if !models.HoldsAll(claims.Permissions, grants) {
+		return NewServiceError(errors.New("admin has more access than the caller"), http.StatusForbidden, "You can't reset the password of an admin with access you don't have")
 	}
 	return nil
 }
@@ -641,14 +670,17 @@ func (srv *Server) givableGroups(claims *Claims, groupIDs []uint) (map[uint]bool
 	return givable, nil
 }
 
-// adminListRow is an admin in the admin list and their groups.
+// adminListRow is an admin in the admin list, their groups, and whether the
+// caller may reset their password.
 type adminListRow struct {
 	models.User
-	Groups []models.GroupName `json:"groups"`
+	Groups   []models.GroupName `json:"groups"`
+	CanReset bool               `json:"can_reset"`
 }
 
-// adminsWithGroups lists each admin with their groups.
-func (srv *Server) adminsWithGroups(admins []models.User) ([]adminListRow, error) {
+// adminsWithGroups lists each admin with their groups, and marks the admins
+// whose password the caller may reset. See checkResetPassword.
+func (srv *Server) adminsWithGroups(claims *Claims, admins []models.User) ([]adminListRow, error) {
 	ids := make([]uint, len(admins))
 	for i, u := range admins {
 		ids[i] = u.ID
@@ -657,26 +689,38 @@ func (srv *Server) adminsWithGroups(admins []models.User) ([]adminListRow, error
 	if err != nil {
 		return nil, newDatabaseServiceError(err)
 	}
+	screens, err := srv.Db.UsersGroupScreens(ids)
+	if err != nil {
+		return nil, newDatabaseServiceError(err)
+	}
 	rows := make([]adminListRow, len(admins))
 	for i := range admins {
 		u := &admins[i]
 		rows[i] = adminListRow{
-			User:   *u,
-			Groups: append([]models.GroupName{}, groups[u.ID]...),
+			User:     *u,
+			Groups:   append([]models.GroupName{}, groups[u.ID]...),
+			CanReset: claims.Role == models.SystemAdmin || models.HoldsAll(claims.Permissions, models.EffectivePermissions(screens[u.ID])),
 		}
 	}
 	return rows, nil
 }
 
 // checkViewUser refuses viewing another user's account without View on its
-// screen: Resident Profile for a resident, Admins for an admin.
+// screen: Resident Profile for a resident, Admins for an admin, whose account
+// also needs the caller at Central Office.
 func checkViewUser(claims *Claims, user *models.User) error {
+	if user.ID == claims.UserID {
+		return nil
+	}
 	screen := permissions.SecurityUsers
 	if user.Role == models.Student {
 		screen = permissions.ResidentProfile
 	}
-	if user.ID != claims.UserID && !claims.can(screen, permissions.View) {
+	if !claims.can(screen, permissions.View) {
 		return newPermissionDeniedError(screen, permissions.View)
+	}
+	if user.Role != models.Student && !claims.canSwitchFacility() {
+		return newCentralOfficeOnlyError()
 	}
 	return nil
 }
@@ -950,6 +994,9 @@ func (srv *Server) handleCreateUserNote(w http.ResponseWriter, r *http.Request, 
 	}
 	if !claims.can(screen, action) {
 		return newPermissionDeniedError(screen, action)
+	}
+	if user.Role != models.Student && !claims.canSwitchFacility() {
+		return newCentralOfficeOnlyError()
 	}
 	var body struct {
 		Note string `json:"note"`
@@ -1229,7 +1276,7 @@ func (srv *Server) handleBulkResetPassword(w http.ResponseWriter, r *http.Reques
 	var failures []failedEntry
 	for i := range users {
 		user := &users[i]
-		if !claims.canManage(user) || checkManageUser(claims, user, permissions.Edit) != nil {
+		if !claims.canManage(user) || srv.checkResetPassword(claims, user) != nil {
 			log.add("user_id", user.ID)
 			log.warn("bulk reset: caller can't reset this user's password")
 			failures = append(failures, failedEntry{UserID: user.ID, Username: user.Username, Name: user.NameFirst + " " + user.NameLast, Reason: "not authorized to reset password for this user"})

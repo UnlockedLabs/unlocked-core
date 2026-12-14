@@ -72,6 +72,19 @@ func withPermission(route routeDef, action permissions.Action, screens ...permis
 	return route
 }
 
+// centralOfficeOnly makes route refuse an admin at an institution once its
+// other checks pass. See newCentralOfficeOnlyError.
+func centralOfficeOnly(route routeDef) routeDef {
+	handler := route.handler
+	route.handler = func(w http.ResponseWriter, r *http.Request, log sLog) error {
+		if !r.Context().Value(ClaimsKey).(*Claims).canSwitchFacility() {
+			return newCentralOfficeOnlyError()
+		}
+		return handler(w, r, log)
+	}
+	return route
+}
+
 func (srv *Server) register(routes func() []routeDef) {
 	for _, route := range routes() {
 		h := route.handler

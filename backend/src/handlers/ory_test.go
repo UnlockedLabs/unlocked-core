@@ -110,7 +110,7 @@ func TestResetPasswordRecoversUserWithNoKratosID(t *testing.T) {
 	admin := createTestUser(t, srv, "root", models.SystemAdmin, user.FacilityID)
 	req := httptest.NewRequest(http.MethodPost, "/api/users/1/student-password", nil)
 	req.SetPathValue("id", strconv.Itoa(int(user.ID)))
-	req = req.WithContext(context.WithValue(req.Context(), ClaimsKey, &Claims{UserID: admin.ID}))
+	req = req.WithContext(context.WithValue(req.Context(), ClaimsKey, &Claims{UserID: admin.ID, Role: models.SystemAdmin}))
 	w := httptest.NewRecorder()
 
 	require.NoError(t, srv.handleResetStudentPassword(w, req, sLog{f: logrus.Fields{}}))
@@ -184,7 +184,7 @@ func resetRequest(t *testing.T, srv *Server, user *models.User) error {
 	admin := createTestUser(t, srv, "root", models.SystemAdmin, user.FacilityID)
 	req := httptest.NewRequest(http.MethodPost, "/api/users/1/student-password", nil)
 	req.SetPathValue("id", strconv.Itoa(int(user.ID)))
-	req = req.WithContext(context.WithValue(req.Context(), ClaimsKey, &Claims{UserID: admin.ID}))
+	req = req.WithContext(context.WithValue(req.Context(), ClaimsKey, &Claims{UserID: admin.ID, Role: models.SystemAdmin}))
 	return srv.handleResetStudentPassword(httptest.NewRecorder(), req, sLog{f: logrus.Fields{}})
 }
 

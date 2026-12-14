@@ -20,10 +20,11 @@ import (
 // migration 00081).
 const maxPermissionNameLen = 255
 
-// Each route needs its user management screen's permission. Permissions never
-// govern system admins, so no one can lock every manager out.
+// Each route needs its user management screen's permission, and an admin at
+// Central Office or a system admin. Permissions never govern system admins, so
+// no one can lock every manager out.
 func (srv *Server) registerPermissionRoutes() []routeDef {
-	return []routeDef{
+	routes := []routeDef{
 		// Group Permissions lists the screens a group can be given.
 		withPermission(newAdminRoute("GET /api/permission-screens", srv.handleIndexPermissionScreens), permissions.View, permissions.SecurityScreens, permissions.SecurityGroupPermissions),
 		withPermission(newAdminRoute("GET /api/permission-screens/available", srv.handleIndexAvailableScreens), permissions.View, permissions.SecurityScreens),
@@ -42,6 +43,10 @@ func (srv *Server) registerPermissionRoutes() []routeDef {
 		withPermission(validatedAdminRoute("GET /api/users/{id}/permission-groups", srv.handleIndexUserPermissionGroups, ManagedUserResolver("id")), permissions.View, permissions.SecurityUsers),
 		validatedAdminRoute("PUT /api/users/{id}/permission-groups", srv.handleSetUserPermissionGroups, ManagedUserResolver("id")),
 	}
+	for i := range routes {
+		routes[i] = centralOfficeOnly(routes[i])
+	}
+	return routes
 }
 
 // permissionScreenRequest leaves the switch as it is when Enforced is left

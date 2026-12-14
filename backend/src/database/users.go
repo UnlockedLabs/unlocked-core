@@ -221,6 +221,18 @@ func (db *DB) CreateUser(user *models.User) error {
 	return nil
 }
 
+// CreateUserInGroups creates user and makes them a member of these groups in
+// one transaction, so a failed group save leaves no user behind.
+func (db *DB) CreateUserInGroups(user *models.User, adminID uint, groupIDs []uint) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		txDB := NewDB(tx)
+		if err := txDB.CreateUser(user); err != nil {
+			return err
+		}
+		return txDB.SetUserPermissionGroups(adminID, user.ID, groupIDs)
+	})
+}
+
 func (db *DB) DeleteUser(id int) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		updates := db.softDeleteMap()

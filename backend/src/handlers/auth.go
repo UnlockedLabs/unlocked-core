@@ -12,6 +12,7 @@ import (
 
 	"github.com/UnlockedLabs/unlocked-contracts/features"
 	"github.com/UnlockedLabs/unlocked-contracts/permissions"
+	"github.com/UnlockedLabs/unlocked-core/backend/src/database"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	log "github.com/sirupsen/logrus"
@@ -456,9 +457,10 @@ func (srv *Server) userPermissions(user *models.User) (map[permissions.Screen]pe
 
 // setFirstLoginTimezone gives a system admin's location their browser's
 // timezone when no one has set a password yet: on a new database, SuperAdmin
-// setting up Central Office.
-func (srv *Server) setFirstLoginTimezone(user *models.User, timezone string) error {
-	setBefore, err := srv.Db.AnyAccountHistory(models.SetPassword)
+// setting up Central Office. The caller only calls it on the password change a
+// first login requires.
+func setFirstLoginTimezone(tx *database.DB, user *models.User, timezone string) error {
+	setBefore, err := tx.AnyAccountHistory(models.SetPassword)
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
@@ -468,7 +470,7 @@ func (srv *Server) setFirstLoginTimezone(user *models.User, timezone string) err
 	if _, err := time.LoadLocation(timezone); err != nil {
 		return newBadRequestServiceError(err, "Invalid timezone")
 	}
-	if err := srv.Db.SetFacilityTimezone(user.FacilityID, timezone); err != nil {
+	if err := tx.SetFacilityTimezone(user.FacilityID, timezone); err != nil {
 		return newDatabaseServiceError(err)
 	}
 	return nil
@@ -499,11 +501,12 @@ func (srv *Server) handleResetPassword(w http.ResponseWriter, r *http.Request, l
 	user, err := srv.Db.GetUserByID(claims.UserID)
 	log.add("user_id", claims.UserID)
 	if err != nil {
+		tx.Rollback()
 		return newDatabaseServiceError(err)
 	}
 	log.add("username_to_reset", user.Username)
-	if user.Role == models.SystemAdmin && strings.TrimSpace(form.Timezone) != "" {
-		if err := srv.setFirstLoginTimezone(user, form.Timezone); err != nil {
+	if user.Role == models.SystemAdmin && claims.PasswordReset && strings.TrimSpace(form.Timezone) != "" {
+		if err := setFirstLoginTimezone(database.NewDB(tx), user, form.Timezone); err != nil {
 			tx.Rollback()
 			return err
 		}

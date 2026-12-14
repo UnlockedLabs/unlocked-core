@@ -12,6 +12,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
+	ory "github.com/ory/kratos-client-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,8 +35,10 @@ func userRouteAllows(t *testing.T, srv *Server, pattern string, claims *Claims, 
 	return false
 }
 
-// A facility admin can manage residents and admins at their own facility,
-// but no one at another facility, and no one who can see more than they can.
+// A facility admin's reach is the residents and admins at their own facility:
+// no one at another facility, and no one who can see more than they can. Only
+// Central Office admins act on admin accounts; see
+// TestOnlyCentralOfficeManagesAdmins.
 func TestSingleUserActionsStayWithinReach(t *testing.T) {
 	srv := newTestingServer()
 	north := createTestFacility(t, srv, "North")
@@ -158,7 +161,7 @@ func TestAdminLocationAdminsReachEveryFacility(t *testing.T) {
 }
 
 // The server, not the role the page asks for, decides which admins a list
-// shows.
+// shows. Institution admins get no list at all.
 func TestAdminListFollowsReach(t *testing.T) {
 	srv := newTestingServer()
 	srv.register(srv.registerUserRoutes)
@@ -182,10 +185,8 @@ func TestAdminListFollowsReach(t *testing.T) {
 			[]uint{root.ID, northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
 		{"an office admin sees every admin but system admins", Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation}, models.FacilityAdmin,
 			[]uint{northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
-		{"a facility admin sees their facility's admins", Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}, models.FacilityAdmin,
-			[]uint{northAdmin.ID}},
-		{"a facility admin asking for system admins still sees only theirs", Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}, models.SystemAdmin,
-			[]uint{northAdmin.ID}},
+		{"an office admin asking for system admins still sees only theirs", Claims{UserID: officeAdmin.ID, Role: models.FacilityAdmin, FacilityID: office, LocationType: models.AdminLocation}, models.SystemAdmin,
+			[]uint{northAdmin.ID, southAdmin.ID, officeAdmin.ID}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,6 +204,12 @@ func TestAdminListFollowsReach(t *testing.T) {
 			assert.ElementsMatch(t, tt.want, got)
 		})
 	}
+	t.Run("a facility admin gets no list", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		srv.Mux.ServeHTTP(rec, requestAs(t, "/api/users?per_page=50&role=facility_admin",
+			Claims{UserID: northAdmin.ID, Role: models.FacilityAdmin, FacilityID: north, LocationType: models.Institution}))
+		requireCentralOfficeOnly(t, rec)
+	})
 }
 
 // An A location holds staff, so residents can't be created at one or moved
@@ -282,14 +289,15 @@ func enforcedClaims(t *testing.T, srv *Server, user *models.User) Claims {
 		LocationType: stored.Facility.LocationType, Permissions: grants, EnforcedScreens: permissions.All}
 }
 
-// adminsWorld has admins with different grants on the Admins screen, the
-// admins and resident they act on, and a group with more access than the
+// adminsWorld has Central Office admins with different grants on the Admins
+// screen, an institution's admin with the same grants as editor, the admins
+// and resident they act on at North, and a group with more access than the
 // Admins screen alone.
 type adminsWorld struct {
 	srv                                     *Server
 	root                                    *models.User
 	north, south, office                    uint
-	none, viewer, editor, officeEditor      *models.User
+	none, viewer, editor, northEditor       *models.User
 	target, target2, boss, resident         *models.User
 	viewersGroup, editorsGroup, coordsGroup uint
 	// residentViewer can view residents and their profiles, residentStaff
@@ -310,15 +318,15 @@ func seedAdminsWorld(t *testing.T) adminsWorld {
 	admin := func(name string, facility uint) *models.User {
 		return createTestUser(t, srv, name, models.FacilityAdmin, facility)
 	}
-	w.none, w.viewer, w.editor = admin("noneadmin", w.north), admin("vieweradmin", w.north), admin("editoradmin", w.north)
-	w.officeEditor = admin("officeeditor", w.office)
+	w.none, w.viewer, w.editor = admin("noneadmin", w.office), admin("vieweradmin", w.office), admin("editoradmin", w.office)
+	w.northEditor = admin("northeditor", w.north)
 	w.target, w.target2, w.boss = admin("targetadmin", w.north), admin("targetadmin2", w.north), admin("bossadmin", w.north)
 	w.resident = createTestUser(t, srv, "northres", models.Student, w.north)
 	full := permissions.Grant{Add: true, Edit: true, Delete: true}
 	root := createTestUser(t, srv, "groupmaker", models.SystemAdmin, w.north)
 	w.root = root
 	w.viewersGroup = createGroupWith(t, srv, root, "Admin Viewers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}}, w.viewer, w.target, w.target2)
-	w.editorsGroup = createGroupWith(t, srv, root, "Admin Editors", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: full}, w.editor, w.officeEditor)
+	w.editorsGroup = createGroupWith(t, srv, root, "Admin Editors", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: full}, w.editor, w.northEditor)
 	w.coordsGroup = createGroupWith(t, srv, root, "Coordinators", map[permissions.Screen]permissions.Grant{permissions.Programs: full, permissions.SecurityUsers: {}}, w.boss)
 	w.residentViewer, w.residentStaff = admin("resviewer", w.north), admin("resstaff", w.north)
 	createGroupWith(t, srv, root, "Resident Viewers", map[permissions.Screen]permissions.Grant{permissions.Residents: {}, permissions.ResidentProfile: {}}, w.residentViewer)
@@ -470,7 +478,7 @@ func TestResidentScreensGovernResidents(t *testing.T) {
 		{"Edit resets a resident's password", w.residentStaff, http.MethodPost, user(w.resident) + "/student-password", nil, "", ""},
 		{"View checks a transfer", w.residentViewer, http.MethodGet, verify, nil, residents, permissions.Edit},
 		{"Edit checks a transfer", w.residentStaff, http.MethodGet, verify, nil, "", ""},
-		{"no Residents grant transfers a resident", w.officeEditor, http.MethodPatch, "/api/users/resident-transfer", transfer, residents, permissions.Edit},
+		{"no Residents grant transfers a resident", w.editor, http.MethodPatch, "/api/users/resident-transfer", transfer, residents, permissions.Edit},
 		{"View deactivates a resident", w.residentViewer, http.MethodPost, user(toDeactivate) + "/deactivate", nil, residents, permissions.Delete},
 		{"Delete deactivates a resident", w.residentStaff, http.MethodPost, user(toDeactivate) + "/deactivate", nil, "", ""},
 		{"View bulk deactivates residents", w.residentViewer, http.MethodPost, "/api/users/bulk/deactivate", ids, residents, permissions.Delete},
@@ -518,19 +526,28 @@ func TestResidentScreensGovernResidents(t *testing.T) {
 }
 
 // An admin's groups don't put them out of reach: Edit and Delete on the
-// Admins screen manage an admin with more access than the caller. Giving or
-// taking away a group still needs its access.
-func TestAdminsWithMoreAccessAreInReach(t *testing.T) {
+// Admins screen change, deactivate and delete an admin with more access than
+// the caller. Their password can't be reset, though: the caller sees the
+// temporary password, so could sign in with that access. Giving or taking
+// away a group still needs its access.
+func TestAdminsWithMoreAccess(t *testing.T) {
 	w := seedAdminsWorld(t)
 	boss2 := createTestUser(t, w.srv, "bossadmin2", models.FacilityAdmin, w.north)
 	createGroupWith(t, w.srv, w.root, "Program Leads", map[permissions.Screen]permissions.Grant{permissions.Programs: {Add: true, Edit: true, Delete: true}}, boss2)
 	user := func(u *models.User) string { return "/api/users/" + strconv.Itoa(int(u.ID)) }
+	t.Run("their password isn't reset", func(t *testing.T) {
+		rec := w.send(t, w.editor, http.MethodPost, user(w.boss)+"/student-password", nil)
+		requireRefused(t, rec, "")
+		assert.Contains(t, rec.Body.String(), "access you don't have")
+	})
+	t.Run("a system admin resets it", func(t *testing.T) {
+		requirePassed(t, w.send(t, w.root, http.MethodPost, user(w.boss)+"/student-password", nil))
+	})
 	for _, rt := range []struct {
 		method, path string
 		body         any
 	}{
 		{http.MethodPatch, user(w.boss), map[string]any{"name_first": "Changed"}},
-		{http.MethodPost, user(w.boss) + "/student-password", nil},
 		{http.MethodPut, user(w.boss) + "/permission-groups", map[string]any{"group_ids": []uint{w.coordsGroup, w.editorsGroup}}},
 		{http.MethodPost, user(w.boss) + "/deactivate", nil},
 		{http.MethodDelete, user(boss2), nil},
@@ -542,12 +559,83 @@ func TestAdminsWithMoreAccessAreInReach(t *testing.T) {
 	t.Run("a group the caller doesn't hold stays", func(t *testing.T) {
 		requireRefused(t, w.send(t, w.editor, http.MethodPut, user(w.boss)+"/permission-groups", map[string]any{"group_ids": []uint{w.editorsGroup}}), "")
 	})
-	t.Run("bulk reset and delete include them", func(t *testing.T) {
+	t.Run("bulk reset skips them", func(t *testing.T) {
+		rec := w.send(t, w.editor, http.MethodPost, "/api/users/bulk/reset-password", map[string]any{"user_ids": []uint{w.boss.ID}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"reason":"not authorized to reset password for this user"`)
+	})
+	t.Run("bulk delete includes them", func(t *testing.T) {
+		rec := w.send(t, w.editor, http.MethodPost, "/api/users/bulk/delete", map[string]any{"user_ids": []uint{w.boss.ID}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), `"reason":"not authorized to`)
+	})
+}
+
+// requireCentralOfficeOnly checks the request was refused because the caller
+// isn't at Central Office.
+func requireCentralOfficeOnly(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "Only Central Office admins can use user management")
+}
+
+// User management belongs to Central Office: an admin at an institution
+// can't act on admin accounts, groups or screens, whatever their groups give.
+// They still manage residents and change their own name.
+func TestOnlyCentralOfficeManagesAdmins(t *testing.T) {
+	w := seedAdminsWorld(t)
+	full := permissions.Grant{Add: true, Edit: true, Delete: true}
+	manager := createTestUser(t, w.srv, "northmanager", models.FacilityAdmin, w.north)
+	createGroupWith(t, w.srv, w.root, "North Managers", map[permissions.Screen]permissions.Grant{
+		permissions.SecurityUsers: full, permissions.SecurityGroups: full,
+		permissions.SecurityGroupPermissions: full, permissions.SecurityScreens: full,
+		permissions.Residents: full, permissions.ResidentProfile: full,
+	}, manager)
+	user := func(u *models.User) string { return "/api/users/" + strconv.Itoa(int(u.ID)) }
+	group := "/api/permission-groups/" + strconv.Itoa(int(w.viewersGroup))
+	tests := []struct {
+		name         string
+		method, path string
+		body         any
+	}{
+		{"lists admins", http.MethodGet, "/api/users?role=facility_admin", nil},
+		{"views an admin", http.MethodGet, user(w.target), nil},
+		{"edits an admin", http.MethodPatch, user(w.target), map[string]any{"name_first": "Changed"}},
+		{"resets an admin's password", http.MethodPost, user(w.target) + "/student-password", nil},
+		{"deactivates an admin", http.MethodPost, user(w.target) + "/deactivate", nil},
+		{"deletes an admin", http.MethodDelete, user(w.target), nil},
+		{"reads an admin's account history", http.MethodGet, user(w.target) + "/account-history", nil},
+		{"reads an admin's notes", http.MethodGet, user(w.target) + "/notes", nil},
+		{"adds a note to an admin", http.MethodPost, user(w.target) + "/notes", map[string]string{"note": "Hi"}},
+		{"lists an admin's groups", http.MethodGet, user(w.target) + "/permission-groups", nil},
+		{"sets an admin's groups", http.MethodPut, user(w.target) + "/permission-groups", map[string]any{"group_ids": []uint{w.viewersGroup}}},
+		{"lists groups", http.MethodGet, "/api/permission-groups", nil},
+		{"adds a group", http.MethodPost, "/api/permission-groups", permissionGroupRequest{Name: "Mine"}},
+		{"views a group", http.MethodGet, group, nil},
+		{"lists a group's screens", http.MethodGet, group + "/screens", nil},
+		{"lists screens", http.MethodGet, "/api/permission-screens", nil},
+		{"renames a screen", http.MethodPatch, "/api/permission-screens/programs", map[string]any{"title": "Programs"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireCentralOfficeOnly(t, w.send(t, manager, tt.method, tt.path, tt.body))
+		})
+	}
+	t.Run("bulk reset and delete skip admins", func(t *testing.T) {
 		for _, path := range []string{"/api/users/bulk/reset-password", "/api/users/bulk/delete"} {
-			rec := w.send(t, w.editor, http.MethodPost, path, map[string]any{"user_ids": []uint{w.boss.ID}})
+			rec := w.send(t, manager, http.MethodPost, path, map[string]any{"user_ids": []uint{w.target.ID}})
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.NotContains(t, rec.Body.String(), `"reason":"not authorized to`, path)
+			assert.Contains(t, rec.Body.String(), `"reason":"not authorized to`, path)
 		}
+		_, err := w.srv.Db.GetUserByID(w.target.ID)
+		require.NoError(t, err, "not deleted")
+	})
+	t.Run("residents are still theirs", func(t *testing.T) {
+		requirePassed(t, w.send(t, manager, http.MethodPatch, user(w.resident), map[string]any{"name_first": "Changed", "doc_id": "R9"}))
+		requirePassed(t, w.send(t, manager, http.MethodPost, user(w.resident)+"/student-password", nil))
+	})
+	t.Run("so is their own name", func(t *testing.T) {
+		requirePassed(t, w.send(t, manager, http.MethodPatch, user(manager), map[string]any{"name_first": "Changed"}))
 	})
 }
 
@@ -598,42 +686,69 @@ func TestCreateAdmin(t *testing.T) {
 	}
 
 	t.Run("an institution's admin can't add admins, even with Add", func(t *testing.T) {
-		requireRefused(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), "")
+		requireRefused(t, w.send(t, w.northEditor, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), "")
 		notCreated(t)
 	})
 	t.Run("View can't add", func(t *testing.T) {
 		requireRefused(t, w.send(t, officeViewer, http.MethodPost, "/api/users", newAdmin(w.north, w.viewersGroup)), permissions.Add)
 	})
 	t.Run("a group is required", func(t *testing.T) {
-		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north))
+		rec := w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	})
 	t.Run("an unknown group is refused", func(t *testing.T) {
-		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north, 99999))
+		rec := w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, 99999))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		notCreated(t)
 	})
 	t.Run("a group with more access is refused", func(t *testing.T) {
-		requireRefused(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.north, w.coordsGroup)), "")
+		requireRefused(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.north, w.coordsGroup)), "")
 	})
 	t.Run("an A location's admin chooses the location, A included", func(t *testing.T) {
-		u := created(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.office, w.editorsGroup)))
+		u := created(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.office, w.editorsGroup)))
 		assert.Equal(t, w.office, u.FacilityID)
-		u = created(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(w.south, w.viewersGroup)))
+		u = created(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.office, w.viewersGroup)))
 		assert.Equal(t, models.FacilityAdmin, u.Role)
-		assert.Equal(t, w.south, u.FacilityID)
 		assert.Equal(t, []uint{w.viewersGroup}, memberOf(t, u))
 		requirePassed(t, w.send(t, u, http.MethodGet, "/api/users?role=facility_admin", nil))
+		u = created(t, w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(w.south, w.viewersGroup)))
+		assert.Equal(t, w.south, u.FacilityID)
 	})
 	t.Run("a location that doesn't exist is refused", func(t *testing.T) {
-		rec := w.send(t, w.officeEditor, http.MethodPost, "/api/users", newAdmin(99999, w.viewersGroup))
+		rec := w.send(t, w.editor, http.MethodPost, "/api/users", newAdmin(99999, w.viewersGroup))
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 		notCreated(t)
 	})
 	t.Run("no one adds a department admin", func(t *testing.T) {
 		body := newAdmin(w.north, w.viewersGroup)
 		body["user"].(map[string]any)["role"] = models.DepartmentAdmin
-		requireRefused(t, w.send(t, w.officeEditor, http.MethodPost, "/api/users", body), "")
+		requireRefused(t, w.send(t, w.editor, http.MethodPost, "/api/users", body), "")
 	})
+}
+
+// Adding an admin saves them and their groups together: if the groups can't
+// be saved, the admin isn't either, so adding them again works.
+func TestCreateUserInGroupsSavesBothOrNeither(t *testing.T) {
+	srv := newTestingServer()
+	north := createTestFacility(t, srv, "North")
+	root := createTestUser(t, srv, "groupmaker", models.SystemAdmin, north)
+	group := createGroupWith(t, srv, root, "Admin Viewers", map[permissions.Screen]permissions.Grant{permissions.SecurityUsers: {}})
+	newAdmin := func() *models.User {
+		return &models.User{Username: "newadmin", NameFirst: "New", NameLast: "Admin", Role: models.FacilityAdmin, FacilityID: north}
+	}
+
+	err := srv.Db.CreateUserInGroups(newAdmin(), root.ID, []uint{group, 99999})
+	require.Error(t, err)
+	_, err = srv.Db.GetUserByUsername("newadmin")
+	require.Error(t, err, "not created")
+
+	admin := newAdmin()
+	require.NoError(t, srv.Db.CreateUserInGroups(admin, root.ID, []uint{group}))
+	groups, err := srv.Db.UserPermissionGroups(admin.ID)
+	require.NoError(t, err)
+	for _, g := range groups {
+		assert.Equal(t, g.ID == group, g.Member, g.Name)
+	}
 }
 
 // Only an admin who sees every facility moves another admin. No one moves
@@ -649,13 +764,14 @@ func TestAdminLocationOnEdit(t *testing.T) {
 		code     int
 		want     uint
 	}{
-		{"an institution's admin can't move an admin", w.editor, w.target, w.south, http.StatusOK, w.north},
-		{"an A location's admin moves an admin", w.officeEditor, w.target, w.south, http.StatusOK, w.south},
-		{"an A location's admin moves an admin to an A location", w.officeEditor, w.target2, w.office, http.StatusOK, w.office},
-		{"an A location's admin can't move themselves", w.officeEditor, w.officeEditor, w.north, http.StatusOK, w.office},
-		{"a system admin can't move themselves", w.root, w.root, w.south, http.StatusOK, w.north},
+		{"an institution's admin can't move an admin", w.northEditor, w.target, w.south, http.StatusForbidden, w.north},
+		{"an A location's admin moves an admin", w.editor, w.target, w.south, http.StatusOK, w.south},
+		{"an A location's admin moves an admin to an A location", w.editor, w.target2, w.office, http.StatusOK, w.office},
+		{"an A location's admin can't move themselves", w.editor, w.editor, w.north, http.StatusForbidden, w.office},
+		{"an admin saves their own location unchanged", w.editor, w.editor, w.office, http.StatusOK, w.office},
+		{"a system admin can't move themselves", w.root, w.root, w.south, http.StatusForbidden, w.north},
 		{"a resident moves only by transfer", w.root, w.resident, w.south, http.StatusOK, w.north},
-		{"a location that doesn't exist is refused", w.officeEditor, w.target, 99999, http.StatusBadRequest, w.south},
+		{"a location that doesn't exist is refused", w.editor, w.target, 99999, http.StatusBadRequest, w.south},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -688,6 +804,7 @@ func TestSetAdminGroups(t *testing.T) {
 		want   int
 	}{
 		{"View can't", w.viewer, w.target, set(w.viewersGroup), http.StatusForbidden},
+		{"an institution's admin can't, even with Edit", w.northEditor, w.target, set(w.viewersGroup, w.editorsGroup), http.StatusForbidden},
 		{"Edit gives a group it holds", w.editor, w.target, set(w.viewersGroup, w.editorsGroup), http.StatusOK},
 		{"Edit can't give a group with more", w.editor, w.target, set(w.viewersGroup, w.coordsGroup), http.StatusForbidden},
 		{"no one changes their own", w.editor, w.editor, set(w.editorsGroup, w.viewersGroup), http.StatusForbidden},
@@ -759,12 +876,35 @@ func TestAdminsScreenShowsWhatCallerCanChange(t *testing.T) {
 		assert.Equal(t, []models.GroupName{{ID: w.coordsGroup, Name: "Coordinators"}}, got[w.boss.ID])
 		assert.Equal(t, []models.GroupName{}, got[w.none.ID], "no groups is an empty list")
 	})
+
+	resettable := func(t *testing.T, by *models.User) map[uint]bool {
+		t.Helper()
+		var body struct {
+			Data []struct {
+				ID       uint `json:"id"`
+				CanReset bool `json:"can_reset"`
+			} `json:"data"`
+		}
+		decode(t, w.send(t, by, http.MethodGet, "/api/users?per_page=100&role=facility_admin", nil), &body)
+		got := map[uint]bool{}
+		for _, u := range body.Data {
+			got[u.ID] = u.CanReset
+		}
+		return map[uint]bool{w.target.ID: got[w.target.ID], w.boss.ID: got[w.boss.ID], w.none.ID: got[w.none.ID]}
+	}
+	t.Run("whose password an admin can reset", func(t *testing.T) {
+		assert.Equal(t, map[uint]bool{w.target.ID: true, w.boss.ID: false, w.none.ID: true}, resettable(t, w.editor))
+	})
+	t.Run("a system admin can reset every admin's password", func(t *testing.T) {
+		assert.Equal(t, map[uint]bool{w.target.ID: true, w.boss.ID: true, w.none.ID: true}, resettable(t, w.root))
+	})
 }
 
 // A new database starts with SuperAdmin at Central Office, an A location.
-// SuperAdmin's first password set, the database's first, takes Central
-// Office's timezone from their browser; later ones, and everyone else's,
-// leave every location alone.
+// SuperAdmin's first login, the database's first password set, takes Central
+// Office's timezone from their browser; later ones, a password change that
+// isn't a first login, a change that fails, and everyone else's leave every
+// location alone.
 func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 	srv := newTestingServer()
 	fakeKratos(t, srv, http.StatusCreated)
@@ -782,13 +922,17 @@ func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 	northSysAdmin := createTestUser(t, srv, "northsysadmin", models.SystemAdmin, north)
 	require.NoError(t, srv.Db.Model(northSysAdmin).Update("kratos_id", "kratos-3").Error)
 
-	setPassword := func(t *testing.T, user *models.User, timezone string) *httptest.ResponseRecorder {
+	changePassword := func(t *testing.T, user *models.User, timezone string, firstLogin bool) *httptest.ResponseRecorder {
 		t.Helper()
 		body := fmt.Sprintf(`{"password":"ChangeMe1","confirm":"ChangeMe1","timezone":%q}`, timezone)
-		claims := Claims{UserID: user.ID, Role: user.Role, FacilityID: user.FacilityID}
+		claims := Claims{UserID: user.ID, Role: user.Role, FacilityID: user.FacilityID, PasswordReset: firstLogin}
 		rec := httptest.NewRecorder()
 		srv.Mux.ServeHTTP(rec, featureControlRequest(t, http.MethodPost, "/api/reset-password", body, claims))
 		return rec
+	}
+	setPassword := func(t *testing.T, user *models.User, timezone string) *httptest.ResponseRecorder {
+		t.Helper()
+		return changePassword(t, user, timezone, true)
 	}
 	timezone := func(t *testing.T, id uint) string {
 		t.Helper()
@@ -800,6 +944,27 @@ func TestFirstLoginSetsCentralOfficeTimezone(t *testing.T) {
 	t.Run("an unknown timezone is refused", func(t *testing.T) {
 		rec := setPassword(t, root, "Mars/Olympus")
 		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, office.ID))
+	})
+	t.Run("a password change that isn't a first login leaves it alone", func(t *testing.T) {
+		rec := changePassword(t, root, "America/New_York", false)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, "America/Chicago", timezone(t, office.ID))
+		// So the first login below is still the database's first password set.
+		require.NoError(t, srv.Db.Where("action = ?", models.SetPassword).Delete(&models.UserAccountHistory{}).Error)
+	})
+	t.Run("a first login whose password change fails leaves it alone", func(t *testing.T) {
+		failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer failing.Close()
+		working := srv.OryClient
+		cfg := ory.NewConfiguration()
+		cfg.Servers = ory.ServerConfigurations{{URL: failing.URL}}
+		srv.OryClient = ory.NewAPIClient(cfg)
+		defer func() { srv.OryClient = working }()
+		rec := setPassword(t, root, "America/Anchorage")
+		require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
 		require.Equal(t, "America/Chicago", timezone(t, office.ID))
 	})
 	t.Run("SuperAdmin's first password sets Central Office's timezone", func(t *testing.T) {

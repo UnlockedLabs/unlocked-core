@@ -48,6 +48,13 @@ func newPermissionDeniedError(s permissions.Screen, a permissions.Action) servic
 	return svcErr
 }
 
+// newCentralOfficeOnlyError refuses user management to an admin at an
+// institution: admins, their groups and screens are managed only by admins at
+// an Admin location and system admins, whatever their groups give.
+func newCentralOfficeOnlyError() serviceError {
+	return NewServiceError(errors.New("user management needs an Admin location"), http.StatusForbidden, "Only Central Office admins can use user management")
+}
+
 func newBadRequestServiceError(err error, msg string) serviceError { //default is BadRequest
 	return NewServiceError(err, http.StatusBadRequest, msg)
 }

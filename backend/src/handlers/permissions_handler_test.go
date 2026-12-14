@@ -510,10 +510,15 @@ func TestUpdateUserKeepsAccess(t *testing.T) {
 			other := createTestFacility(t, w.srv, "Permissions South")
 			victim := createTestUser(t, w.srv, "permvictim", models.SystemAdmin, other)
 			by, target := tt.users(w)
+			// No one moves themselves; TestAdminLocationOnEdit covers that.
+			facility := other
+			if by == target {
+				facility = target.FacilityID
+			}
 			rec := w.call(t, by, http.MethodPatch, fmt.Sprintf("/api/users/%d", target.ID), map[string]any{
 				"name_first": "Changed", "role": models.SystemAdmin, "id": victim.ID, "doc_id": "R1",
 				"kratos_id": "someone-elses-login", "deactivated_at": "2026-01-01T00:00:00Z",
-				"facility_id": other,
+				"facility_id": facility,
 			})
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -582,12 +587,12 @@ func TestUpdateUserAboveRole(t *testing.T) {
 func TestSecurityScreensGiveOnlyHeldAccess(t *testing.T) {
 	w := seedAdminsWorld(t)
 	full := permissions.Grant{Add: true, Edit: true, Delete: true}
-	keeper := createTestUser(t, w.srv, "groupkeeper", models.FacilityAdmin, w.north)
+	keeper := createTestUser(t, w.srv, "groupkeeper", models.FacilityAdmin, w.office)
 	createGroupWith(t, w.srv, w.root, "Group Keepers", map[permissions.Screen]permissions.Grant{
 		permissions.SecurityGroups: full, permissions.SecurityGroupPermissions: full,
 		permissions.SecurityScreens: full, permissions.Programs: {},
 	}, keeper)
-	gridKeeper := createTestUser(t, w.srv, "gridkeeper", models.FacilityAdmin, w.north)
+	gridKeeper := createTestUser(t, w.srv, "gridkeeper", models.FacilityAdmin, w.office)
 	createGroupWith(t, w.srv, w.root, "Grid Keepers", map[permissions.Screen]permissions.Grant{
 		permissions.SecurityGroupPermissions: {Add: true},
 	}, gridKeeper)
