@@ -22,8 +22,11 @@ Programs gets the user's claims from core on every request, so changes take effe
 - Every facility is a location: an **institution** (`I`) or an **Admin location** (`A`). Central Office is the only Admin location. Every facility added is an institution, and the type can't be changed in the app.
 - Admins at an Admin location, and system admins, see every facility. An institution's admins see only their own.
 - Residents, programs and classes belong to institutions only.
-- Only admins at an Admin location, and system admins, add admins. They need **Add** on Admins and must choose at least one group. Institution admins don't get the Admins link or its pages.
-- No one can give or take away a group with permissions they don't hold themselves, or change their own groups. Every admin keeps at least one group.
+- User management belongs to admins at an Admin location and system admins. Only they list, add, edit, reset, deactivate or delete admins, or use User Groups, Group Permissions and Screens. The server refuses everyone else with a 403, whatever their groups give. Institution admins don't get the Admins link or its pages, and still manage their own residents.
+- Adding an admin needs **Add** on Admins and at least one group.
+- **Edit** on Admins changes any admin within reach, and **Delete** deactivates and deletes them, even an admin with more access.
+- **A password reset needs every permission the admin has.** The admin resetting sees the temporary password, so a reset would let them sign in with that admin's access. Admins with more access than the caller have no Reset button, and the server refuses it. System admins can reset anyone they manage.
+- No one can give or take away a group with permissions they don't hold themselves, or change their own groups or location. Every admin keeps at least one group.
 
 ## Decide if you need a new screen
 
