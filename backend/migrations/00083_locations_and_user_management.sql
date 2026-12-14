@@ -194,6 +194,21 @@ SET role = CASE WHEN role = 'facility_admin' THEN 'department_admin' ELSE role E
     updated_at = now()
 WHERE facility_id IN (SELECT id FROM public.facilities WHERE location_type = 'A');
 
+-- Knowledge Center content an admin at Central Office featured is featured
+-- there, and those rows would stop Central Office being deleted. No resident
+-- is at Central Office, so none of it reached anyone. The table is in Open
+-- Content's schema, or in public before Open Content's migrations run.
+DO $$
+BEGIN
+    IF to_regclass('open_content.open_content_favorites') IS NOT NULL THEN
+        DELETE FROM open_content.open_content_favorites
+        WHERE facility_id IN (SELECT id FROM public.facilities WHERE location_type = 'A');
+    ELSIF to_regclass('public.open_content_favorites') IS NOT NULL THEN
+        DELETE FROM public.open_content_favorites
+        WHERE facility_id IN (SELECT id FROM public.facilities WHERE location_type = 'A');
+    END IF;
+END $$;
+
 DELETE FROM public.facilities WHERE location_type = 'A';
 
 ALTER TABLE public.facilities DROP COLUMN location_type;
