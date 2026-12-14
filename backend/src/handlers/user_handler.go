@@ -922,6 +922,11 @@ func (srv *Server) handleResidentTransfer(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
+	// An admin's location is changed on the Admins screen, which checks who
+	// may change it.
+	if user.Role != models.Student {
+		return newBadRequestServiceError(errors.New("user is not a resident"), "Only residents can be transferred")
+	}
 	if user.DeactivatedAt != nil {
 		return newBadRequestServiceError(errors.New("cannot transfer deactivated user"), "User is deactivated")
 	}
