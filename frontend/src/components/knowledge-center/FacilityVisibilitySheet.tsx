@@ -24,16 +24,20 @@ export interface ManagedContent {
 
 interface FacilityVisibilitySheetProps {
     content: ManagedContent | null;
+    // Shows where the content is visible without letting it change.
+    readOnly: boolean;
     onClose: () => void;
     onChanged: () => void;
 }
 
 function FacilityRow({
     row,
-    onToggle
+    onToggle,
+    readOnly
 }: {
     row: ContentFacilityVisibility;
     onToggle: (facilityId: number, visible: boolean) => void;
+    readOnly: boolean;
 }) {
     return (
         <div className="flex items-center justify-between py-2">
@@ -47,6 +51,7 @@ function FacilityRow({
                     onCheckedChange={(checked) =>
                         onToggle(row.facility_id, checked)
                     }
+                    disabled={readOnly}
                     aria-label={`Visibility for ${row.facility_name}`}
                     className="data-[state=checked]:bg-brand"
                 />
@@ -57,6 +62,7 @@ function FacilityRow({
 
 export default function FacilityVisibilitySheet({
     content,
+    readOnly,
     onClose,
     onChanged
 }: FacilityVisibilitySheetProps) {
@@ -121,34 +127,36 @@ export default function FacilityVisibilitySheet({
                         indicatorClassName="bg-brand"
                     />
                 </div>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() =>
-                            void setVisibility(
-                                rows.map((r) => r.facility_id),
-                                true
-                            )
-                        }
-                    >
-                        Show at all
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() =>
-                            void setVisibility(
-                                rows.map((r) => r.facility_id),
-                                false
-                            )
-                        }
-                    >
-                        Hide at all
-                    </Button>
-                </div>
+                {!readOnly && (
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() =>
+                                void setVisibility(
+                                    rows.map((r) => r.facility_id),
+                                    true
+                                )
+                            }
+                        >
+                            Show at all
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() =>
+                                void setVisibility(
+                                    rows.map((r) => r.facility_id),
+                                    false
+                                )
+                            }
+                        >
+                            Hide at all
+                        </Button>
+                    </div>
+                )}
                 <Input
                     placeholder="Filter facilities..."
                     aria-label="Filter facilities"
@@ -169,6 +177,7 @@ export default function FacilityVisibilitySheet({
                                                 key={row.facility_id}
                                                 row={row}
                                                 onToggle={handleToggle}
+                                                readOnly={readOnly}
                                             />
                                         ))}
                                     </div>
@@ -178,7 +187,9 @@ export default function FacilityVisibilitySheet({
                 </div>
                 <SheetFooter className="flex-row items-center justify-between p-0">
                     <span className="text-xs text-muted-foreground">
-                        Changes are saved automatically
+                        {readOnly
+                            ? 'You can view these settings but not change them'
+                            : 'Changes are saved automatically'}
                     </span>
                     <Button variant="brand" size="sm" onClick={onClose}>
                         Done

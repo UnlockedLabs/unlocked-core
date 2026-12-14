@@ -71,6 +71,9 @@ type (
 		PermissionGroup
 		ScreenCount int `json:"screen_count"`
 		MemberCount int `json:"member_count"`
+		// CanGive is whether the caller holds all the group allows, so may
+		// put admins in it.
+		CanGive bool `json:"can_give" gorm:"-"`
 	}
 
 	// GroupScreenRow is one screen in a group, as the group's screen grid
@@ -90,6 +93,15 @@ type (
 		Name        string  `json:"name"`
 		Description *string `json:"description"`
 		Member      bool    `json:"member"`
+		// CanGive is whether the caller holds all the group allows, so may
+		// add or remove it.
+		CanGive bool `json:"can_give" gorm:"-"`
+	}
+
+	// GroupName is a group's id and name, for listing a user's groups.
+	GroupName struct {
+		ID   uint   `json:"id"`
+		Name string `json:"name"`
 	}
 
 	// PermissionChange names what a PermissionChangeLog row records.
@@ -132,4 +144,15 @@ func EffectivePermissions(rows []PermissionGroupScreen) map[permissions.Screen]p
 		effective[row.ScreenName] = g
 	}
 	return effective
+}
+
+// HoldsAll reports whether have allows everything want does, screen by screen.
+func HoldsAll(have, want map[permissions.Screen]permissions.Grant) bool {
+	for screen, w := range want {
+		h, ok := have[screen]
+		if !ok || (w.Add && !h.Add) || (w.Edit && !h.Edit) || (w.Delete && !h.Delete) {
+			return false
+		}
+	}
+	return true
 }

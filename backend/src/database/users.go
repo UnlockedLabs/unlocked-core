@@ -127,7 +127,7 @@ func (db *DB) GetUserByDocIDAndID(ctx context.Context, docID string, userID int)
 
 func (db *DB) GetUsersByIDs(ctx context.Context, userIDs []uint, facID uint, roles ...models.UserRole) ([]models.User, error) {
 	users := make([]models.User, 0, len(userIDs))
-	tx := db.WithContext(ctx).Where("id IN ?", userIDs)
+	tx := db.WithContext(ctx).Preload("Facility").Where("id IN ?", userIDs)
 	if len(roles) > 0 {
 		tx = tx.Where("role IN ?", roles)
 	}
@@ -193,14 +193,6 @@ func fuzzySearchUsers(tx *gorm.DB, ctx *models.QueryContext) *gorm.DB {
 	return tx
 }
 
-func (db *DB) GetUserRoleByID(ctx context.Context, id string) (models.UserRole, error) {
-	var role string
-	if err := db.WithContext(ctx).Model(&models.User{}).Select("role").Where("id = ?", id).First(&role).Error; err != nil {
-		return "", newNotFoundDBError(err, "users")
-	}
-	return models.UserRole(role), nil
-}
-
 func (db *DB) GetUserByID(id uint) (*models.User, error) {
 	user := models.User{}
 	if err := db.Preload("Facility").Preload("LoginMetrics").First(&user, id).Error; err != nil {
@@ -227,6 +219,18 @@ func (db *DB) CreateUser(user *models.User) error {
 		return newCreateDBError(error, "users")
 	}
 	return nil
+}
+
+// CreateUserInGroups creates user and makes them a member of these groups in
+// one transaction, so a failed group save leaves no user behind.
+func (db *DB) CreateUserInGroups(user *models.User, adminID uint, groupIDs []uint) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		txDB := NewDB(tx)
+		if err := txDB.CreateUser(user); err != nil {
+			return err
+		}
+		return txDB.SetUserPermissionGroups(adminID, user.ID, groupIDs)
+	})
 }
 
 func (db *DB) DeleteUser(id int) error {
@@ -527,7 +531,7 @@ func bucketLoginsByDay(activities []models.LoginActivity) []models.DailyLoginCou
 
 func (db *DB) GetFacilityEngagementComparison(args *models.QueryContext, start, end *time.Time) ([]models.FacilityEngagement, error) {
 	facilities := make([]models.Facility, 0)
-	if err := db.WithContext(args.Ctx).Order("name ASC").Find(&facilities).Error; err != nil {
+	if err := db.WithContext(args.Ctx).Where("location_type = ?", models.Institution).Order("name ASC").Find(&facilities).Error; err != nil {
 		return nil, newGetRecordsDBError(err, "facilities")
 	}
 
@@ -655,6 +659,15 @@ func (db *DB) IncrementUserFAQClick(args *models.QueryContext, question string) 
 		return newUpdateDBError(err, "faq_click_metrics")
 	}
 	return nil
+}
+
+// AnyAccountHistory is whether any user's account history has this action.
+func (db *DB) AnyAccountHistory(action models.ActivityHistoryAction) (bool, error) {
+	var count int64
+	if err := db.Model(&models.UserAccountHistory{}).Where("action = ?", action).Count(&count).Error; err != nil {
+		return false, newGetRecordsDBError(err, "user_account_history")
+	}
+	return count > 0, nil
 }
 
 func (db *DB) InsertUserAccountHistoryAction(ctx context.Context, accountHistory *models.UserAccountHistory) error {

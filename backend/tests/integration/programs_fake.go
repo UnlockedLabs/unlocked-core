@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -35,6 +36,9 @@ type fakePrograms struct {
 	// ended and withdrawn are the enrollment changes core asked for, in order.
 	ended     []endedForTransfer
 	withdrawn []uint
+	// classMetricsAsked is the facility of each ClassMetrics call: its id, or
+	// "all".
+	classMetricsAsked []string
 }
 
 // endedForTransfer is one EndEnrollmentsForTransfer call.
@@ -71,6 +75,20 @@ func (f *fakePrograms) changes() ([]endedForTransfer, []uint) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]endedForTransfer{}, f.ended...), append([]uint{}, f.withdrawn...)
+}
+
+func (f *fakePrograms) classMetricsFacilities() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.classMetricsAsked...)
+}
+
+// facilityName is how the fakes record a facility they were asked about.
+func facilityName(facilityID *uint) string {
+	if facilityID == nil {
+		return "all"
+	}
+	return strconv.FormatUint(uint64(*facilityID), 10)
 }
 
 func (f *fakePrograms) EnrolledUserIDs(_ context.Context, classID uint) ([]uint, error) {
@@ -174,9 +192,10 @@ func (f *fakePrograms) EnrollmentByProgramType(context.Context, *uint) ([]progra
 	return orEmpty(f.enrollmentByType), nil
 }
 
-func (f *fakePrograms) ClassMetrics(context.Context, *uint) (programsapi.ClassDashboardMetrics, error) {
+func (f *fakePrograms) ClassMetrics(_ context.Context, facilityID *uint) (programsapi.ClassDashboardMetrics, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.classMetricsAsked = append(f.classMetricsAsked, facilityName(facilityID))
 	return f.classMetrics, nil
 }
 

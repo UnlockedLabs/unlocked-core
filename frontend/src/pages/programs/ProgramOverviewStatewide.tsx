@@ -138,6 +138,11 @@ interface FacilityStat {
 
 export default function ProgramOverviewStatewide() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const canEditProgram =
+        !!user && hasPermission(user, { screen: 'programs', action: 'edit' });
+    const canDeleteProgram =
+        !!user && hasPermission(user, { screen: 'programs', action: 'delete' });
     const { program_id } = useParams<{ program_id: string }>();
     const [expandedFacilities, setExpandedFacilities] = useState<
         Record<number, boolean>
@@ -153,10 +158,9 @@ export default function ProgramOverviewStatewide() {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showCostDialog, setShowCostDialog] = useState(false);
-    const { user } = useAuth();
     const canAddCost =
         user !== undefined &&
-        hasPermission(user, { screen: 'programs', action: 'add' });
+        hasPermission(user, { screen: 'program_costs', action: 'add' });
     const [archiveCheckLoading, setArchiveCheckLoading] = useState(false);
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
@@ -572,28 +576,36 @@ export default function ProgramOverviewStatewide() {
                         </div>
                     </div>
                     <div className="flex gap-2">
-                        {!isCanvasProgram && programStatus === 'Available' && (
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    void handleProgramStatusChange('Inactive');
-                                }}
-                                className="gap-2 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
-                            >
-                                Mark as Inactive
-                            </Button>
-                        )}
-                        {!isCanvasProgram && programStatus === 'Inactive' && (
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    void handleProgramStatusChange('Available');
-                                }}
-                                className="gap-2 bg-brand hover:bg-brand-dark text-white border-brand focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
-                            >
-                                Mark as Available
-                            </Button>
-                        )}
+                        {!isCanvasProgram &&
+                            canEditProgram &&
+                            programStatus === 'Available' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => {
+                                        void handleProgramStatusChange(
+                                            'Inactive'
+                                        );
+                                    }}
+                                    className="gap-2 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                >
+                                    Mark as Inactive
+                                </Button>
+                            )}
+                        {!isCanvasProgram &&
+                            canEditProgram &&
+                            programStatus === 'Inactive' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => {
+                                        void handleProgramStatusChange(
+                                            'Available'
+                                        );
+                                    }}
+                                    className="gap-2 bg-brand hover:bg-brand-dark text-white border-brand focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                >
+                                    Mark as Available
+                                </Button>
+                            )}
                         {!isCanvasProgram && programStatus === 'Archived' && (
                             <Badge
                                 variant="outline"
@@ -602,7 +614,7 @@ export default function ProgramOverviewStatewide() {
                                 Archived
                             </Badge>
                         )}
-                        {!isCanvasProgram && (
+                        {!isCanvasProgram && canEditProgram && (
                             <Button
                                 variant="outline"
                                 onClick={() => setShowEditDialog(true)}
@@ -626,77 +638,85 @@ export default function ProgramOverviewStatewide() {
                                 Add Cost
                             </Button>
                         )}
-                        {!isCanvasProgram && (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-9 w-9 p-0 hover:bg-gray-100 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                        {!isCanvasProgram &&
+                            (canEditProgram || canDeleteProgram) && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-9 w-9 p-0 hover:bg-gray-100 focus-visible:border-[#b3b3b3] focus-visible:ring-[3px] focus-visible:ring-[#b3b3b3]/50 focus-visible:ring-offset-0"
+                                        >
+                                            <MoreVertical className="size-5" />
+                                            <span className="sr-only">
+                                                Open menu
+                                            </span>
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                        align="end"
+                                        className="w-48 p-1"
                                     >
-                                        <MoreVertical className="size-5" />
-                                        <span className="sr-only">
-                                            Open menu
-                                        </span>
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                    align="end"
-                                    className="w-48 p-1"
-                                >
-                                    {programStatus === 'Archived' ? (
-                                        <>
-                                            <DropdownMenuItem
-                                                onClick={() =>
-                                                    setShowReactivateDialog(
-                                                        true
-                                                    )
-                                                }
-                                            >
-                                                Reactivate Program
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                        </>
-                                    ) : (
-                                        <>
-                                            <DropdownMenuItem
-                                                onClick={() =>
-                                                    void handleArchiveCheck()
-                                                }
-                                                disabled={archiveCheckLoading}
-                                                className="text-orange-600"
-                                            >
-                                                Archive Program
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                        </>
-                                    )}
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <div>
+                                        {canEditProgram &&
+                                            (programStatus === 'Archived' ? (
                                                 <DropdownMenuItem
                                                     onClick={() =>
-                                                        setShowDeleteDialog(
+                                                        setShowReactivateDialog(
                                                             true
                                                         )
                                                     }
-                                                    disabled={!canDelete}
-                                                    className="text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
                                                 >
-                                                    <Trash2 className="size-4" />
-                                                    Delete Program
+                                                    Reactivate Program
                                                 </DropdownMenuItem>
-                                            </div>
-                                        </TooltipTrigger>
-                                        {!canDelete && deleteBlockerReason && (
-                                            <TooltipContent side="left">
-                                                {deleteBlockerReason}
-                                            </TooltipContent>
+                                            ) : (
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        void handleArchiveCheck()
+                                                    }
+                                                    disabled={
+                                                        archiveCheckLoading
+                                                    }
+                                                    className="text-orange-600"
+                                                >
+                                                    Archive Program
+                                                </DropdownMenuItem>
+                                            ))}
+                                        {canEditProgram && canDeleteProgram && (
+                                            <DropdownMenuSeparator />
                                         )}
-                                    </Tooltip>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        )}
+                                        {canDeleteProgram && (
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <div>
+                                                        <DropdownMenuItem
+                                                            onClick={() =>
+                                                                setShowDeleteDialog(
+                                                                    true
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                !canDelete
+                                                            }
+                                                            className="text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                            Delete Program
+                                                        </DropdownMenuItem>
+                                                    </div>
+                                                </TooltipTrigger>
+                                                {!canDelete &&
+                                                    deleteBlockerReason && (
+                                                        <TooltipContent side="left">
+                                                            {
+                                                                deleteBlockerReason
+                                                            }
+                                                        </TooltipContent>
+                                                    )}
+                                            </Tooltip>
+                                        )}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
                     </div>
                 </div>
 

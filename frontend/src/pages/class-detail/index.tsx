@@ -26,6 +26,7 @@ import {
     BreadcrumbItem,
     deniedMessage,
     externalSourceLabel,
+    PermissionAction,
     ScreenName
 } from '@/types';
 import { ClassHeader, StatCards } from './ClassHeader';
@@ -99,6 +100,13 @@ export default function ClassDetailPage() {
         user !== undefined && hasPermission(user, { screen, action: 'view' });
     const canViewEnrollments = canView('program_enrollments');
     const canViewAttendance = canView('program_attendance');
+    const can = (screen: ScreenName, action: PermissionAction) =>
+        user !== undefined && hasPermission(user, { screen, action });
+    const canEditClass = can('program_classes', 'edit');
+    const canDeleteClass = can('program_classes', 'delete');
+    // Recording attendance needs Add; changing what's recorded needs Edit.
+    const canTakeAttendance =
+        can('program_attendance', 'add') || can('program_attendance', 'edit');
     const navigate = useNavigate();
     const { mutate: globalMutate } = useSWRConfig();
     const [showAttendanceModal, setShowAttendanceModal] = useState(false);
@@ -205,64 +213,74 @@ export default function ClassDetailPage() {
                         </div>
                         {!isCanvasClass && (
                             <div className="flex gap-2 flex-wrap lg:ml-6 shrink-0">
-                                <Button
-                                    variant="outline"
-                                    className="border-gray-300"
-                                    onClick={() => {
-                                        editModalVersion.current++;
-                                        setShowEditModal(true);
-                                    }}
-                                >
-                                    <Edit className="size-4 mr-2" />
-                                    Edit Class
-                                </Button>
-                                {cls.status === SelectedClassStatus.Active && (
+                                {canEditClass && (
                                     <Button
-                                        onClick={() =>
-                                            setShowAttendanceModal(true)
-                                        }
-                                        className="bg-brand-gold hover:bg-brand-gold-dark text-brand-dark"
+                                        variant="outline"
+                                        className="border-gray-300"
+                                        onClick={() => {
+                                            editModalVersion.current++;
+                                            setShowEditModal(true);
+                                        }}
                                     >
-                                        Take Attendance
+                                        <Edit className="size-4 mr-2" />
+                                        Edit Class
                                     </Button>
                                 )}
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-gray-100 h-9 w-9 p-0 border border-gray-300">
-                                        <MoreVertical className="size-4" />
-                                        <span className="sr-only">
-                                            More options
-                                        </span>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                        align="end"
-                                        className="z-100"
-                                    >
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <div>
-                                                    <DropdownMenuItem
-                                                        variant="destructive"
-                                                        onClick={() =>
-                                                            setShowDeleteModal(
-                                                                true
-                                                            )
-                                                        }
-                                                        disabled={!canDelete}
-                                                    >
-                                                        <Trash2 className="size-4 mr-2" />
-                                                        Delete Class
-                                                    </DropdownMenuItem>
-                                                </div>
-                                            </TooltipTrigger>
-                                            {isDeleteCheckReady &&
-                                                !canDelete && (
-                                                    <TooltipContent side="left">
-                                                        {deleteBlockerReason}
-                                                    </TooltipContent>
-                                                )}
-                                        </Tooltip>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                {canTakeAttendance &&
+                                    cls.status ===
+                                        SelectedClassStatus.Active && (
+                                        <Button
+                                            onClick={() =>
+                                                setShowAttendanceModal(true)
+                                            }
+                                            className="bg-brand-gold hover:bg-brand-gold-dark text-brand-dark"
+                                        >
+                                            Take Attendance
+                                        </Button>
+                                    )}
+                                {canDeleteClass && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-gray-100 h-9 w-9 p-0 border border-gray-300">
+                                            <MoreVertical className="size-4" />
+                                            <span className="sr-only">
+                                                More options
+                                            </span>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            className="z-100"
+                                        >
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <div>
+                                                        <DropdownMenuItem
+                                                            variant="destructive"
+                                                            onClick={() =>
+                                                                setShowDeleteModal(
+                                                                    true
+                                                                )
+                                                            }
+                                                            disabled={
+                                                                !canDelete
+                                                            }
+                                                        >
+                                                            <Trash2 className="size-4 mr-2" />
+                                                            Delete Class
+                                                        </DropdownMenuItem>
+                                                    </div>
+                                                </TooltipTrigger>
+                                                {isDeleteCheckReady &&
+                                                    !canDelete && (
+                                                        <TooltipContent side="left">
+                                                            {
+                                                                deleteBlockerReason
+                                                            }
+                                                        </TooltipContent>
+                                                    )}
+                                            </Tooltip>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
                             </div>
                         )}
                     </div>

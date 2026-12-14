@@ -2,7 +2,7 @@
 
 ## How it works
 
-**A screen protects something only when the code checks it.** Adding a row to the database isn't enough. The screen's name is hardcoded, like `roles` in MOCIS, so admins can change who has access but not what the code protects. Add Screen only lists names from contracts that haven't been added yet.
+**A screen protects something only when the code checks it.** Adding a row to the database isn't enough. The screen's name is hardcoded, so admins can change who has access but not what the code protects. Add Screen only lists names from contracts that haven't been added yet.
 
 ![How a request is checked](architecture/07-permission-check-flow.png)
 
@@ -16,6 +16,39 @@ Programs gets the user's claims from core on every request, so changes take effe
 | Messages            | `unlocked-core`: `frontend/src/types/permissions.ts`, `frontend/src/routes/`, `frontend/src/auth/RouteGuard.tsx` | Shows Not Authorized, notices and error messages                                |
 
 `Claims.Can` returns true when the screen's switch is off, or when the user is a system admin or resident. **Because residents always pass, it can't protect one resident's information from another.** Check that separately.
+
+## Locations and admins
+
+- Every facility is a location: an **institution** (`I`) or an **Admin location** (`A`). Central Office is the only Admin location. Every facility added is an institution, and the type can't be changed in the app.
+- Admins at an Admin location, and system admins, see every facility. An institution's admins see only their own.
+- Residents, programs and classes belong to institutions only.
+- User management belongs to admins at an Admin location and system admins. Only they list, add, edit, reset, deactivate or delete admins, or use User Groups, Group Permissions and Screens. The server refuses everyone else with a 403, whatever their groups give. Institution admins don't get the Admins link or its pages, and still manage their own residents.
+- Adding an admin needs **Add** on Admins and at least one group.
+- **Edit** on Admins changes any admin within reach, and **Delete** deactivates and deletes them, even an admin with more access.
+- **A password reset needs every permission the admin has.** The admin resetting sees the temporary password, so a reset would let them sign in with that admin's access. Admins with more access than the caller have no Reset button, and the server refuses it. System admins can reset anyone they manage.
+- No one can give or take away a group with permissions they don't hold themselves, or change their own groups or location. Every admin keeps at least one group.
+
+Three groups come ready-made: **Program Coordinators** (the program screens, Program Costs, Program Insights and Admins), **Central Office Super Users** (every screen) and **Institution Super Users** (every screen but the four user management ones).
+
+### Where user management is checked
+
+| Rule                                         | Where                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Central Office and system admins only        | `centralOfficeOnly` in `server.go` wraps every route in `registerPermissionRoutes`; `checkManageUser` and `checkViewUser` in `user_handler.go` refuse admin targets |
+| Who can add which role                       | `canCreateUser` in `user_handler.go`                                                                                                                                |
+| Reach: same facility, system admins          | `canManage` in `user_handler.go` and `ManagedUserResolver` in `middleware.go`                                                                                       |
+| A reset needs every permission the admin has | `checkResetPassword` in `user_handler.go`; the list's `can_reset` comes from `adminsWithGroups`                                                                     |
+| Give or take away only groups you hold       | `checkCanGiveGroups` in `user_handler.go`; `requireHeld` in `permissions_handler.go` for group grants                                                               |
+
+`models.HoldsAll` compares the caller's grants with the target's, screen by screen, **whether a screen is switched on or off**. So an admin in a group with broad View can't be given, reset or changed by someone without that View, even on screens that aren't enforced yet.
+
+### Adding a user management route
+
+- **Group, group permission and screen routes:** add them to `registerPermissionRoutes`. `centralOfficeOnly` then covers them.
+- **Routes about one admin account:** use `ManagedUserResolver` and call `checkManageUser` (changes) or `checkViewUser` (reads) in the handler. Both refuse admins outside Central Office.
+- **Anything that hands over an account**, like a new way to set or send a password: use `checkResetPassword`, not just `checkManageUser`.
+- **Bulk routes:** check every user, and skip or refuse the ones the caller can't act on.
+- **Tests:** add the route to `TestOnlyCentralOfficeManagesAdmins`, and to `TestAdminsWithMoreAccess` if it can hand over an account. Both must fail without your check.
 
 ## Decide if you need a new screen
 
@@ -63,7 +96,7 @@ After the new contracts version is released, update it in core's `backend`, `bac
 
 ### 2. Core: let admins add it
 
-**You don't need a migration to add the screen.** Once core is running the new contracts version, a system admin can add it:
+**You don't need a migration to add the screen.** Once core is running the new contracts version, a system admin, or anyone with **Add** on Screens, can add it:
 
 1. Go to **Admins > User Groups > Screens** and click **Add Screen**.
 2. Choose the screen. Its name fills in automatically, and you can change it.
@@ -71,9 +104,9 @@ After the new contracts version is released, update it in core's `backend`, `bac
 
 The list comes from `permissions.All`, minus the screens that have already been added. The server checks the choice too, so no one can add a made-up name. If nothing is left to add, the button is disabled. Screens can't be deleted in the app.
 
-A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, department and facility admins will lose that access.
+A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, the admins who use it today will lose that access.
 
-**New admins start in no group.** The migration put the department and facility admins that existed then in Program Coordinators, if Program Tracking was on at their facility. Anyone it left out, and anyone added since, has no groups until a system admin gives them some in **Edit Admin**. Only system admins see Groups in Add Admin. **Before turning a screen on, make sure every admin is in a group**, or they'll lose access to it.
+**Every admin is in at least one group.** Migration 00083 put every facility admin in Program Coordinators, except anyone a system admin had taken out of it, and Add Admin and Edit Admin require a group. **Before turning a screen on, make sure every group that needs it has it**, or its members will lose access.
 
 ### 3. Feature service: protect every route
 
@@ -88,7 +121,7 @@ In Programs, give each route a `Screen` and `Action` in `internal/handlers/handl
 
 Keep the role, facility and resident checks too. Programs won't start if a route has a missing or unknown screen or action.
 
-**Right now, only Programs checks permissions on its routes.** To use them in core or another service, add the same kind of check there first, including the `403` response. Send the refused `screen` and `action`, because the frontend needs them for its message:
+**Core, Programs, Open Content, Learning Record and Provider Platforms check permissions on their routes.** Core wraps a route in `withPermission`, and the others give it a `Screen` and `Action` as above. A new service needs the same kind of check first, including the `403` response. Send the refused `screen` and `action`, because the frontend needs them for its message:
 
 ```json
 {

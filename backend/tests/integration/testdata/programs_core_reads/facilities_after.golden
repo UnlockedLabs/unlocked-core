@@ -6,18 +6,9 @@
       "can_delete": false,
       "created_at": "<time>",
       "id": 4,
+      "location_type": "I",
       "name": "Class Hall",
-      "timezone": "America/Chicago",
-      "total_residents": 0,
-      "updated_at": "<time>"
-    },
-    {
-      "active_classes": 0,
-      "active_programs": 0,
-      "can_delete": false,
-      "created_at": "<time>",
-      "id": 1,
-      "name": "Default",
+      "only_admin_location": false,
       "timezone": "America/Chicago",
       "total_residents": 0,
       "updated_at": "<time>"
@@ -28,7 +19,9 @@
       "can_delete": false,
       "created_at": "<time>",
       "id": 2,
+      "location_type": "I",
       "name": "North",
+      "only_admin_location": false,
       "timezone": "America/Chicago",
       "total_residents": 0,
       "updated_at": "<time>"
@@ -39,7 +32,9 @@
       "can_delete": false,
       "created_at": "<time>",
       "id": 5,
+      "location_type": "I",
       "name": "Program Wing",
+      "only_admin_location": false,
       "timezone": "America/Chicago",
       "total_residents": 0,
       "updated_at": "<time>"
@@ -50,7 +45,9 @@
       "can_delete": false,
       "created_at": "<time>",
       "id": 6,
+      "location_type": "I",
       "name": "Room Annex",
+      "only_admin_location": false,
       "timezone": "America/Chicago",
       "total_residents": 0,
       "updated_at": "<time>"
@@ -61,7 +58,9 @@
       "can_delete": false,
       "created_at": "<time>",
       "id": 3,
+      "location_type": "I",
       "name": "South",
+      "only_admin_location": false,
       "timezone": "America/Chicago",
       "total_residents": 1,
       "updated_at": "<time>"
@@ -72,6 +71,6 @@
     "current_page": 1,
     "last_page": 1,
     "per_page": 20,
-    "total": 6
+    "total": 5
   }
 }

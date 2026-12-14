@@ -91,6 +91,12 @@ export default function EditProgramDialog({
     }, [open, program, reset]);
 
     async function handleSave(formData: EditProgramInput) {
+        if (isDeptAdminUser && formData.facilities.length === 0) {
+            form.setError('facilities', {
+                message: 'Choose at least one facility'
+            });
+            return;
+        }
         const currentStatus = program.archived_at
             ? 'Archived'
             : program.is_active

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import API from '@/api/api';
 import { Facility, NewUserResponse, ServerResponseOne, User } from '@/types';
-import { addResidentSchema, AddResidentInput } from '@/lib/validation';
+import { buildAddResidentSchema, AddResidentInput } from '@/lib/validation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,8 +42,12 @@ export function AddResidentDialog({
     defaultFacilityId,
     onSuccess
 }: AddResidentDialogProps) {
+    const resolver = useMemo(
+        () => zodResolver(buildAddResidentSchema(showFacilityColumn)),
+        [showFacilityColumn]
+    );
     const form = useForm<AddResidentInput>({
-        resolver: zodResolver(addResidentSchema),
+        resolver,
         defaultValues: {
             name_first: '',
             name_last: '',

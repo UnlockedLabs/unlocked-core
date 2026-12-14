@@ -24,12 +24,12 @@ interface ResidentHeaderProps {
     joinedDate: string;
     lastActiveDate: string;
     isDeactivated: boolean;
-    isDeptAdmin: boolean;
-    onEditProfile: () => void;
-    onResetPassword: () => void;
-    onDeactivate: () => void;
-    onTransfer: () => void;
-    onDelete: () => void;
+    // Each action's button shows only when it's given.
+    onEditProfile?: () => void;
+    onResetPassword?: () => void;
+    onDeactivate?: () => void;
+    onTransfer?: () => void;
+    onDelete?: () => void;
 }
 
 export function ResidentHeader({
@@ -38,7 +38,6 @@ export function ResidentHeader({
     joinedDate,
     lastActiveDate,
     isDeactivated,
-    isDeptAdmin,
     onEditProfile,
     onResetPassword,
     onDeactivate,
@@ -94,55 +93,71 @@ export function ResidentHeader({
 
                 {!isDeactivated && (
                     <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onEditProfile}
-                        >
-                            <Edit className="size-4 mr-2" />
-                            Edit Profile
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onResetPassword}
-                        >
-                            <KeyRound className="size-4 mr-2" />
-                            Reset Password
-                        </Button>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm">
-                                    <MoreVertical className="size-4" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem
-                                    onClick={onDeactivate}
-                                    className="text-orange-600"
-                                >
-                                    <UserX className="size-4 mr-2" />
-                                    Deactivate Account
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                {isDeptAdmin && (
-                                    <>
-                                        <DropdownMenuItem onClick={onTransfer}>
-                                            <Users className="size-4 mr-2" />
-                                            Transfer Resident
+                        {onEditProfile && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onEditProfile}
+                            >
+                                <Edit className="size-4 mr-2" />
+                                Edit Profile
+                            </Button>
+                        )}
+                        {onResetPassword && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onResetPassword}
+                            >
+                                <KeyRound className="size-4 mr-2" />
+                                Reset Password
+                            </Button>
+                        )}
+                        {(onDeactivate ?? onTransfer ?? onDelete) && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" size="sm">
+                                        <MoreVertical className="size-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    {onDeactivate && (
+                                        <DropdownMenuItem
+                                            onClick={onDeactivate}
+                                            className="text-orange-600"
+                                        >
+                                            <UserX className="size-4 mr-2" />
+                                            Deactivate Account
                                         </DropdownMenuItem>
-                                        <DropdownMenuSeparator />
-                                    </>
-                                )}
-                                <DropdownMenuItem
-                                    onClick={onDelete}
-                                    className="text-red-600"
-                                >
-                                    <Trash2 className="size-4 mr-2" />
-                                    Delete Resident
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                                    )}
+                                    {onTransfer && (
+                                        <>
+                                            {onDeactivate && (
+                                                <DropdownMenuSeparator />
+                                            )}
+                                            <DropdownMenuItem
+                                                onClick={onTransfer}
+                                            >
+                                                <Users className="size-4 mr-2" />
+                                                Transfer Resident
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+                                    {onDelete && (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem
+                                                onClick={onDelete}
+                                                className="text-red-600"
+                                            >
+                                                <Trash2 className="size-4 mr-2" />
+                                                Delete Resident
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
                     </div>
                 )}
             </div>
