@@ -28,6 +28,28 @@ Programs gets the user's claims from core on every request, so changes take effe
 - **A password reset needs every permission the admin has.** The admin resetting sees the temporary password, so a reset would let them sign in with that admin's access. Admins with more access than the caller have no Reset button, and the server refuses it. System admins can reset anyone they manage.
 - No one can give or take away a group with permissions they don't hold themselves, or change their own groups or location. Every admin keeps at least one group.
 
+Three groups come ready-made: **Program Coordinators** (the program screens, Program Costs, Program Insights and Admins), **Central Office Super Users** (every screen) and **Institution Super Users** (every screen but the four user management ones).
+
+### Where user management is checked
+
+| Rule                                         | Where                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Central Office and system admins only        | `centralOfficeOnly` in `server.go` wraps every route in `registerPermissionRoutes`; `checkManageUser` and `checkViewUser` in `user_handler.go` refuse admin targets |
+| Who can add which role                       | `canCreateUser` in `user_handler.go`                                                                                                                                |
+| Reach: same facility, system admins          | `canManage` in `user_handler.go` and `ManagedUserResolver` in `middleware.go`                                                                                       |
+| A reset needs every permission the admin has | `checkResetPassword` in `user_handler.go`; the list's `can_reset` comes from `adminsWithGroups`                                                                     |
+| Give or take away only groups you hold       | `checkCanGiveGroups` in `user_handler.go`; `requireHeld` in `permissions_handler.go` for group grants                                                               |
+
+`models.HoldsAll` compares the caller's grants with the target's, screen by screen, **whether a screen is switched on or off**. So an admin in a group with broad View can't be given, reset or changed by someone without that View, even on screens that aren't enforced yet.
+
+### Adding a user management route
+
+- **Group, group permission and screen routes:** add them to `registerPermissionRoutes`. `centralOfficeOnly` then covers them.
+- **Routes about one admin account:** use `ManagedUserResolver` and call `checkManageUser` (changes) or `checkViewUser` (reads) in the handler. Both refuse admins outside Central Office.
+- **Anything that hands over an account**, like a new way to set or send a password: use `checkResetPassword`, not just `checkManageUser`.
+- **Bulk routes:** check every user, and skip or refuse the ones the caller can't act on.
+- **Tests:** add the route to `TestOnlyCentralOfficeManagesAdmins`, and to `TestAdminsWithMoreAccess` if it can hand over an account. Both must fail without your check.
+
 ## Decide if you need a new screen
 
 **A new page doesn't always need a new screen.** A screen is something admins need to grant separately, and it can cover several pages.
@@ -84,7 +106,7 @@ The list comes from `permissions.All`, minus the screens that have already been 
 
 A new screen starts **switched off and isn't in any group**, so access doesn't change yet. **Before turning it on, add it to every group that needs it**, including Program Coordinators if its members should keep access. Otherwise, the admins who use it today will lose that access.
 
-**Every admin is in at least one group.** The migration put every admin that existed then in Program Coordinators, and Add Admin and Edit Admin require a group. **Before turning a screen on, make sure every group that needs it has it**, or its members will lose access.
+**Every admin is in at least one group.** Migration 00083 put every facility admin in Program Coordinators, except anyone a system admin had taken out of it, and Add Admin and Edit Admin require a group. **Before turning a screen on, make sure every group that needs it has it**, or its members will lose access.
 
 ### 3. Feature service: protect every route
 
