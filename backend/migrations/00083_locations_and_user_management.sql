@@ -50,8 +50,10 @@ WHERE role IN ('department_admin', 'system_admin')
 
 -- The user management screens, named as in unlocked-contracts' permissions
 -- package. They are enforced from the start: Admins goes to the Program
--- Coordinators group, so admins who manage admins today still can, and
--- the other three are for system admins until a group is given them.
+-- Coordinators group, so the department admins who manage admins today still
+-- can from Central Office, and the other three are for system admins until a
+-- group is given them. Only admins at an A location and system admins use
+-- them, whatever an institution admin's groups give.
 INSERT INTO public.permission_screens (name, title, description, enforced) VALUES
     ('security_users', 'Admins', 'Admin accounts, their locations, groups and passwords', true),
     ('security_groups', 'User Groups', 'Groups and who is in them', true),
@@ -97,17 +99,19 @@ INSERT INTO public.permission_screens (name, title, description) VALUES
     ('learning_platforms', 'Learning Platforms', 'Learning platforms, their sign-in clients and user accounts'),
     ('platform_insights', 'Platform Insights', 'Logins and engagement across every feature');
 
--- Every admin can change the admins at their own facility today, and
--- department admins can add them too. Program Coordinators keeps that, but
--- only admins whose facility has Program Tracking on joined it, so the rest
--- join it now. It stays on Down: no one can tell them apart from members
--- added since.
+-- Program Coordinators gives admins what they can do today, but only admins
+-- whose facility has Program Tracking on joined it, so the rest join it now.
+-- An admin a system admin has taken out of it since stays out. It stays on
+-- Down: no one can tell them apart from members added since.
 INSERT INTO public.permission_group_users (group_id, user_id)
 SELECT g.id, u.id
 FROM public.users u
 JOIN public.permission_groups g ON g.name = 'Program Coordinators'
 WHERE u.role = 'facility_admin'
   AND u.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM public.permission_change_log l
+      WHERE l.action = 'group_user_removed' AND l.group_id = g.id AND l.user_id = u.id)
 ON CONFLICT (group_id, user_id) DO NOTHING;
 
 -- Two ready-made groups with full access: one for admins at Central Office,
@@ -153,7 +157,21 @@ WHERE name = 'provider_platforms';
 SET LOCAL lock_timeout = '5s';
 
 -- Groups an admin made have who made them, so a group of theirs by these
--- names stays.
+-- names stays. An admin in no other group joins Program Coordinators, which
+-- Up gave the admins it found, so no one is left with no group.
+INSERT INTO public.permission_group_users (group_id, user_id)
+SELECT pc.id, gu.user_id
+FROM public.permission_group_users gu
+JOIN public.permission_groups g ON g.id = gu.group_id
+JOIN public.permission_groups pc ON pc.name = 'Program Coordinators'
+WHERE g.name IN ('Central Office Super Users', 'Institution Super Users') AND g.create_user_id IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM public.permission_group_users o
+      JOIN public.permission_groups og ON og.id = o.group_id
+      WHERE o.user_id = gu.user_id
+        AND NOT (og.name IN ('Central Office Super Users', 'Institution Super Users') AND og.create_user_id IS NULL))
+ON CONFLICT (group_id, user_id) DO NOTHING;
+
 DELETE FROM public.permission_group_users WHERE group_id IN (
     SELECT id FROM public.permission_groups
     WHERE name IN ('Central Office Super Users', 'Institution Super Users') AND create_user_id IS NULL);
