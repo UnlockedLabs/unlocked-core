@@ -160,7 +160,7 @@ export default function ProgramOverviewStatewide() {
     const [showCostDialog, setShowCostDialog] = useState(false);
     const canAddCost =
         user !== undefined &&
-        hasPermission(user, { screen: 'programs', action: 'add' });
+        hasPermission(user, { screen: 'program_costs', action: 'add' });
     const [archiveCheckLoading, setArchiveCheckLoading] = useState(false);
     const [archiveBlockingFacilities, setArchiveBlockingFacilities] = useState<
         string[]
