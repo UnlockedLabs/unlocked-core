@@ -53,7 +53,6 @@ interface BulkCancelClassesModalProps {
 interface PreviewData {
     sessionCount: number;
     classCount: number;
-    studentCount: number;
     classes: {
         classId: number;
         className: string;
@@ -197,10 +196,6 @@ export function BulkCancelClassesModal({
             setPreview({
                 sessionCount: totalUpcoming,
                 classCount: upcomingClasses.length,
-                studentCount: upcomingClasses.reduce(
-                    (sum, c) => sum + c.enrolledCount,
-                    0
-                ),
                 classes: classes.map((c) => ({
                     classId: c.id,
                     className: c.name,
