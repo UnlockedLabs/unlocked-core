@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import API from '@/api/api';
 import type { ServerResponseOne } from '@/types';
@@ -87,6 +87,16 @@ export default function LMSConnectionTest({
     );
     const saved = data?.data;
     const shownAt = saved?.checked_at ?? null;
+    const looking =
+        !!saved?.pending ||
+        (!!error && error.shownAt === shownAt && Date.now() < error.lookUntil);
+    // SWR stops polling once a read fails, and the app turns its retries
+    // off, so while a result is awaited a failed read is retried here.
+    useEffect(() => {
+        if (!loadError || !looking) return;
+        const retry = setTimeout(() => void reload(), 3000);
+        return () => clearTimeout(retry);
+    }, [loadError, looking, reload]);
     async function test() {
         setBusy(true);
         setError(null);
@@ -172,6 +182,13 @@ export default function LMSConnectionTest({
                 <p className="text-sm text-muted-foreground">{blocked}</p>
             )}
             <p role="status">{errorText || summary}</p>
+            {loadError && saved && (
+                <p className="text-sm text-muted-foreground">
+                    {looking
+                        ? 'The latest result could not be loaded; trying again.'
+                        : 'The latest result could not be loaded. Reload the page to try again.'}
+                </p>
+            )}
             {saved?.pending && saved.checked_at && !busy && (
                 <p className="text-sm text-muted-foreground">
                     Settings were saved since; a new test runs shortly.
