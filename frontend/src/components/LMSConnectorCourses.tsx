@@ -76,20 +76,26 @@ const courseWording: CatalogWording = {
 export default function LMSConnectorCourses({
     providerId,
     facilityId,
+    listed,
     onApprovalChange,
     refreshSignal = 0,
     wording = courseWording
 }: {
     providerId: number;
     facilityId?: number;
+    // The platform's courses as the page already read them, so they aren't
+    // read again here.
+    listed?: Course[];
     // Changes when the page enrolls a resident or ends access, so the
     // residents' course access shown here is read again.
     refreshSignal?: number;
     wording?: CatalogWording;
-    onApprovalChange?: (
-        providerId: number,
-        facilityId: number
-    ) => void | Promise<void>;
+    onApprovalChange?: (change: {
+        providerId: number;
+        facilityId: number;
+        courseId: string;
+        decision: string;
+    }) => void;
 }) {
     const { user } = useAuth();
     const [courses, setCourses] = useState<Course[]>();
@@ -165,11 +171,18 @@ export default function LMSConnectorCourses({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [refreshSignal]);
 
+    useEffect(() => {
+        if (listed) setCourses(listed);
+    }, [listed]);
     async function load() {
         setBusy(true);
         setError('');
-        setCourses(undefined);
+        setCourses(listed);
         try {
+            if (listed) {
+                await refreshState();
+                return;
+            }
             // With a facility, the list is what that facility can approve
             // (for Essential Education, its school's products).
             const response = await API.post<{ courses: Course[] }, object>(
@@ -216,7 +229,12 @@ export default function LMSConnectorCourses({
                         ? 'Approval withdrawn. Check suspension status below; LMS suspension is not confirmed until the operation succeeds.'
                         : 'Course approved. Previously suspended enrollments have not been resumed.'
                 );
-                await onApprovalChange?.(providerId, facility);
+                onApprovalChange?.({
+                    providerId,
+                    facilityId: facility,
+                    courseId: course.id,
+                    decision
+                });
                 await refreshState();
             } else
                 setError(response.message || 'Could not save course approval.');

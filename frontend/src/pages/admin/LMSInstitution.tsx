@@ -82,6 +82,10 @@ export default function LMSInstitution() {
     const scope = `${facility}/${provider}`;
     const current = useRef(scope);
     current.current = scope;
+    // The course manager reads the platform when open, so it closes when
+    // the facility or platform changes rather than loading out of sight.
+    const [coursesOpen, setCoursesOpen] = useState(false);
+    useEffect(() => setCoursesOpen(false), [scope]);
     async function refresh() {
         const expectedFacility = facility;
         const r = await API.get<Institution>(
@@ -131,12 +135,12 @@ export default function LMSInstitution() {
         // Only a facility change reloads; refresh reads the new facility.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [facility]);
-    async function loadCourses(nextProvider: number, keepSelection = false) {
+    async function loadCourses(nextProvider: number) {
         const request = ++courseRequest.current;
         const expected = `${facility}/${nextProvider}`;
         setProvider(nextProvider);
         setCourses([]);
-        if (!keepSelection) setCourse('');
+        setCourse('');
         setApproved([]);
         setCoursesLoaded(false);
         setError('');
@@ -178,17 +182,6 @@ export default function LMSInstitution() {
                     .filter((p) => p.decision === 'approved')
                     .map((p) => p.course_id);
                 setApproved(approvedIds);
-                // The course selected now, which may have changed while
-                // this read ran, stays only if it's still approved.
-                if (keepSelection)
-                    setCourse((selected) =>
-                        r.data.courses.some(
-                            (c) =>
-                                c.id === selected && approvedIds.includes(c.id)
-                        )
-                            ? selected
-                            : ''
-                    );
                 setCoursesFailed(false);
             } else {
                 setError(
@@ -197,9 +190,7 @@ export default function LMSInstitution() {
                         'Unable to retrieve approved courses.'
                 );
                 setCoursesFailed(true);
-                setRetryLoad(
-                    () => () => void loadCourses(nextProvider, keepSelection)
-                );
+                setRetryLoad(() => () => void loadCourses(nextProvider));
             }
         } finally {
             if (
@@ -279,9 +270,6 @@ export default function LMSInstitution() {
     // Counts enrollments and ended access, so the course manager reads
     // residents' course access again.
     const [accessChanged, setAccessChanged] = useState(0);
-    // The course manager reads the platform's courses itself, so it's
-    // mounted only once opened.
-    const [coursesOpen, setCoursesOpen] = useState(false);
     const platform = data?.platforms.find((p) => p.provider_id === provider);
     const alreadyEnrolled =
         resident > 0 &&
@@ -626,18 +614,24 @@ export default function LMSInstitution() {
             )}
             {!!provider && (
                 <details
+                    key={scope}
                     className="rounded-lg border bg-card p-5"
+                    open={coursesOpen}
                     onToggle={(e) => setCoursesOpen(e.currentTarget.open)}
                 >
                     <summary className="font-semibold cursor-pointer">
                         Manage approved courses
                     </summary>
                     <div className="mt-4">
-                        {coursesOpen && (
+                        {coursesOpen && loadingCourses && (
+                            <p>Loading courses…</p>
+                        )}
+                        {coursesOpen && !loadingCourses && (
                             <LMSConnectorCourses
                                 key={scope}
                                 providerId={provider}
                                 facilityId={facility}
+                                listed={coursesLoaded ? courses : undefined}
                                 refreshSignal={accessChanged}
                                 wording={
                                     platform
@@ -645,17 +639,32 @@ export default function LMSInstitution() {
                                               .catalogWording
                                         : undefined
                                 }
-                                onApprovalChange={(
-                                    changedProvider,
-                                    changedFacility
-                                ) => {
+                                onApprovalChange={(change) => {
                                     if (
-                                        current.current ===
-                                        `${changedFacility}/${changedProvider}`
+                                        current.current !==
+                                        `${change.facilityId}/${change.providerId}`
                                     )
-                                        return loadCourses(
-                                            changedProvider,
-                                            true
+                                        return;
+                                    const approves =
+                                        change.decision === 'approved';
+                                    setApproved((ids) =>
+                                        approves
+                                            ? [
+                                                  ...ids.filter(
+                                                      (id) =>
+                                                          id !== change.courseId
+                                                  ),
+                                                  change.courseId
+                                              ]
+                                            : ids.filter(
+                                                  (id) => id !== change.courseId
+                                              )
+                                    );
+                                    if (!approves)
+                                        setCourse((selected) =>
+                                            selected === change.courseId
+                                                ? ''
+                                                : selected
                                         );
                                 }}
                             />
