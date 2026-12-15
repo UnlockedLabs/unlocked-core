@@ -847,7 +847,7 @@ export function ClassManagementFormInner({
                                                                 e.target
                                                                     .value ===
                                                                     ''
-                                                                    ? undefined
+                                                                    ? null
                                                                     : e.target
                                                                           .valueAsNumber
                                                             )

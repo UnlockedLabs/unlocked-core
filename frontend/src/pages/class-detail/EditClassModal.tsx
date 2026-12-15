@@ -552,7 +552,7 @@ export function EditClassModal({
                                                                 e.target
                                                                     .value ===
                                                                     ''
-                                                                    ? undefined
+                                                                    ? null
                                                                     : e.target
                                                                           .valueAsNumber
                                                             )
