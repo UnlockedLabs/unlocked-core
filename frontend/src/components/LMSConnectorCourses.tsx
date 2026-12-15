@@ -520,9 +520,7 @@ export default function LMSConnectorCourses({
             )}
             {!!state?.operations?.length && (
                 <div className="space-y-2">
-                    <h3 className="font-medium">
-                        Suspension and resume operations
-                    </h3>
+                    <h3 className="font-medium">Enrollment operations</h3>
                     {state.operations.map((o) => (
                         <div
                             key={o.id}
@@ -530,7 +528,12 @@ export default function LMSConnectorCourses({
                         >
                             <p>
                                 {courseName(o.course_id)} —{' '}
-                                {o.action === 'suspend' ? 'Suspend' : 'Resume'}:{' '}
+                                {o.action === 'suspend'
+                                    ? 'Suspend'
+                                    : o.action === 'move_role'
+                                      ? 'Move to resident role'
+                                      : 'Resume'}
+                                :{' '}
                                 <strong>
                                     {o.status === 'confirmed'
                                         ? 'Confirmed'
@@ -557,23 +560,25 @@ export default function LMSConnectorCourses({
                                     Retry
                                 </Button>
                             )}
-                            {o.status === 'failed' && o.user_id !== 0 && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="ml-2"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        void operation(
-                                            `/operations/${o.id}/dismiss`,
-                                            'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
-                                            'Operation dismissed.'
-                                        )
-                                    }
-                                >
-                                    Dismiss
-                                </Button>
-                            )}
+                            {o.status === 'failed' &&
+                                o.user_id !== 0 &&
+                                o.action !== 'move_role' && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="ml-2"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void operation(
+                                                `/operations/${o.id}/dismiss`,
+                                                'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
+                                                'Operation dismissed.'
+                                            )
+                                        }
+                                    >
+                                        Dismiss
+                                    </Button>
+                                )}
                         </div>
                     ))}
                 </div>
