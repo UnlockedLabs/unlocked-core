@@ -38,7 +38,13 @@ interface Institution {
     platforms: Platform[];
     residents: Resident[];
     requests: Request[];
-    seats: { user_id: number; provider_id: number; status: string }[];
+    seats: {
+        user_id: number;
+        provider_id: number;
+        status: string;
+        end_error: string;
+        end_retry_at: string | null;
+    }[];
     enrollments?: { provider_id: number; user_id: number; course_id: string }[];
 }
 interface Course {
@@ -592,6 +598,18 @@ export default function LMSInstitution() {
                                     : s.status === 'ending'
                                       ? 'Access ending — seat still assigned'
                                       : 'Seat being set up'}
+                                {s.status === 'ending' && s.end_error && (
+                                    <span className="block text-sm text-error">
+                                        {s.end_error}
+                                        {s.end_retry_at &&
+                                            ` · Tries again at ${new Date(
+                                                s.end_retry_at
+                                            ).toLocaleTimeString([], {
+                                                hour: 'numeric',
+                                                minute: '2-digit'
+                                            })}`}
+                                    </span>
+                                )}
                             </span>
                             <Button
                                 variant="destructive"
