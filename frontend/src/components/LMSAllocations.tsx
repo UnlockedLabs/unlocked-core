@@ -69,10 +69,7 @@ function subscriptionErrors(s: Subscription): Record<string, string> {
         e.quantity = 'Purchased seats must be zero or a positive whole number.';
     if (s.ends_at && (!s.starts_at || s.ends_at <= s.starts_at))
         e.ends_at = 'Expiration must be after the agreement start.';
-    if (
-        s.verified_on &&
-        s.verified_on.slice(0, 10) > new Date().toISOString().slice(0, 10)
-    )
+    if (s.verified_on && dateValue(s.verified_on) > localToday())
         e.verified_on = 'Verification date cannot be in the future.';
     if (s.policy !== 'unverified') {
         if (!s.starts_at) e.starts_at = 'Enter the agreement start.';
@@ -115,8 +112,15 @@ const policyName = (p: string) =>
         : p === 'non_reusable'
           ? 'One resident per seat'
           : 'Not confirmed';
+// Agreement dates are calendar days (YYYY-MM-DD): the platform provider reads
+// each in the covered facility's own timezone.
 const dateValue = (v: string | null) => v?.slice(0, 10) ?? '';
-const isoDate = (v: string) => (v ? new Date(v).toISOString() : null);
+const calendarDate = (v: string) => v || null;
+const localToday = () => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 const input =
     'w-full min-w-0 max-w-full rounded-md border border-border bg-background p-2';
 
@@ -633,7 +637,7 @@ export default function LMSAllocations({
                                             onChange={(e) =>
                                                 setForm({
                                                     ...form,
-                                                    [key]: isoDate(
+                                                    [key]: calendarDate(
                                                         e.target.value
                                                     )
                                                 })
@@ -714,7 +718,7 @@ export default function LMSAllocations({
                                                 onChange={(e) =>
                                                     setForm({
                                                         ...form,
-                                                        [key]: isoDate(
+                                                        [key]: calendarDate(
                                                             e.target.value
                                                         )
                                                     })
