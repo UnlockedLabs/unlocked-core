@@ -48,7 +48,7 @@ export default function LMSCourseProgress({
                     className="block h-3 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand"
                     max={100}
                     value={percent}
-                    aria-label={`${percent}% of required activities completed`}
+                    aria-label={`Course progress ${percent}% complete`}
                 />
             ) : (
                 <div aria-hidden="true" className="h-3 rounded-full bg-muted" />

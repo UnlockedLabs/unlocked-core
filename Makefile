@@ -184,14 +184,12 @@ define canvas_bootstrap
 		echo; \
 		echo " Still to do once, by hand:"; \
 		echo "  1. log in at localhost:3001, Account -> Settings -> New Access Token"; \
-		echo "  2. edit the seeded Canvas provider platform in UnlockEd:"; \
-		echo "       base_url   http://canvas   (NOT localhost:3001)"; \
+		echo "  2. with make platform-provider-canvas, add Canvas in Platform Setup:"; \
+		echo "       address    https://canvas-https:8443   (already allowed)"; \
 		echo "       account_id 1"; \
 		echo "       access_key the token from step 1"; \
-		echo "     With make platform-provider, Learning Platforms needs Canvas's"; \
-		echo "     API at an https address instead, since the access key goes with"; \
-		echo "     every call: put Canvas behind a TLS proxy, add that address to"; \
-		echo "     PLATFORM_PROVIDER_ALLOWED_ORIGINS and save it in Platform Setup."; \
+		echo "     with make canvas, edit the seeded Canvas provider platform"; \
+		echo "     instead, with base_url http://canvas (NOT localhost:3001)."; \
 		echo "=============================================================="; \
 		echo; \
 	else \
