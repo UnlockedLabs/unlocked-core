@@ -2,7 +2,7 @@ import useSWR from 'swr';
 import { ProgramEngagementOverview, ServerResponseOne } from '@/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
-import { canUseCosts, useAuth } from '@/auth/useAuth';
+import { canUseCosts, hasPermission, useAuth } from '@/auth/useAuth';
 import { InsightsDateParams, dateQuery } from './insightsRange';
 import { EngagementOverviewSection } from './EngagementOverviewSection';
 import { SecondEnrollmentSection } from './SecondEnrollmentSection';
@@ -21,8 +21,11 @@ interface ProgramsTabProps {
 
 export default function ProgramsTab(props: ProgramsTabProps) {
     const { user } = useAuth();
+    const canOpenPrograms =
+        !!user && hasPermission(user, { screen: 'programs', action: 'view' });
     // Program costs don't depend on the engagement data, so they show either
     // way, and stay mounted while it loads, keeping their sort and grouping.
+    // Costs are added on a program's page, so adding needs that too.
     return (
         <div className="space-y-6">
             <ProgramEngagement {...props} />
@@ -30,7 +33,8 @@ export default function ProgramsTab(props: ProgramsTabProps) {
                 <ProgramCostsSection
                     selectedFacility={props.selectedFacility}
                     scopeLabel={props.scopeLabel}
-                    canAddCost={canUseCosts(user, 'add')}
+                    canOpenPrograms={canOpenPrograms}
+                    canAddCost={canOpenPrograms && canUseCosts(user, 'add')}
                 />
             )}
         </div>
