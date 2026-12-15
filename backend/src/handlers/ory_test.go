@@ -15,6 +15,7 @@ import (
 
 	ory "github.com/ory/kratos-client-go"
 	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -259,4 +260,34 @@ func TestConcurrentResetsKeepTheActiveIdentity(t *testing.T) {
 	require.NotNil(t, ident)
 	assert.Equal(t, "active", ident["state"])
 	assert.Equal(t, "calisio", ident["traits"].(map[string]any)["username"])
+}
+
+// Startup lists every Kratos identity. The log may say how many were found,
+// never who they are.
+func TestFindKratosIdentitiesLogsCountNotAccountDetails(t *testing.T) {
+	srv, k, _ := newKratosServer(t)
+	k.addIdentity(orphanID, "calisio")
+	k.addIdentity("e1111111-1111-2222-3333-444444444444", "second.user")
+	k.mu.Lock()
+	k.ids[orphanID]["traits"].(map[string]any)["email"] = "secret@example.org"
+	k.mu.Unlock()
+
+	oldHooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+	defer logrus.StandardLogger().ReplaceHooks(oldHooks)
+	hook := logtest.NewGlobal()
+
+	identities, err := srv.handleFindKratosIdentities(context.Background())
+	require.NoError(t, err)
+	require.Len(t, identities, 2)
+
+	var messages []string
+	for _, e := range hook.AllEntries() {
+		line, err := e.String()
+		require.NoError(t, err)
+		messages = append(messages, line)
+		for _, secret := range []string{"calisio", "second.user", "secret@example.org", orphanID} {
+			assert.NotContains(t, line, secret, "log line leaks account details")
+		}
+	}
+	assert.Contains(t, strings.Join(messages, "\n"), "found 2 identities in kratos")
 }

@@ -551,7 +551,7 @@ func fakeKratos(t *testing.T, srv *Server, createStatus int) *kratosFake {
 		k.mu.Lock()
 		for _, ident := range k.ids {
 			traits, _ := ident["traits"].(map[string]any)
-			if name, _ := traits["username"].(string); strings.EqualFold(name, want) && !k.hideFromList {
+			if name, _ := traits["username"].(string); (want == "" || strings.EqualFold(name, want)) && !k.hideFromList {
 				found = append(found, ident)
 			}
 		}
