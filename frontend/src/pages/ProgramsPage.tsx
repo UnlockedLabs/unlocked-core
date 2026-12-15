@@ -135,9 +135,9 @@ type NumericFilterKey =
     | 'mr.total_active_facilities';
 
 const BASE_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] = [
-    { key: 'mr.total_active_classes', label: 'Classes' },
-    { key: 'mr.total_active_enrollments', label: 'Enrollment' },
-    { key: 'capacity_utilization', label: 'Capacity', suffix: '%' },
+    { key: 'mr.total_active_classes', label: 'Active classes' },
+    { key: 'mr.total_active_enrollments', label: 'Currently enrolled' },
+    { key: 'capacity_utilization', label: 'Capacity utilization', suffix: '%' },
     { key: 'completion_rate', label: 'Completion', suffix: '%' },
     { key: 'attendance_rate', label: 'Attendance', suffix: '%' }
 ];
@@ -148,7 +148,7 @@ const BASE_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] = [
 const DEPT_ADMIN_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] =
     [
         ...BASE_NUMERIC_FILTER_FIELDS,
-        { key: 'mr.total_active_facilities', label: 'Facilities' }
+        { key: 'mr.total_active_facilities', label: 'Number of facilities' }
     ];
 
 const SORT_ORDER_BY: Record<SortOption, [string, string]> = {
