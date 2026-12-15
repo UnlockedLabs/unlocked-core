@@ -23,7 +23,8 @@ import {
     formatPercent,
     formatWholeUsd,
     pricingLabel,
-    sortByCost
+    sortByCost,
+    unsplitNote
 } from '@/lib/programCost';
 import { MetricCard } from './MetricCard';
 import { SectionError, UpdatingBadge } from './ProgramMatrixTable';
@@ -207,7 +208,7 @@ export function ProgramCostsSection({
                                 totals.unused_spend_cents !== null
                                     ? 'Prorated to date'
                                     : allUnsplit(totals)
-                                      ? 'Split once seats are used'
+                                      ? unsplitNote('current')
                                       : 'Needs utilization'
                             }
                         />
@@ -279,7 +280,7 @@ export function ProgramCostsSection({
                                             <>
                                                 <NoDataDash />
                                                 <div className="text-xs text-muted-foreground">
-                                                    Split once seats are used
+                                                    {unsplitNote('current')}
                                                 </div>
                                             </>
                                         ) : (

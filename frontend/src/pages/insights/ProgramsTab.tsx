@@ -19,13 +19,30 @@ interface ProgramsTabProps {
     scopeLabel: string;
 }
 
-export default function ProgramsTab({
+export default function ProgramsTab(props: ProgramsTabProps) {
+    const { user } = useAuth();
+    // Program costs don't depend on the engagement data, so they show either
+    // way, and stay mounted while it loads, keeping their sort and grouping.
+    return (
+        <div className="space-y-6">
+            <ProgramEngagement {...props} />
+            {canUseCosts(user) && (
+                <ProgramCostsSection
+                    selectedFacility={props.selectedFacility}
+                    scopeLabel={props.scopeLabel}
+                    canAddCost={canUseCosts(user, 'add')}
+                />
+            )}
+        </div>
+    );
+}
+
+function ProgramEngagement({
     dateParams,
     selectedFacility,
     rangeLabel,
     scopeLabel
 }: ProgramsTabProps) {
-    const { user } = useAuth();
     const query = `facility=${selectedFacility}&${dateQuery(dateParams)}`;
 
     const {
@@ -34,15 +51,6 @@ export default function ProgramsTab({
         isLoading: engagementLoading
     } = useSWR<ServerResponseOne<ProgramEngagementOverview>, Error>(
         `/api/department-metrics/programs/engagement-overview?${query}`
-    );
-
-    // Program costs don't depend on the engagement data, so they show either way.
-    const costs = canUseCosts(user) && (
-        <ProgramCostsSection
-            selectedFacility={selectedFacility}
-            scopeLabel={scopeLabel}
-            canAddCost={canUseCosts(user, 'add')}
-        />
     );
 
     if (engagementLoading) {
@@ -59,7 +67,6 @@ export default function ProgramsTab({
                 <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
                     Failed to load program data. Please try again.
                 </div>
-                {costs}
             </div>
         );
     }
@@ -71,7 +78,6 @@ export default function ProgramsTab({
                 <div className="bg-card rounded-lg border border-border p-8 text-center text-muted-foreground">
                     No program data available for this selection.
                 </div>
-                {costs}
             </div>
         );
     }
@@ -118,8 +124,6 @@ export default function ProgramsTab({
                     </AlertDescription>
                 </Alert>
             )}
-
-            {costs}
         </div>
     );
 }
