@@ -53,7 +53,6 @@ interface BulkCancelClassesModalProps {
 interface PreviewData {
     sessionCount: number;
     classCount: number;
-    studentCount: number;
     classes: {
         classId: number;
         className: string;
@@ -197,10 +196,6 @@ export function BulkCancelClassesModal({
             setPreview({
                 sessionCount: totalUpcoming,
                 classCount: upcomingClasses.length,
-                studentCount: classes.reduce(
-                    (sum, c) => sum + c.enrolledCount,
-                    0
-                ),
                 classes: classes.map((c) => ({
                     classId: c.id,
                     className: c.name,
@@ -560,21 +555,20 @@ export function BulkCancelClassesModal({
                                 </span>
                                 <span className="font-medium text-brand-dark">
                                     {new Date(
-                                        dateRange.start
+                                        dateRange.start + 'T00:00:00'
                                     ).toLocaleDateString('en-US', {
                                         month: 'short',
                                         day: 'numeric',
                                         year: 'numeric'
                                     })}{' '}
                                     -{' '}
-                                    {new Date(dateRange.end).toLocaleDateString(
-                                        'en-US',
-                                        {
-                                            month: 'short',
-                                            day: 'numeric',
-                                            year: 'numeric'
-                                        }
-                                    )}
+                                    {new Date(
+                                        dateRange.end + 'T00:00:00'
+                                    ).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                    })}
                                 </span>
                             </div>
                             <div className="flex justify-between">
