@@ -311,6 +311,8 @@ function EditProviderModal({
     const [kolibriUser, setKolibriUser] = useState('');
     const [kolibriPassword, setKolibriPassword] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    // The service's warning when the new address clears resident sign-in.
+    const [signInWarning, setSignInWarning] = useState('');
     const isKolibri = provider?.type === ProviderPlatformType.KOLIBRI;
 
     useEffect(() => {
@@ -323,8 +325,12 @@ function EditProviderModal({
         }
     }, [open, provider]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        void save(false);
+    };
+
+    const save = async (clearSignIn: boolean) => {
         if (!provider) return;
         // Kolibri: both blank keeps the saved login; both filled replaces it.
         let credential = accessKey;
@@ -346,13 +352,22 @@ function EditProviderModal({
             {
                 name,
                 base_url: baseUrl,
-                access_key: credential
+                access_key: credential,
+                clear_sign_in: clearSignIn
             },
             CANVAS_REQUEST_TIMEOUT_MS
         );
         setSubmitting(false);
+        if (!resp.success && resp.status === 409) {
+            setSignInWarning(resp.message);
+            return;
+        }
         if (resp.success) {
-            toast.success('Learning platform updated.');
+            toast.success(
+                clearSignIn
+                    ? 'Learning platform updated. Resident sign-in was cleared.'
+                    : 'Learning platform updated.'
+            );
             refreshPlatformCheck(provider.id);
             onOpenChange(false);
             onSuccess();
@@ -364,144 +379,169 @@ function EditProviderModal({
     };
 
     return (
-        <FormModal
-            open={open}
-            onOpenChange={onOpenChange}
-            title="Edit Learning Platform"
-        >
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-                <div>
-                    <label
-                        htmlFor="edit-platform-name"
-                        className="text-sm font-medium text-foreground"
-                    >
-                        Name
-                    </label>
-                    <input
-                        id="edit-platform-name"
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                        className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                    />
-                </div>
-                <div>
-                    <label
-                        htmlFor="edit-platform-type"
-                        className="text-sm font-medium text-foreground"
-                    >
-                        Platform type
-                    </label>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                        The type can&apos;t be changed. To use another type of
-                        platform, add it as a new platform.
-                    </p>
-                    <select
-                        id="edit-platform-type"
-                        value={provider?.type ?? ''}
-                        disabled
-                        className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                    >
-                        {provider && (
-                            <option value={provider.type}>
-                                {platformTypeLabel(provider.type)}
-                            </option>
-                        )}
-                    </select>
-                </div>
-                <div>
-                    <label
-                        htmlFor="edit-platform-address"
-                        className="text-sm font-medium text-foreground"
-                    >
-                        Platform address
-                    </label>
-                    <input
-                        id="edit-platform-address"
-                        type="url"
-                        value={baseUrl}
-                        onChange={(e) => setBaseUrl(e.target.value)}
-                        required
-                        className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                    />
-                </div>
-                <div>
-                    {isKolibri ? (
-                        <>
-                            <label
-                                htmlFor="edit-platform-kolibri-user"
-                                className="text-sm font-medium text-foreground"
-                            >
-                                Kolibri admin username
-                            </label>
-                            <input
-                                id="edit-platform-kolibri-user"
-                                type="text"
-                                autoComplete="off"
-                                value={kolibriUser}
-                                onChange={(e) => setKolibriUser(e.target.value)}
-                                placeholder="Leave blank to keep current"
-                                className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                            />
-                            <label
-                                htmlFor="edit-platform-kolibri-password"
-                                className="mt-3 block text-sm font-medium text-foreground"
-                            >
-                                Kolibri admin password
-                            </label>
-                            <input
-                                id="edit-platform-kolibri-password"
-                                type="password"
-                                autoComplete="new-password"
-                                value={kolibriPassword}
-                                onChange={(e) =>
-                                    setKolibriPassword(e.target.value)
-                                }
-                                placeholder="Leave blank to keep current"
-                                className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                            />
-                        </>
-                    ) : (
-                        <>
-                            <label
-                                htmlFor="edit-platform-token"
-                                className="text-sm font-medium text-foreground"
-                            >
-                                Access token
-                            </label>
-                            <input
-                                id="edit-platform-token"
-                                type="password"
-                                value={accessKey}
-                                onChange={(e) => setAccessKey(e.target.value)}
-                                placeholder="Leave blank to keep current"
-                                className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                            />
-                        </>
-                    )}
-                    {!isKolibri && /[\r\n]/.test(accessKey) && (
-                        <p className="mt-1 text-xs text-yellow-600">
-                            Warning: the token contains a newline character,
-                            which will cause authentication to fail. Make sure
-                            to copy only the token text.
+        <>
+            <FormModal
+                open={open}
+                onOpenChange={onOpenChange}
+                title="Edit Learning Platform"
+            >
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div>
+                        <label
+                            htmlFor="edit-platform-name"
+                            className="text-sm font-medium text-foreground"
+                        >
+                            Name
+                        </label>
+                        <input
+                            id="edit-platform-name"
+                            type="text"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            required
+                            className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                        />
+                    </div>
+                    <div>
+                        <label
+                            htmlFor="edit-platform-type"
+                            className="text-sm font-medium text-foreground"
+                        >
+                            Platform type
+                        </label>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            The type can&apos;t be changed. To use another type
+                            of platform, add it as a new platform.
                         </p>
-                    )}
-                    {provider && profileFor(provider.type).tokenHelp?.(baseUrl)}
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onOpenChange(false)}
-                    >
-                        Cancel
-                    </Button>
-                    <Button type="submit" variant="brand" disabled={submitting}>
-                        {submitting ? 'Saving...' : 'Save Changes'}
-                    </Button>
-                </div>
-            </form>
-        </FormModal>
+                        <select
+                            id="edit-platform-type"
+                            value={provider?.type ?? ''}
+                            disabled
+                            className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                        >
+                            {provider && (
+                                <option value={provider.type}>
+                                    {platformTypeLabel(provider.type)}
+                                </option>
+                            )}
+                        </select>
+                    </div>
+                    <div>
+                        <label
+                            htmlFor="edit-platform-address"
+                            className="text-sm font-medium text-foreground"
+                        >
+                            Platform address
+                        </label>
+                        <input
+                            id="edit-platform-address"
+                            type="url"
+                            value={baseUrl}
+                            onChange={(e) => setBaseUrl(e.target.value)}
+                            required
+                            className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                        />
+                    </div>
+                    <div>
+                        {isKolibri ? (
+                            <>
+                                <label
+                                    htmlFor="edit-platform-kolibri-user"
+                                    className="text-sm font-medium text-foreground"
+                                >
+                                    Kolibri admin username
+                                </label>
+                                <input
+                                    id="edit-platform-kolibri-user"
+                                    type="text"
+                                    autoComplete="off"
+                                    value={kolibriUser}
+                                    onChange={(e) =>
+                                        setKolibriUser(e.target.value)
+                                    }
+                                    placeholder="Leave blank to keep current"
+                                    className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                                />
+                                <label
+                                    htmlFor="edit-platform-kolibri-password"
+                                    className="mt-3 block text-sm font-medium text-foreground"
+                                >
+                                    Kolibri admin password
+                                </label>
+                                <input
+                                    id="edit-platform-kolibri-password"
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={kolibriPassword}
+                                    onChange={(e) =>
+                                        setKolibriPassword(e.target.value)
+                                    }
+                                    placeholder="Leave blank to keep current"
+                                    className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <label
+                                    htmlFor="edit-platform-token"
+                                    className="text-sm font-medium text-foreground"
+                                >
+                                    Access token
+                                </label>
+                                <input
+                                    id="edit-platform-token"
+                                    type="password"
+                                    value={accessKey}
+                                    onChange={(e) =>
+                                        setAccessKey(e.target.value)
+                                    }
+                                    placeholder="Leave blank to keep current"
+                                    className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                                />
+                            </>
+                        )}
+                        {!isKolibri && /[\r\n]/.test(accessKey) && (
+                            <p className="mt-1 text-xs text-yellow-600">
+                                Warning: the token contains a newline character,
+                                which will cause authentication to fail. Make
+                                sure to copy only the token text.
+                            </p>
+                        )}
+                        {provider &&
+                            profileFor(provider.type).tokenHelp?.(baseUrl)}
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="brand"
+                            disabled={submitting}
+                        >
+                            {submitting ? 'Saving...' : 'Save Changes'}
+                        </Button>
+                    </div>
+                </form>
+            </FormModal>
+            <ConfirmDialog
+                open={signInWarning !== ''}
+                onOpenChange={(next) => {
+                    if (!next) setSignInWarning('');
+                }}
+                title="Change platform address"
+                description={signInWarning}
+                confirmLabel="Change address"
+                onConfirm={() => {
+                    setSignInWarning('');
+                    void save(true);
+                }}
+                variant="destructive"
+            />
+        </>
     );
 }
