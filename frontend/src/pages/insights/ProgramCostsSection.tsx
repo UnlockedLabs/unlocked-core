@@ -56,9 +56,16 @@ const COLUMNS: { key: CostSortKey; label: string; describe: string }[] = [
 
 const formatEnum = (value: string) => value.replace(/_/g, ' ');
 
+/** A program's page, at facilityId when the section shows one facility, so it
+ * opens the same scope as the figures. */
+function programPath(programId: number, facilityId: string | null): string {
+    return `/programs/${programId}${facilityId ? `?facility_id=${facilityId}` : ''}`;
+}
+
 function programRows(
     comparison: ProgramCostComparison,
-    canOpenPrograms: boolean
+    canOpenPrograms: boolean,
+    facilityId: string | null
 ): CostRow[] {
     return comparison.programs.map((p) => {
         const pricing = p.pricing_methods.map(pricingLabel).join(' and ');
@@ -67,7 +74,9 @@ function programRows(
             key: String(p.program_id),
             name: p.program_name,
             detail: `${pricing}${scope}, ${formatEnum(p.funding_type)}`,
-            href: canOpenPrograms ? `/programs/${p.program_id}` : undefined,
+            href: canOpenPrograms
+                ? programPath(p.program_id, facilityId)
+                : undefined,
             figures: p.figures
         };
     });
@@ -100,6 +109,7 @@ export function ProgramCostsSection({
     const [sortKey, setSortKey] = useState<CostSortKey>('unused');
     const [direction, setDirection] = useState<SortDirection>('desc');
     const atFacility = selectedFacility !== '' && selectedFacility !== 'all';
+    const facilityId = atFacility ? selectedFacility : null;
     const {
         data: resp,
         error,
@@ -114,7 +124,7 @@ export function ProgramCostsSection({
 
     const rows = sortByCost(
         grouping === 'program'
-            ? programRows(comparison, canOpenPrograms)
+            ? programRows(comparison, canOpenPrograms, facilityId)
             : fundingTypeRows(comparison),
         sortKey,
         direction,
@@ -323,6 +333,7 @@ export function ProgramCostsSection({
                         grouping={grouping}
                         canOpenPrograms={canOpenPrograms}
                         canAddCost={canAddCost}
+                        facilityId={facilityId}
                     />
                     <p className="text-xs text-muted-foreground px-6 py-4">
                         Sorted by {sortedBy},{' '}
@@ -346,6 +357,7 @@ export function ProgramCostsSection({
                         grouping="program"
                         canOpenPrograms={canOpenPrograms}
                         canAddCost={canAddCost}
+                        facilityId={facilityId}
                     />
                 </div>
             )}
@@ -381,12 +393,14 @@ function WithoutCost({
     programs,
     grouping,
     canOpenPrograms,
-    canAddCost
+    canAddCost,
+    facilityId
 }: {
     programs: CostProgram[];
     grouping: Grouping;
     canOpenPrograms: boolean;
     canAddCost: boolean;
+    facilityId: string | null;
 }) {
     if (programs.length === 0) return null;
     if (grouping === 'funding_type') {
@@ -410,7 +424,7 @@ function WithoutCost({
                     <li key={p.program_id} className="text-sm">
                         {canOpenPrograms ? (
                             <Link
-                                to={`/programs/${p.program_id}`}
+                                to={programPath(p.program_id, facilityId)}
                                 className="text-brand-dark dark:text-white hover:underline"
                             >
                                 {p.program_name}
