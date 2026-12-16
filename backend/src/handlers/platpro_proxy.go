@@ -1,16 +1,12 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"os"
 
 	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/module"
 
 	"github.com/UnlockedLabs/unlocked-contracts/features"
-	"github.com/UnlockedLabs/unlocked-contracts/identity"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -77,29 +73,8 @@ var platProRoutes = []struct {
 	{"POST " + platProPrefix + "providers/{id}/residents/{user}/end-access", module.Admin},
 }
 
-// newPlatProProxy sends requests to the service at target. The browser's cookie
-// and Authorization header stop here, and any claims header it sent is
-// replaced with the claims core's session check put in the context.
+// newPlatProProxy sends requests to the unlocked-platform-provider service at
+// target.
 func newPlatProProxy(target, token string) (http.Handler, error) {
-	u, err := url.Parse(target)
-	if err != nil {
-		return nil, fmt.Errorf("parse %q: %w", target, err)
-	}
-	return &httputil.ReverseProxy{
-		Rewrite: func(r *httputil.ProxyRequest) {
-			r.SetURL(u)
-			r.Out.Header.Del("Cookie")
-			r.Out.Header.Del(identity.ClaimsHeader)
-			r.Out.Header.Set("Authorization", "Bearer "+token)
-			if claims, ok := identity.FromContext(r.In.Context()); ok {
-				if err := identity.SetClaimsHeader(r.Out, claims); err != nil {
-					log.Errorf("platpro proxy: claims for the service: %v", err)
-				}
-			}
-		},
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Errorf("unlocked-platform-provider unreachable for %s %s: %v", r.Method, r.URL.Path, err)
-			http.Error(w, "platform provider service unavailable", http.StatusBadGateway)
-		},
-	}, nil
+	return newServiceProxy("Platform Provider", target, token)
 }
