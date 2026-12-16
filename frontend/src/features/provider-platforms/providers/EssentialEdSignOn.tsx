@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import useSWR from 'swr';
+import { toast } from 'sonner';
 import API from '@/api/api';
+import type { ServerResponseOne } from '@/types';
 import { Button } from '@/components/ui/button';
 import SetupCard from './SetupCard';
-import { refreshPlatformCheck } from '@/lms/providers/platformCheck';
+import { requestMessage } from './requestMessage';
+import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
 
 interface Metadata {
     entity_id: string;
@@ -29,55 +33,32 @@ export default function EssentialEdSignOn({
 }: {
     providerId: number;
 }) {
-    const [metadata, setMetadata] = useState<Metadata>();
-    const [metadataError, setMetadataError] = useState('');
-    const [entityId, setEntityId] = useState('');
-    const [acsUrl, setAcsUrl] = useState('');
-    const [certificate, setCertificate] = useState('');
-    const [certificateName, setCertificateName] = useState('');
-    const fileInput = useRef<HTMLInputElement>(null);
-    const [saved, setSaved] = useState<ServiceProvider>();
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
     const spPath = `platform-provider/providers/${providerId}/saml`;
+    const metadataRead = useSWR<ServerResponseOne<Metadata>>(
+        '/api/platform-provider/saml/metadata'
+    );
+    const metadata = metadataRead.data?.data;
+    const savedRead = useSWR<ServerResponseOne<ServiceProvider>>(
+        `/api/${spPath}`
+    );
+    const saved = savedRead.data?.data;
     // The saved settings must load before the fields can be edited, so a
     // slow read can't replace what the admin typed, and a failed one isn't
     // shown as "Not registered".
-    const [savedState, setSavedState] = useState<
-        'loading' | 'failed' | 'loaded'
-    >('loading');
-    const [savedAttempt, setSavedAttempt] = useState(0);
-
-    useEffect(() => {
-        void API.get<Metadata>('platform-provider/saml/metadata').then(
-            (response) => {
-                if (response.success && response.type === 'one')
-                    setMetadata(response.data);
-                else
-                    setMetadataError(
-                        response.message ||
-                            'Unable to load UnlockEd sign-in metadata.'
-                    );
-            }
-        );
-    }, [spPath]);
-    useEffect(() => {
-        let current = true;
-        setSavedState('loading');
-        void API.get<ServiceProvider>(spPath).then((response) => {
-            if (!current) return;
-            if (response.success && response.type === 'one') {
-                setSaved(response.data);
-                setEntityId(response.data.entity_id ?? '');
-                setAcsUrl(response.data.acs_url ?? '');
-                setSavedState('loaded');
-            } else setSavedState('failed');
-        });
-        return () => {
-            current = false;
-        };
-    }, [spPath, savedAttempt]);
+    const savedState = saved
+        ? 'loaded'
+        : savedRead.error
+          ? 'failed'
+          : 'loading';
+    // What the admin typed, shown over the saved settings.
+    const [typedEntityId, setEntityId] = useState<string>();
+    const [typedAcsUrl, setAcsUrl] = useState<string>();
+    const entityId = typedEntityId ?? saved?.entity_id ?? '';
+    const acsUrl = typedAcsUrl ?? saved?.acs_url ?? '';
+    const [certificate, setCertificate] = useState('');
+    const [certificateName, setCertificateName] = useState('');
+    const fileInput = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
 
     function download() {
         if (!metadata) return;
@@ -98,9 +79,8 @@ export default function EssentialEdSignOn({
     }
 
     async function save() {
-        setNotice('');
         if (!entityId.trim() || !acsUrl.trim() || !hasCertificate) {
-            setError(
+            toast.error(
                 !hasCertificate
                     ? "Choose Essential Education's certificate file first."
                     : 'Enter the entity ID and ACS URL first.'
@@ -108,7 +88,6 @@ export default function EssentialEdSignOn({
             return;
         }
         setBusy(true);
-        setError('');
         try {
             const response = await API.put<
                 ServiceProvider,
@@ -127,16 +106,21 @@ export default function EssentialEdSignOn({
                     : {})
             });
             if (response.success && response.type === 'one') {
-                setSaved(response.data);
+                const answer = response.data;
+                await savedRead.mutate((r) => r && { ...r, data: answer }, {
+                    revalidate: false
+                });
+                setEntityId(undefined);
+                setAcsUrl(undefined);
                 refreshPlatformCheck(providerId);
                 setCertificate('');
                 setCertificateName('');
-                setNotice(
+                toast.success(
                     'Saved. Residents with approved, assigned products are now signed in to Essential Education when they launch them.'
                 );
             } else
-                setError(
-                    response.message || 'Could not save sign-in settings.'
+                toast.error(
+                    requestMessage(response, 'Could not save sign-in settings.')
                 );
         } finally {
             setBusy(false);
@@ -144,15 +128,14 @@ export default function EssentialEdSignOn({
     }
 
     async function readCertificateFile(file: File | undefined) {
-        setError('');
         if (!file) return;
         if (file.size > 16384) {
-            setError('That file is too large to be a certificate.');
+            toast.error('That file is too large to be a certificate.');
             return;
         }
         const text = await file.text();
         if (!text.includes('-----BEGIN CERTIFICATE-----')) {
-            setError(
+            toast.error(
                 "That file isn't a certificate. Choose the .crt or .pem file Essential Education sent."
             );
             return;
@@ -195,7 +178,7 @@ export default function EssentialEdSignOn({
                     <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setSavedAttempt((n) => n + 1)}
+                        onClick={() => void savedRead.mutate()}
                     >
                         Retry
                     </Button>
@@ -213,8 +196,10 @@ export default function EssentialEdSignOn({
 
             <div className="space-y-2 text-sm">
                 <h3 className="font-medium">1. UnlockEd&apos;s metadata</h3>
-                {metadataError && (
-                    <p className="text-destructive">{metadataError}</p>
+                {metadataRead.error && (
+                    <p className="text-destructive">
+                        Unable to load UnlockEd sign-in metadata.
+                    </p>
                 )}
                 {metadata && (
                     <>
@@ -266,10 +251,7 @@ export default function EssentialEdSignOn({
                         className="rounded-md border border-border bg-background p-2"
                         value={entityId}
                         disabled={busy || savedState !== 'loaded'}
-                        onChange={(e) => {
-                            setEntityId(e.target.value);
-                            setError('');
-                        }}
+                        onChange={(e) => setEntityId(e.target.value)}
                     />
                 </label>
                 <label className="flex flex-col gap-1 max-w-xl">
@@ -279,10 +261,7 @@ export default function EssentialEdSignOn({
                         value={acsUrl}
                         disabled={busy || savedState !== 'loaded'}
                         placeholder="https://"
-                        onChange={(e) => {
-                            setAcsUrl(e.target.value);
-                            setError('');
-                        }}
+                        onChange={(e) => setAcsUrl(e.target.value)}
                     />
                 </label>
                 <div className="flex flex-col gap-1 max-w-xl">
@@ -335,11 +314,6 @@ export default function EssentialEdSignOn({
                         until these are saved.
                     </p>
                 )}
-            </div>
-
-            <div role="status" aria-live="polite">
-                {error && <p className="text-sm text-destructive">{error}</p>}
-                {notice && <p className="text-sm">{notice}</p>}
             </div>
         </SetupCard>
     );

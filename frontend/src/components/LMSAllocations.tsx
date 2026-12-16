@@ -1,11 +1,22 @@
 import { createPortal } from 'react-dom';
 import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
+import { toast } from 'sonner';
 import API from '@/api/api';
-import { loadAllFacilities } from '@/lms/providers/facilities';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import type { ServerResponseMany } from '@/types';
+import { useFacilities } from '@/features/provider-platforms/providers/facilities';
+import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { Button } from '@/components/ui/button';
-import { checkStatusLabel } from '@/lms/providers/labels';
+import { checkStatusLabel } from '@/features/provider-platforms/providers/labels';
 
 type LicensePolicy = 'unverified' | 'non_reusable' | 'term_reusable';
 interface Choice {
@@ -106,16 +117,27 @@ export default function LMSAllocations({
     ResidentFeatures?: ComponentType<{ allocationId: number }>;
 }) {
     const providers: Choice[] = [{ id: providerId, name: providerName }];
-    const [facilities, setFacilities] = useState<Choice[]>([]);
+    const facilitiesRead = useFacilities();
+    const { facilities } = facilitiesRead;
+    const subscriptionsRead = useSWR<ServerResponseMany<Subscription>>(
+        `/api/platform-provider/subscriptions?provider_id=${providerId}`
+    );
+    const allocationsRead = useSWR<ServerResponseMany<Allocation>>(
+        `/api/platform-provider/allocations?provider_id=${providerId}`
+    );
     // Each list picks what the page shows the first time it loads, not
     // merely the first time it's asked for: after a failed first read, a
     // later good one still does. Until the agreements have loaded, a new
     // one can't be saved, since it may duplicate one not shown.
     const agreementsPicked = useRef(false);
     const allocationsPicked = useRef(false);
-    const [agreementsLoaded, setAgreementsLoaded] = useState(false);
-    const [subscriptions, setSubscriptions] = useState<Subscription[]>([]),
-        [rows, setRows] = useState<Allocation[]>([]);
+    const agreementsLoaded = !!subscriptionsRead.data;
+    const subscriptions = (subscriptionsRead.data?.data ?? []).filter(
+        (row) => row.provider_id === providerId
+    );
+    const rows = (allocationsRead.data?.data ?? []).filter(
+        (row) => row.provider_id === providerId
+    );
     const [form, setForm] = useState<Subscription>(() =>
             blankSubscription(providerId)
         ),
@@ -125,7 +147,6 @@ export default function LMSAllocations({
         [quantity, setQuantity] = useState(0),
         [enabled, setEnabled] = useState(false);
     const [checking, setChecking] = useState(false);
-    const [testMessage, setTestMessage] = useState('');
     const [testResult, setTestResult] = useState<SetupResult>();
     // The service's errors for each field, from the last save or test.
     const [shownErrors, setShownErrors] = useState<Record<string, string>>({});
@@ -145,77 +166,58 @@ export default function LMSAllocations({
                 {shownErrors[key]}
             </p>
         ) : null;
-    const [busy, setBusy] = useState(false),
-        [loading, setLoading] = useState(true),
-        [subscriptionMessage, setSubscriptionMessage] = useState(''),
-        [allocationMessage, setAllocationMessage] = useState(''),
-        // What the last read of agreements and seats couldn't load; cleared
-        // when a later read succeeds.
-        [loadError, setLoadError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const loading =
+        subscriptionsRead.isLoading ||
+        allocationsRead.isLoading ||
+        facilitiesRead.isLoading;
+    // What the last read of agreements, seats and facilities couldn't load;
+    // cleared when a later read succeeds.
+    const loadError = [
+        subscriptionsRead.error && 'Unable to load agreements.',
+        allocationsRead.error && 'Unable to load facility seats.',
+        facilitiesRead.error && 'Unable to load facilities.'
+    ]
+        .filter(Boolean)
+        .join(' ');
     async function refresh() {
-        const [s, a] = await Promise.all([
-            API.get<Subscription>(
-                `platform-provider/subscriptions?provider_id=${providerId}`
-            ),
-            API.get<Allocation>(
-                `platform-provider/allocations?provider_id=${providerId}`
-            )
+        if (facilitiesRead.error) facilitiesRead.reload();
+        await Promise.all([
+            subscriptionsRead.mutate(),
+            allocationsRead.mutate()
         ]);
-        const errors: string[] = [];
-        if (s.success && s.type === 'many')
-            setSubscriptions(
-                s.data.filter((row) => row.provider_id === providerId)
-            );
-        else errors.push(s.message || 'Unable to load agreements.');
-        if (a.success && a.type === 'many')
-            setRows(a.data.filter((row) => row.provider_id === providerId));
-        else errors.push(a.message || 'Unable to load facility seats.');
-        setLoadError(errors.join(' '));
-        // The first good read picks the agreement and allocation to show; a
-        // later one, such as after a save, keeps what the admin chose.
-        if (s.success && s.type === 'many') {
-            setAgreementsLoaded(true);
-            if (!agreementsPicked.current) {
-                agreementsPicked.current = true;
-                setForm(
-                    s.data.find((row) => row.provider_id === providerId) ??
-                        blankSubscription(providerId)
-                );
-            }
-        }
-        let firstRow: Allocation | undefined;
-        // The facility and agreement chosen need the agreements too, or the
-        // coverage check clears them; both reads must have succeeded.
+    }
+    // The first good read picks the agreement and allocation to show; a
+    // later one, such as after a save, keeps what the admin chose.
+    useEffect(() => {
+        if (!subscriptionsRead.data || agreementsPicked.current) return;
+        agreementsPicked.current = true;
+        setForm(
+            subscriptionsRead.data.data.find(
+                (row) => row.provider_id === providerId
+            ) ?? blankSubscription(providerId)
+        );
+    }, [subscriptionsRead.data, providerId]);
+    // The facility and agreement chosen need the agreements too, or the
+    // coverage check clears them; both reads must have succeeded.
+    useEffect(() => {
         if (
-            a.success &&
-            a.type === 'many' &&
-            s.success &&
-            s.type === 'many' &&
-            !allocationsPicked.current
-        ) {
-            allocationsPicked.current = true;
-            firstRow = a.data.find((row) => row.provider_id === providerId);
-        }
+            !allocationsRead.data ||
+            !subscriptionsRead.data ||
+            allocationsPicked.current
+        )
+            return;
+        allocationsPicked.current = true;
+        const firstRow = allocationsRead.data.data.find(
+            (row) => row.provider_id === providerId
+        );
         if (firstRow) {
             setFacility(firstRow.facility_id);
             setSubscription(firstRow.subscription_id ?? 0);
             setQuantity(firstRow.quantity);
             setEnabled(firstRow.enabled);
         }
-    }
-    // Every facility, page by page: a deployment can have more than one
-    // page of them.
-    useEffect(() => {
-        void Promise.all([
-            refresh(),
-            loadAllFacilities().then((all) => {
-                if (all) setFacilities(all);
-                else setSubscriptionMessage('Unable to load facilities.');
-            })
-        ]).finally(() => setLoading(false));
-        // Loads once when the page opens.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [allocationsRead.data, subscriptionsRead.data, providerId]);
     function choose(p: number, f: number) {
         if (p !== providerId) return;
         setProvider(providerId);
@@ -224,7 +226,6 @@ export default function LMSAllocations({
         setQuantity(a?.quantity ?? 0);
         setSubscription(a?.subscription_id ?? 0);
         setEnabled(f !== 0 && (a?.enabled ?? true));
-        setAllocationMessage('');
     }
     function selectRecord(id: number) {
         setShownErrors({});
@@ -233,12 +234,10 @@ export default function LMSAllocations({
             subscriptions.find((s) => s.id === id) ??
                 blankSubscription(providerId)
         );
-        setSubscriptionMessage('');
     }
     async function saveSubscription() {
         setTestResult(undefined);
         setBusy(true);
-        setSubscriptionMessage('');
         try {
             const r = await API.put<Subscription, Subscription>(
                 'platform-provider/subscriptions',
@@ -250,23 +249,20 @@ export default function LMSAllocations({
             );
             if (r.success && r.type === 'one') {
                 setForm(r.data);
-                setSubscriptionMessage(
+                toast.success(
                     r.data.policy === 'unverified'
                         ? 'Agreement saved with seat reuse not confirmed. Seats will not be automatically returned for reuse.'
                         : 'Agreement and vendor-confirmed seat reuse saved.'
                 );
                 await refresh();
             } else
-                setSubscriptionMessage(
-                    r.message || 'Unable to save the agreement.'
-                );
+                toast.error(requestMessage(r, 'Unable to save the agreement.'));
         } finally {
             setBusy(false);
         }
     }
     async function testSetup() {
         setTestResult(undefined);
-        setTestMessage('');
         setChecking(true);
         setBusy(true);
         try {
@@ -280,8 +276,8 @@ export default function LMSAllocations({
                 setTestResult(r.data);
                 setShownErrors(r.data.field_errors ?? {});
             } else
-                setTestMessage(
-                    r.message || 'The setup test could not be completed.'
+                toast.error(
+                    requestMessage(r, 'The setup test could not be completed.')
                 );
         } finally {
             setChecking(false);
@@ -331,7 +327,7 @@ export default function LMSAllocations({
     async function saveAllocation() {
         setTestResult(undefined);
         if (!facility || !selected) {
-            setAllocationMessage(
+            toast.error(
                 !facility
                     ? 'Select a facility before saving seats.'
                     : 'Select a purchase agreement before saving seats.'
@@ -339,7 +335,6 @@ export default function LMSAllocations({
             return;
         }
         setBusy(true);
-        setAllocationMessage('');
         try {
             const body = {
                 provider_id: provider,
@@ -352,12 +347,10 @@ export default function LMSAllocations({
                 'platform-provider/allocations',
                 body
             );
-            setAllocationMessage(
-                r.success
-                    ? 'Facility seats saved.'
-                    : r.message || 'Unable to save allocation.'
-            );
-            if (r.success) await refresh();
+            if (r.success) {
+                toast.success('Facility seats saved.');
+                await refresh();
+            } else toast.error(requestMessage(r, 'Unable to save allocation.'));
         } finally {
             setBusy(false);
         }
@@ -431,26 +424,28 @@ export default function LMSAllocations({
                     )}
                     <label className="grid gap-1 max-w-xl">
                         Purchase agreement
-                        <select
-                            className={input}
+                        <Select
                             disabled={busy || loading}
-                            value={form.id}
-                            onChange={(e) =>
-                                selectRecord(Number(e.target.value))
-                            }
+                            value={String(form.id)}
+                            onValueChange={(v) => selectRecord(Number(v))}
                         >
-                            <option value={0}>New agreement</option>
-                            {subscriptions.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {providers.find(
-                                        (p) => p.id === s.provider_id
-                                    )?.name ?? s.provider_id}{' '}
-                                    · {s.product || `Agreement ${s.id}`} ·{' '}
-                                    {s.contract_reference ||
-                                        'Reference pending'}
-                                </option>
-                            ))}
-                        </select>
+                            <SelectTrigger aria-label="Purchase agreement">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="0">New agreement</SelectItem>
+                                {subscriptions.map((s) => (
+                                    <SelectItem key={s.id} value={String(s.id)}>
+                                        {providers.find(
+                                            (p) => p.id === s.provider_id
+                                        )?.name ?? s.provider_id}{' '}
+                                        · {s.product || `Agreement ${s.id}`} ·{' '}
+                                        {s.contract_reference ||
+                                            'Reference pending'}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </label>
                     <fieldset
                         disabled={busy || loading}
@@ -510,32 +505,37 @@ export default function LMSAllocations({
                             </label>
                             <label className="grid min-w-0 gap-1">
                                 Seat reuse
-                                <select
-                                    className={input}
+                                <Select
                                     value={form.policy}
-                                    onChange={(e) =>
+                                    disabled={busy || loading}
+                                    onValueChange={(v) => {
+                                        setTestResult(undefined);
                                         setForm({
                                             ...form,
-                                            policy: e.target
-                                                .value as LicensePolicy,
+                                            policy: v as LicensePolicy,
                                             vendor_confirmed:
-                                                e.target.value === 'unverified'
+                                                v === 'unverified'
                                                     ? false
                                                     : form.vendor_confirmed
-                                        })
-                                    }
+                                        });
+                                    }}
                                 >
-                                    <option value="unverified">
-                                        Not confirmed
-                                    </option>
-                                    <option value="non_reusable">
-                                        One resident per seat
-                                    </option>
-                                    <option value="term_reusable">
-                                        Can be reassigned during the license
-                                        term
-                                    </option>
-                                </select>
+                                    <SelectTrigger aria-label="Seat reuse">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="unverified">
+                                            Not confirmed
+                                        </SelectItem>
+                                        <SelectItem value="non_reusable">
+                                            One resident per seat
+                                        </SelectItem>
+                                        <SelectItem value="term_reusable">
+                                            Can be reassigned during the license
+                                            term
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </label>
                             {dates
                                 .filter(
@@ -771,9 +771,6 @@ export default function LMSAllocations({
                             {busy && !checking ? 'Saving…' : 'Save agreement'}
                         </Button>{' '}
                     </fieldset>
-                    <p role="status" aria-live="polite">
-                        {subscriptionMessage}
-                    </p>
                     {!!form.id && (
                         <p className="text-sm">
                             {savedAgreement?.allocated ?? form.allocated} of{' '}
@@ -808,30 +805,38 @@ export default function LMSAllocations({
                             </div>
                             <label className="grid min-w-0 gap-1">
                                 Facility
-                                <select
-                                    className={input}
-                                    value={facility}
-                                    onChange={(e) =>
-                                        choose(provider, Number(e.target.value))
+                                <Select
+                                    value={facility ? String(facility) : ''}
+                                    disabled={busy || loading}
+                                    onValueChange={(v) =>
+                                        choose(provider, Number(v))
                                     }
                                 >
-                                    <option value={0}>Select facility</option>
-                                    {coveredFacilities.map((f) => (
-                                        <option key={f.id} value={f.id}>
-                                            {f.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    <SelectTrigger aria-label="Facility">
+                                        <SelectValue placeholder="Select facility" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {coveredFacilities.map((f) => (
+                                            <SelectItem
+                                                key={f.id}
+                                                value={String(f.id)}
+                                            >
+                                                {f.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </label>
                             <label className="grid min-w-0 gap-1">
                                 Purchase agreement
-                                <select
-                                    className={input}
-                                    value={subscription}
-                                    onChange={(e) => {
-                                        const id = Number(e.target.value);
+                                <Select
+                                    value={
+                                        subscription ? String(subscription) : ''
+                                    }
+                                    disabled={busy || loading}
+                                    onValueChange={(v) => {
+                                        const id = Number(v);
                                         setSubscription(id);
-                                        setAllocationMessage('');
                                         // A new allocation starts with the
                                         // agreement's unallocated seats.
                                         const s = subscriptions.find(
@@ -846,27 +851,35 @@ export default function LMSAllocations({
                                             );
                                     }}
                                 >
-                                    <option value={0}>Select agreement</option>
-                                    {subscriptions
-                                        .filter(
-                                            (s) =>
-                                                s.provider_id === provider &&
-                                                s.covered_facility_ids.includes(
-                                                    facility
-                                                )
-                                        )
-                                        .map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.product ||
-                                                    `Agreement ${s.id}`}{' '}
-                                                ·{' '}
-                                                {s.contract_reference ||
-                                                    'Reference pending'}{' '}
-                                                · {s.quantity - s.allocated}{' '}
-                                                unallocated
-                                            </option>
-                                        ))}
-                                </select>
+                                    <SelectTrigger aria-label="Purchase agreement for this facility">
+                                        <SelectValue placeholder="Select agreement" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {subscriptions
+                                            .filter(
+                                                (s) =>
+                                                    s.provider_id ===
+                                                        provider &&
+                                                    s.covered_facility_ids.includes(
+                                                        facility
+                                                    )
+                                            )
+                                            .map((s) => (
+                                                <SelectItem
+                                                    key={s.id}
+                                                    value={String(s.id)}
+                                                >
+                                                    {s.product ||
+                                                        `Agreement ${s.id}`}{' '}
+                                                    ·{' '}
+                                                    {s.contract_reference ||
+                                                        'Reference pending'}{' '}
+                                                    · {s.quantity - s.allocated}{' '}
+                                                    unallocated
+                                                </SelectItem>
+                                            ))}
+                                    </SelectContent>
+                                </Select>
                             </label>
                             <label className="grid min-w-0 gap-1">
                                 Seats assigned to this facility
@@ -920,9 +933,6 @@ export default function LMSAllocations({
                             Save facility seats
                         </Button>
                     </fieldset>
-                    <p role="status" aria-live="polite">
-                        {allocationMessage}
-                    </p>
                     {ResidentFeatures &&
                         rows.find(
                             (a) =>
@@ -997,7 +1007,6 @@ export default function LMSAllocations({
                             resident accounts, enrollments, or seats are
                             created.
                         </p>
-                        <p role="status">{testMessage}</p>{' '}
                         {testResult && (
                             <section
                                 className="rounded-md border p-4 space-y-3"

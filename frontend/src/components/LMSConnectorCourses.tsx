@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import API from '@/api/api';
-import { loadAllFacilities } from '@/lms/providers/facilities';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { useFacilities } from '@/features/provider-platforms/providers/facilities';
+import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import {
+    useCourseAccess,
+    usePlatformCourses
+} from '@/features/provider-platforms/platformCourses';
 
 interface Course {
     id: string;
@@ -57,6 +71,14 @@ interface Review {
     }[];
 }
 
+// An action waiting for the admin to confirm it.
+interface Confirmation {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    run: () => void;
+}
+
 export interface CatalogWording {
     heading: string;
     help: string;
@@ -76,145 +98,71 @@ const courseWording: CatalogWording = {
 export default function LMSConnectorCourses({
     providerId,
     facilityId,
-    listed,
-    onApprovalChange,
     refreshSignal = 0,
     wording = courseWording
 }: {
     providerId: number;
     facilityId?: number;
-    // The platform's courses as the page already read them, so they aren't
-    // read again here.
-    listed?: Course[];
     // Changes when the page enrolls a resident or ends access, so the
     // residents' course access shown here is read again.
     refreshSignal?: number;
     wording?: CatalogWording;
-    onApprovalChange?: (change: {
-        providerId: number;
-        facilityId: number;
-        courseId: string;
-        decision: string;
-    }) => void;
 }) {
     const { user } = useAuth();
-    const [courses, setCourses] = useState<Course[]>();
-    const [facilities, setFacilities] = useState<
-        { id: number; name: string }[]
-    >([]);
     const [facility, setFacility] = useState(
         facilityId ?? user?.facility_id ?? 0
     );
-    const [state, setState] = useState<AccessState>();
-    const [review, setReview] = useState<Review>();
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [confirming, setConfirming] = useState<Confirmation>();
     const canChooseFacility =
         !facilityId && user ? canSwitchFacility(user) : false;
+    const { facilities } = useFacilities(canChooseFacility);
     const root = `platform-provider/providers/${providerId}`;
     const scopeKey = `${providerId}/${facility}`;
-    const currentScope = useRef(scopeKey);
-    currentScope.current = scopeKey;
-    useEffect(() => {
-        currentScope.current = scopeKey;
-        return () => {
-            currentScope.current = '';
-        };
-    }, [scopeKey]);
     const scoped = (path: string) => `${root}${path}?facility_id=${facility}`;
 
-    // Reads of the approval status are numbered, so an older read that
-    // answers late doesn't replace a newer one. Its error is kept apart from
-    // the course list's, so a good status read doesn't hide why the list
-    // is missing.
-    const accessRead = useRef(0);
-    const [accessError, setAccessError] = useState('');
-    async function refreshState() {
-        if (!facility) return;
-        const read = ++accessRead.current;
-        const response = await API.get<AccessState>(scoped('/access'));
-        if (currentScope.current !== scopeKey || read !== accessRead.current)
-            return;
-        if (response.success && response.type === 'one') {
-            setState(response.data);
-            setAccessError('');
-        } else
-            setAccessError(
-                response.message || 'Unable to load course approval status.'
-            );
-    }
-    useEffect(() => {
-        setCourses(undefined);
-    }, [providerId]);
-    useEffect(() => {
-        if (canChooseFacility) {
-            void loadAllFacilities().then((all) => {
-                if (all) setFacilities(all);
-            });
-        }
-    }, [canChooseFacility]);
-    useEffect(() => {
-        setState(undefined);
-        setReview(undefined);
-        setError('');
-        setAccessError('');
-        setNotice('');
-        if (facility) void load();
-        // Scope changes discard the previous facility's review and controls.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [providerId, facility]);
+    const courseList = usePlatformCourses(providerId, facility);
+    const courses = courseList.data;
+    // The approval status is kept apart from the course list, so a good
+    // status read doesn't hide why the list is missing.
+    const access = useCourseAccess<AccessState>(providerId, facility);
+    const state = access.data?.data;
+    const refreshState = () => access.mutate();
 
     useEffect(() => {
-        if (refreshSignal) void refreshState();
-        // Only a new signal reads again; scope changes reload above.
+        if (refreshSignal) void access.mutate();
+        // Only a new signal reads again; a scope change reads its own.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [refreshSignal]);
 
-    useEffect(() => {
-        if (listed) setCourses(listed);
-    }, [listed]);
-    async function load() {
+    // A review belongs to the facility it was made for.
+    const [reviewed, setReview] = useState<Review & { scope: string }>();
+    const review = reviewed?.scope === scopeKey ? reviewed : undefined;
+
+    async function reload() {
         setBusy(true);
-        setError('');
-        setCourses(listed);
         try {
-            if (listed) {
-                await refreshState();
-                return;
-            }
-            // With a facility, the list is what that facility can approve
-            // (for Essential Education, its school's products).
-            const response = await API.post<{ courses: Course[] }, object>(
-                facility ? scoped('/courses') : `${root}/courses`,
-                {},
-                undefined,
-                CANVAS_REQUEST_TIMEOUT_MS
-            );
-            if (currentScope.current !== scopeKey) return;
-            if (response.success && response.type === 'one')
-                setCourses(response.data.courses);
-            else
-                setError(
-                    response.message || "Unable to read the platform's courses."
-                );
-            await refreshState();
+            await Promise.all([
+                courseList.mutate(),
+                facility ? refreshState() : undefined
+            ]);
         } finally {
             setBusy(false);
         }
     }
-    async function decide(course: Course, decision: string) {
+    function decide(course: Course, decision: string) {
+        if (decision === 'withdrawn')
+            setConfirming({
+                title: 'Withdraw approval',
+                description: `Withdraw approval for “${course.name}” at this facility? New access will be blocked and suspension of mapped residents’ LMS enrollments will be queued. Learning records will be retained.`,
+                confirmLabel: 'Withdraw',
+                run: () => void saveDecision(course, decision)
+            });
+        else void saveDecision(course, decision);
+    }
+    async function saveDecision(course: Course, decision: string) {
         if (!facility) return;
-        if (
-            decision === 'withdrawn' &&
-            !window.confirm(
-                `Withdraw approval for “${course.name}” at this facility? New access will be blocked and suspension of mapped residents’ LMS enrollments will be queued. Learning records will be retained.`
-            )
-        )
-            return;
         setBusy(true);
-        setError('');
-        setNotice('');
         setReview(undefined);
         try {
             const response = await API.patch<object, { decision: string }>(
@@ -222,29 +170,23 @@ export default function LMSConnectorCourses({
                 { decision },
                 CANVAS_REQUEST_TIMEOUT_MS
             );
-            if (currentScope.current !== scopeKey) return;
             if (response.success) {
-                setNotice(
+                toast.success(
                     decision === 'withdrawn'
                         ? 'Approval withdrawn. Check suspension status below; LMS suspension is not confirmed until the operation succeeds.'
                         : 'Course approved. Previously suspended enrollments have not been resumed.'
                 );
-                onApprovalChange?.({
-                    providerId,
-                    facilityId: facility,
-                    courseId: course.id,
-                    decision
-                });
                 await refreshState();
             } else
-                setError(response.message || 'Could not save course approval.');
+                toast.error(
+                    requestMessage(response, 'Could not save course approval.')
+                );
         } finally {
             setBusy(false);
         }
     }
     async function reviewEnforcement() {
         setBusy(true);
-        setError('');
         setReview(undefined);
         try {
             const response = await API.post<Review, object>(
@@ -254,27 +196,29 @@ export default function LMSConnectorCourses({
                 CANVAS_REQUEST_TIMEOUT_MS
             );
             if (response.success && response.type === 'one')
-                setReview(response.data);
+                setReview({ ...response.data, scope: scopeKey });
             else
-                setError(
-                    response.message ||
+                toast.error(
+                    requestMessage(
+                        response,
                         'The enrollment review could not be completed.'
+                    )
                 );
         } finally {
             setBusy(false);
         }
     }
-    async function enable() {
-        if (
-            !review ||
-            review.unresolved ||
-            !window.confirm(
-                `Activate course restrictions for this facility? ${review.affected} enrollments in courses that are not approved will be queued for suspension. Existing suspended enrollments will stay suspended.`
-            )
-        )
-            return;
+    function confirmEnable() {
+        if (!review || review.unresolved) return;
+        setConfirming({
+            title: 'Activate course restrictions',
+            description: `Activate course restrictions for this facility? ${review.affected} enrollments in courses that are not approved will be queued for suspension. Existing suspended enrollments will stay suspended.`,
+            confirmLabel: 'Activate',
+            run: () => void enable(review)
+        });
+    }
+    async function enable(review: Review) {
         setBusy(true);
-        setError('');
         try {
             const response = await API.post<
                 object,
@@ -285,37 +229,43 @@ export default function LMSConnectorCourses({
                 undefined,
                 CANVAS_REQUEST_TIMEOUT_MS
             );
+            setReview(undefined);
             if (response.success) {
-                setNotice(
+                toast.success(
                     'Course restrictions activated. Review the suspension operations below.'
                 );
-                setReview(undefined);
                 await refreshState();
-            } else {
-                setError(
-                    response.message ||
+            } else
+                toast.error(
+                    requestMessage(
+                        response,
                         'Could not activate course restrictions.'
+                    )
                 );
-                setReview(undefined);
-            }
         } finally {
             setBusy(false);
         }
     }
-    async function operation(
+    function operation(
         path: string,
-        confirmation?: string,
+        confirmation?: Omit<Confirmation, 'run'>,
         done = 'Request queued. Refresh status to see the verified LMS result.'
     ) {
-        if (confirmation && !window.confirm(confirmation)) return;
+        const run = () => void queue(path, done);
+        if (confirmation) setConfirming({ ...confirmation, run });
+        else run();
+    }
+    async function queue(path: string, done: string) {
         setBusy(true);
-        setError('');
         try {
             const response = await API.post<object, object>(scoped(path), {});
             if (response.success) {
-                setNotice(done);
+                toast.success(done);
                 await refreshState();
-            } else setError(response.message || 'Could not queue the request.');
+            } else
+                toast.error(
+                    requestMessage(response, 'Could not queue the request.')
+                );
         } finally {
             setBusy(false);
         }
@@ -337,19 +287,22 @@ export default function LMSConnectorCourses({
             {canChooseFacility && (
                 <label className="flex flex-col gap-1 text-sm max-w-sm">
                     Facility
-                    <select
-                        className="rounded-md border border-border bg-background p-2"
-                        value={facility}
+                    <Select
+                        value={facility ? String(facility) : ''}
                         disabled={busy}
-                        onChange={(e) => setFacility(Number(e.target.value))}
+                        onValueChange={(v) => setFacility(Number(v))}
                     >
-                        <option value={0}>Select a facility</option>
-                        {facilities.map((f) => (
-                            <option key={f.id} value={f.id}>
-                                {f.name}
-                            </option>
-                        ))}
-                    </select>
+                        <SelectTrigger aria-label="Facility">
+                            <SelectValue placeholder="Select a facility" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {facilities.map((f) => (
+                                <SelectItem key={f.id} value={String(f.id)}>
+                                    {f.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </label>
             )}
             {!canChooseFacility && !facilityId && (
@@ -361,10 +314,12 @@ export default function LMSConnectorCourses({
             <div className="flex flex-wrap gap-2">
                 <Button
                     variant="brand"
-                    disabled={busy}
-                    onClick={() => void load()}
+                    disabled={busy || courseList.isValidating}
+                    onClick={() => void reload()}
                 >
-                    {busy ? 'Working…' : wording.retrieve}
+                    {busy || courseList.isValidating
+                        ? 'Working…'
+                        : wording.retrieve}
                 </Button>
                 <Button
                     variant="outline"
@@ -378,11 +333,16 @@ export default function LMSConnectorCourses({
                 </Button>
             </div>
             <div role="status" aria-live="polite">
-                {error && <p className="text-sm text-destructive">{error}</p>}
-                {accessError && (
-                    <p className="text-sm text-destructive">{accessError}</p>
+                {courseList.error && (
+                    <p className="text-sm text-destructive">
+                        {courseList.error.message}
+                    </p>
                 )}
-                {notice && <p className="text-sm">{notice}</p>}
+                {access.error && (
+                    <p className="text-sm text-destructive">
+                        Unable to load course approval status.
+                    </p>
+                )}
             </div>
             {courses &&
                 (courses.length ? (
@@ -528,7 +488,7 @@ export default function LMSConnectorCourses({
                             <Button
                                 variant="brand"
                                 disabled={busy || review.unresolved > 0}
-                                onClick={() => void enable()}
+                                onClick={confirmEnable}
                             >
                                 Confirm and activate course restrictions
                             </Button>
@@ -570,9 +530,7 @@ export default function LMSConnectorCourses({
                                     variant="brand"
                                     disabled={busy}
                                     onClick={() =>
-                                        void operation(
-                                            `/operations/${o.id}/retry`
-                                        )
+                                        operation(`/operations/${o.id}/retry`)
                                     }
                                 >
                                     Retry
@@ -587,9 +545,14 @@ export default function LMSConnectorCourses({
                                         className="ml-2"
                                         disabled={busy}
                                         onClick={() =>
-                                            void operation(
+                                            operation(
                                                 `/operations/${o.id}/dismiss`,
-                                                'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
+                                                {
+                                                    title: 'Dismiss operation',
+                                                    description:
+                                                        'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
+                                                    confirmLabel: 'Dismiss'
+                                                },
                                                 'Operation dismissed.'
                                             )
                                         }
@@ -642,9 +605,13 @@ export default function LMSConnectorCourses({
                                                 'approved'
                                         }
                                         onClick={() =>
-                                            void operation(
+                                            operation(
                                                 `/courses/${encodeURIComponent(a.course_id)}/resume/${a.user_id}`,
-                                                `Resume ${a.resident_name} in ${courseName(a.course_id)}?`
+                                                {
+                                                    title: 'Resume enrollment',
+                                                    description: `Resume ${a.resident_name} in ${courseName(a.course_id)}?`,
+                                                    confirmLabel: 'Resume'
+                                                }
                                             )
                                         }
                                     >
@@ -655,6 +622,19 @@ export default function LMSConnectorCourses({
                     ))}
                 </div>
             )}
+            <ConfirmDialog
+                open={!!confirming}
+                onOpenChange={(open) => {
+                    if (!open) setConfirming(undefined);
+                }}
+                title={confirming?.title ?? ''}
+                description={confirming?.description ?? ''}
+                confirmLabel={confirming?.confirmLabel}
+                onConfirm={() => {
+                    confirming?.run();
+                    setConfirming(undefined);
+                }}
+            />
         </section>
     );
 }

@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import API from '@/api/api';
 import type { ServerResponseOne } from '@/types';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { Button } from '@/components/ui/button';
-import type { LMSProviderProfile } from '@/lms/providers/types';
-import { checkStatusLabel } from '@/lms/providers/labels';
-import { platformCheckKey } from '@/lms/providers/platformCheck';
-import { requestMessage } from '@/lms/providers/requestMessage';
+import type { LMSProviderProfile } from '@/features/provider-platforms/providers/types';
+import { checkStatusLabel } from '@/features/provider-platforms/providers/labels';
+import { platformCheckKey } from '@/features/provider-platforms/providers/platformCheck';
+import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
 
 interface Check {
     id: string;

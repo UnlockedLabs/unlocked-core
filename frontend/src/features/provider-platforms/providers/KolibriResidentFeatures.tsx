@@ -1,25 +1,14 @@
-import { useEffect, useState } from 'react';
-import API from '@/api/api';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-
-interface Policy {
-    allocation_id: number;
-    discussions: string;
-    messaging: boolean;
-    roster: boolean;
-    collaborations: boolean;
-    conferences: boolean;
-    revision?: number;
-    status?: string;
-    message?: string;
-    verified_at?: string;
-}
+import {
+    applyResidentPolicy,
+    useResidentPolicy
+} from '@/features/provider-platforms/residentPolicy';
 
 // Kolibri has no discussions, messaging, rosters, collaborations or
 // conferences, so the policy is always everything off. Applying it locks
 // down Kolibri's learner sign-in settings and checks they stay that way.
-const lockedDown = (id: number): Policy => ({
+const lockedDown = (id: number) => ({
     allocation_id: id,
     discussions: 'off',
     messaging: false,
@@ -33,50 +22,24 @@ export default function KolibriResidentFeatures({
 }: {
     allocationId: number;
 }) {
-    const [saved, setSaved] = useState<Policy>();
+    const {
+        applied: saved,
+        error,
+        isLoading,
+        reload,
+        show
+    } = useResidentPolicy(allocationId);
     const [busy, setBusy] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [message, setMessage] = useState('');
-
-    useEffect(() => {
-        let current = true;
-        setLoading(true);
-        setMessage('');
-        setSaved(undefined);
-        void API.get<Policy>(
-            `platform-provider/allocations/${allocationId}/resident-policy`
-        ).then((r) => {
-            if (!current) return;
-            if (r.success && r.type === 'one') {
-                if (r.data.revision) setSaved(r.data);
-            } else setMessage('Unable to load resident restrictions.');
-            setLoading(false);
-        });
-        return () => {
-            current = false;
-        };
-    }, [allocationId]);
 
     async function apply() {
         setBusy(true);
-        setMessage('Applying and checking restrictions…');
         try {
-            const r = await API.put<Policy, Policy>(
-                `platform-provider/allocations/${allocationId}/resident-policy`,
+            const r = await applyResidentPolicy(
                 lockedDown(allocationId),
-                CANVAS_REQUEST_TIMEOUT_MS
+                'Applied and verified.',
+                'Saved, but Kolibri needs attention.'
             );
-            if (r.success && r.type === 'one') {
-                setSaved(r.data);
-                setMessage(
-                    r.data.status === 'verified'
-                        ? 'Applied and verified.'
-                        : 'Saved, but Kolibri needs attention.'
-                );
-            } else
-                setMessage(
-                    r.message || 'Unable to apply resident restrictions.'
-                );
+            if (r) show(r);
         } finally {
             setBusy(false);
         }
@@ -96,7 +59,7 @@ export default function KolibriResidentFeatures({
                 back to check them.
             </p>
             <Button
-                disabled={busy || loading}
+                disabled={busy || isLoading}
                 variant="brand"
                 onClick={() => void apply()}
             >
@@ -106,13 +69,21 @@ export default function KolibriResidentFeatures({
                       ? 'Apply and check again'
                       : 'Apply resident restrictions'}
             </Button>
+            {error && !isLoading && (
+                <Button variant="outline" onClick={reload}>
+                    Try loading again
+                </Button>
+            )}
             <div role="status">
-                {message ||
-                    (saved
+                {isLoading
+                    ? 'Loading resident restrictions…'
+                    : error
+                      ? 'Unable to load resident restrictions.'
+                      : saved
                         ? verified
                             ? 'Applied and verified.'
                             : 'Kolibri needs attention.'
-                        : 'Resident restrictions have not been applied.')}
+                        : 'Resident restrictions have not been applied.'}
                 {saved && !verified && (
                     <p>
                         New enrollments and launches are paused until the

@@ -7,11 +7,11 @@ import {
     ProviderPlatformType,
     ServerResponseOne
 } from '@/types';
-import { platformTypeLabel } from '@/lms/providers/labels';
+import { platformTypeLabel } from '@/features/provider-platforms/providers/labels';
 import { useAuth, hasFeature } from '@/auth/useAuth';
-import { profileFor } from '@/lms/providers';
+import { profileFor } from '@/features/provider-platforms/providers';
 import LMSAllocations from '@/components/LMSAllocations';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { FeatureAccess } from '@/types';
 import API from '@/api/api';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -32,7 +32,7 @@ import {
     ArchiveBoxIcon,
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
-import { refreshPlatformCheck } from '@/lms/providers/platformCheck';
+import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
 
 const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ENABLED]:

@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import useSWR from 'swr';
+import { toast } from 'sonner';
 import API from '@/api/api';
-import { loadAllFacilities } from '@/lms/providers/facilities';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { useFacilities } from '@/features/provider-platforms/providers/facilities';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
 import { refreshPlatformCheck } from './platformCheck';
+import { requestMessage } from './requestMessage';
 import { ProviderPlatformState } from '@/types';
+import type { ServerResponseOne } from '@/types';
 import type { PlatformSetupProps } from './types';
 import EssentialEdSignOn from './EssentialEdSignOn';
 import SetupCard, { AboutPlatform } from './SetupCard';
@@ -40,70 +51,41 @@ export default function EssentialEdSetupSection({
 }: PlatformSetupProps) {
     const enabled = provider.state === ProviderPlatformState.ENABLED;
     const root = `platform-provider/providers/${provider.id}`;
-    const [facilities, setFacilities] = useState<
-        { id: number; name: string }[]
-    >([]);
-    const [found, setFound] = useState<OrgUnit[]>();
-    const [mapped, setMapped] = useState<FacilityOrgUnit[]>([]);
+    const facilitiesRead = useFacilities();
+    const { facilities } = facilitiesRead;
+    const mappingsRead = useSWR<
+        ServerResponseOne<{ facility_org_units: FacilityOrgUnit[] }>
+    >(`/api/${root}/facility-org-units`);
     // The school ID can be edited once the saved schools have been read, so
     // a late read can't replace what the admin typed.
-    const [mappingsRead, setMappingsRead] = useState(false);
+    const mappingsLoaded = !!mappingsRead.data;
+    const mapped = mappingsRead.data?.data.facility_org_units ?? [];
+    const [found, setFound] = useState<OrgUnit[]>();
     const [facility, setFacility] = useState(0);
-    const [school, setSchool] = useState('');
+    // The school ID typed for a facility; another facility shows its own.
+    const [typed, setTyped] = useState<{ facility: number; school: string }>();
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
-    // What the facilities or saved schools couldn't load, kept apart from a
-    // facility's own messages so choosing a facility doesn't hide it.
-    const [loadError, setLoadError] = useState('');
 
     const savedSchool = mapped.find(
         (m) => m.facility_id === facility
     )?.org_unit_id;
-
-    async function loadMappings() {
-        const response = await API.get<{
-            facility_org_units: FacilityOrgUnit[];
-        }>(`${root}/facility-org-units`);
-        if (response.success && response.type === 'one') {
-            setMapped(response.data.facility_org_units);
-            setMappingsRead(true);
-            return true;
-        }
-        return false;
-    }
-
-    async function loadAll() {
-        setLoadError('');
-        const [all, mappings] = await Promise.all([
-            loadAllFacilities(),
-            loadMappings()
-        ]);
-        if (all) setFacilities(all);
-        if (!all || !mappings)
-            setLoadError(
-                !all
-                    ? 'Unable to load facilities.'
-                    : 'Unable to load facility schools.'
-            );
-    }
-
-    useEffect(() => {
-        void loadAll();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [provider.id]);
-
-    useEffect(() => {
-        setError('');
-        setNotice('');
-    }, [facility]);
-    useEffect(() => {
-        setSchool(savedSchool ?? '');
-    }, [facility, savedSchool]);
+    const school =
+        typed?.facility === facility ? typed.school : (savedSchool ?? '');
+    const setSchool = (value: string) => setTyped({ facility, school: value });
+    // What couldn't load is kept apart from a facility's own messages, so
+    // choosing a facility doesn't hide it.
+    const loadError = facilitiesRead.error
+        ? 'Unable to load facilities.'
+        : mappingsRead.error
+          ? 'Unable to load facility schools.'
+          : '';
+    const reload = () => {
+        facilitiesRead.reload();
+        void mappingsRead.mutate();
+    };
 
     async function findSchools() {
         setBusy(true);
-        setError('');
         try {
             // POST, like the course list: discovery pages through the
             // district's users and classes and can outlast a GET's limit.
@@ -116,8 +98,11 @@ export default function EssentialEdSetupSection({
             if (response.success && response.type === 'one')
                 setFound(response.data.org_units);
             else
-                setError(
-                    response.message || "Unable to read the district's schools."
+                toast.error(
+                    requestMessage(
+                        response,
+                        "Unable to read the district's schools."
+                    )
                 );
         } finally {
             setBusy(false);
@@ -127,8 +112,6 @@ export default function EssentialEdSetupSection({
     async function saveSchool() {
         if (!facility) return;
         setBusy(true);
-        setError('');
-        setNotice('');
         try {
             const response = await API.put<object, { org_unit_id: string }>(
                 `${root}/facility-org-units?facility_id=${facility}`,
@@ -136,13 +119,16 @@ export default function EssentialEdSetupSection({
                 CANVAS_REQUEST_TIMEOUT_MS
             );
             if (response.success) {
-                setNotice(
+                toast.success(
                     "School saved. Approve this facility's products on Resident Enrollment."
                 );
-                if (!(await loadMappings()))
-                    setLoadError('Unable to load facility schools.');
+                setTyped(undefined);
+                await mappingsRead.mutate();
                 refreshPlatformCheck(provider.id);
-            } else setError(response.message || 'Could not save the school.');
+            } else
+                toast.error(
+                    requestMessage(response, 'Could not save the school.')
+                );
         } finally {
             setBusy(false);
         }
@@ -163,29 +149,32 @@ export default function EssentialEdSetupSection({
                 )}
                 <label className="flex flex-col gap-1 text-sm max-w-sm">
                     Facility
-                    <select
-                        className="rounded-md border border-border bg-background p-2"
-                        value={facility}
+                    <Select
+                        value={facility ? String(facility) : ''}
                         disabled={busy || !enabled}
-                        onChange={(e) => setFacility(Number(e.target.value))}
+                        onValueChange={(v) => setFacility(Number(v))}
                     >
-                        <option value={0}>Select a facility</option>
-                        {facilities.map((f) => {
-                            const s = mapped.find(
-                                (m) => m.facility_id === f.id
-                            )?.org_unit_id;
-                            return (
-                                <option key={f.id} value={f.id}>
-                                    {f.name}
-                                    {s
-                                        ? ` — school ${s}`
-                                        : mappingsRead
-                                          ? ' — no school'
-                                          : ''}
-                                </option>
-                            );
-                        })}
-                    </select>
+                        <SelectTrigger aria-label="Facility">
+                            <SelectValue placeholder="Select a facility" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {facilities.map((f) => {
+                                const s = mapped.find(
+                                    (m) => m.facility_id === f.id
+                                )?.org_unit_id;
+                                return (
+                                    <SelectItem key={f.id} value={String(f.id)}>
+                                        {f.name}
+                                        {s
+                                            ? ` — school ${s}`
+                                            : mappingsLoaded
+                                              ? ' — no school'
+                                              : ''}
+                                    </SelectItem>
+                                );
+                            })}
+                        </SelectContent>
+                    </Select>
                 </label>
                 {facility > 0 && (
                     <div className="space-y-3">
@@ -197,7 +186,7 @@ export default function EssentialEdSetupSection({
                                     inputMode="numeric"
                                     list={`ee-schools-${provider.id}`}
                                     value={school}
-                                    disabled={busy || !mappingsRead}
+                                    disabled={busy || !mappingsLoaded}
                                     onChange={(e) => setSchool(e.target.value)}
                                 />
                             </label>
@@ -212,7 +201,7 @@ export default function EssentialEdSetupSection({
                                 variant="brand"
                                 disabled={
                                     busy ||
-                                    !mappingsRead ||
+                                    !mappingsLoaded ||
                                     !school.trim() ||
                                     school.trim() === savedSchool
                                 }
@@ -236,7 +225,9 @@ export default function EssentialEdSetupSection({
                                             <Button
                                                 variant="link"
                                                 className="h-auto p-0"
-                                                disabled={busy || !mappingsRead}
+                                                disabled={
+                                                    busy || !mappingsLoaded
+                                                }
                                                 onClick={() => setSchool(u.id)}
                                             >
                                                 {u.id}
@@ -262,16 +253,12 @@ export default function EssentialEdSetupSection({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => void loadAll()}
+                                onClick={reload}
                             >
                                 Retry
                             </Button>
                         </p>
                     )}
-                    {error && (
-                        <p className="text-sm text-destructive">{error}</p>
-                    )}
-                    {notice && <p className="text-sm">{notice}</p>}
                 </div>
             </SetupCard>
             <LMSConnectionTest

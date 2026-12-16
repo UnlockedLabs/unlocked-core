@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { mutate } from 'swr';
+import { useState } from 'react';
+import useSWR, { mutate } from 'swr';
+import { toast } from 'sonner';
 import API from '@/api/api';
+import type { ServerResponseMany } from '@/types';
 import { Button } from '@/components/ui/button';
 import LMSConnectionTest from '@/components/LMSConnectionTest';
 import { refreshPlatformCheck } from './platformCheck';
@@ -12,7 +14,7 @@ import {
 } from './canvasSignIn';
 import type { PlatformSetupProps } from './types';
 import { requestMessage } from './requestMessage';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 
 interface LaunchConfig {
     provider_id: number;
@@ -34,47 +36,24 @@ export default function BrowserAddressSetup({
 }: PlatformSetupProps & {
     signInRegistered: boolean;
 }) {
-    const [origin, setOrigin] = useState('');
-    const [savedOrigin, setSavedOrigin] = useState('');
-    const [loading, setLoading] = useState(true);
-    const unsaved = !!savedOrigin && normalize(origin) !== savedOrigin;
-    const [busy, setBusy] = useState(false);
-    const [message, setMessage] = useState('');
-
+    const configs = useSWR<ServerResponseMany<LaunchConfig>>(
+        '/api/platform-provider/launch-configs'
+    );
+    const loading = configs.isLoading;
     // The saved address must load before it can be edited, so a failed read
     // can't let an empty field overwrite it.
-    const [loadFailed, setLoadFailed] = useState(false);
-    const [loadAttempt, setLoadAttempt] = useState(0);
-    useEffect(() => {
-        let current = true;
-        setLoading(true);
-        setLoadFailed(false);
-        void API.get<LaunchConfig>('platform-provider/launch-configs').then(
-            (r) => {
-                if (!current) return;
-                if (r.success && r.type === 'many') {
-                    const value =
-                        (r.data ?? []).find(
-                            (c) => c.provider_id === provider.id
-                        )?.public_origin ?? '';
-                    setOrigin(value);
-                    setSavedOrigin(value);
-                    setMessage('');
-                } else {
-                    setLoadFailed(true);
-                    setMessage('Unable to load the saved browser address.');
-                }
-                setLoading(false);
-            }
-        );
-        return () => {
-            current = false;
-        };
-    }, [provider.id, loadAttempt]);
+    const loadFailed = !configs.data && !!configs.error;
+    const savedOrigin =
+        configs.data?.data.find((c) => c.provider_id === provider.id)
+            ?.public_origin ?? '';
+    // What the admin typed, shown over the saved address.
+    const [typed, setTyped] = useState<string>();
+    const origin = typed ?? savedOrigin;
+    const unsaved = !!savedOrigin && normalize(origin) !== savedOrigin;
+    const [busy, setBusy] = useState(false);
 
     async function save() {
         setBusy(true);
-        setMessage('Saving browser address…');
         try {
             const body = {
                 provider_id: provider.id,
@@ -91,50 +70,50 @@ export default function BrowserAddressSetup({
             // address. The address is saved even when Canvas couldn't take
             // it; the warning says so.
             if (!r.success) {
-                setMessage(
+                toast.error(
                     requestMessage(r, 'Unable to save browser address.')
                 );
                 return;
             }
-            setSavedOrigin(body.public_origin);
-            setOrigin(body.public_origin);
+            await configs.mutate();
+            setTyped(undefined);
             // The sign-in settings shown above follow the address, and the
             // connection test runs again.
             void mutate(canvasSignInKey(provider.id));
             refreshPlatformCheck(provider.id);
             const warning = r.type === 'one' ? r.data.warning : undefined;
             if (warning) {
-                setMessage(warning);
+                toast.warning(warning);
                 return;
             }
             if (signInRegistered) {
-                setMessage(
-                    (
-                        'Browser address saved. The connection test below runs again in a few seconds. ' +
-                        loginsLeftWarning(r.data)
-                    ).trim()
+                toast.success(
+                    'Browser address saved. The connection test below runs again in a few seconds.'
                 );
+                const left = loginsLeftWarning(r.data);
+                if (left) toast.warning(left);
                 return;
             }
-            setMessage('Browser address saved. Setting up resident sign-in…');
             const registration = await registerCanvasSignIn(provider.id);
             onChanged();
             void mutate(canvasSignInKey(provider.id));
             refreshPlatformCheck(provider.id);
-            setMessage(
-                registration.success
-                    ? (
-                          'Browser address saved and resident sign-in set up. The connection test below runs again in a few seconds. ' +
-                          loginsLeftWarning(registration.data)
-                      ).trim()
-                    : 'Browser address saved, but resident sign-in could not be set up. ' +
-                          requestMessage(
-                              registration,
-                              'Check the platform connection, then retry.'
-                          )
-            );
+            if (registration.success) {
+                toast.success(
+                    'Browser address saved and resident sign-in set up. The connection test below runs again in a few seconds.'
+                );
+                const left = loginsLeftWarning(registration.data);
+                if (left) toast.warning(left);
+            } else
+                toast.warning(
+                    'Browser address saved, but resident sign-in could not be set up. ' +
+                        requestMessage(
+                            registration,
+                            'Check the platform connection, then retry.'
+                        )
+                );
         } catch {
-            setMessage(
+            toast.error(
                 'Setup could not finish. Reload to check what was saved before retrying.'
             );
         } finally {
@@ -157,13 +136,13 @@ export default function BrowserAddressSetup({
                             placeholder="https://learning.example.org"
                             value={origin}
                             disabled={busy || loading || loadFailed}
-                            onChange={(e) => setOrigin(e.target.value)}
+                            onChange={(e) => setTyped(e.target.value)}
                         />
                     </label>
                     {loadFailed && (
                         <Button
                             variant="outline"
-                            onClick={() => setLoadAttempt((n) => n + 1)}
+                            onClick={() => void configs.mutate()}
                         >
                             Retry loading the address
                         </Button>
@@ -181,7 +160,11 @@ export default function BrowserAddressSetup({
                     </Button>
                 </>
                 <p role="status" className="text-sm">
-                    {message}
+                    {loadFailed
+                        ? 'Unable to load the saved browser address.'
+                        : busy
+                          ? 'Saving browser address…'
+                          : ''}
                 </p>
             </SetupCard>
 

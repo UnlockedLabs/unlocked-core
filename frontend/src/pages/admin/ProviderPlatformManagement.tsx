@@ -12,8 +12,9 @@ import {
 import { useAuth, hasFeature } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import API from '@/api/api';
-import { profileFor } from '@/lms/providers';
-import { platformTypeLabel } from '@/lms/providers/labels';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { profileFor } from '@/features/provider-platforms/providers';
+import { platformTypeLabel } from '@/features/provider-platforms/providers/labels';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FormModal } from '@/components/shared/FormModal';
@@ -569,7 +570,3 @@ interface CanvasAccount {
     name: string;
     parent_id: string;
 }
-
-// Platform setup calls that wait on Canvas: the service gives Canvas at most
-// 8 seconds, so its own message always arrives well within this limit.
-export const CANVAS_REQUEST_TIMEOUT_MS = 30000;

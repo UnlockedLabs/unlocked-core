@@ -1,13 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import useSWR from 'swr';
+import { toast } from 'sonner';
 import API from '@/api/api';
-import { loadAllFacilities } from '@/lms/providers/facilities';
+import { useFacilities } from '@/features/provider-platforms/providers/facilities';
 import { useAuth, canSwitchFacility } from '@/auth/useAuth';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { PageHeader } from '@/components/shared/PageHeader';
 import LMSConnectorCourses from '@/components/LMSConnectorCourses';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
-import { profileFor } from '@/lms/providers';
-import type { ProviderPlatformType } from '@/types';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { profileFor } from '@/features/provider-platforms/providers';
+import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import {
+    useCourseAccess,
+    usePlatformCourses
+} from '@/features/provider-platforms/platformCourses';
+import type { ProviderPlatformType, ServerResponseOne } from '@/types';
 interface Platform {
     provider_id: number;
     name: string;
@@ -47,164 +62,65 @@ interface Institution {
     }[];
     enrollments?: { provider_id: number; user_id: number; course_id: string }[];
 }
-interface Course {
-    id: string;
-    name: string;
-}
 export default function LMSInstitution() {
     const { user } = useAuth();
+    const canChooseFacility = !!user && canSwitchFacility(user);
+    const facilitiesRead = useFacilities(canChooseFacility);
+    const { facilities } = facilitiesRead;
     const [facility, setFacility] = useState(user?.facility_id ?? 0),
-        [facilities, setFacilities] = useState<{ id: number; name: string }[]>(
-            []
-        );
-    const [data, setData] = useState<Institution>(),
         [provider, setProvider] = useState(0),
         [resident, setResident] = useState(0),
-        [course, setCourse] = useState(''),
-        [courses, setCourses] = useState<Course[]>([]),
-        [approved, setApproved] = useState<string[]>([]),
-        [loadingCourses, setLoadingCourses] = useState(false),
-        [coursesLoaded, setCoursesLoaded] = useState(false),
+        [chosenCourse, setCourse] = useState(''),
         [busy, setBusy] = useState(false),
-        [error, setError] = useState(''),
-        [notice, setNotice] = useState('');
-    const courseRequest = useRef(0);
-    useEffect(
-        () => () => {
-            courseRequest.current++;
-        },
-        []
+        // The resident whose access is waiting for the admin to confirm
+        // ending it.
+        [ending, setEnding] = useState(0);
+    // Counts enrollments and ended access, so the course manager reads
+    // residents' course access again.
+    const [accessChanged, setAccessChanged] = useState(0);
+    const institution = useSWR<ServerResponseOne<Institution>>(
+        facility
+            ? `/api/platform-provider/institution?facility_id=${facility}`
+            : null
     );
-    // A failed read's retry, shown beside its error; and whether the course
-    // list failed, so course names don't wait for it forever.
-    const [retryLoad, setRetryLoad] = useState<(() => void) | null>(null);
-    const [coursesFailed, setCoursesFailed] = useState(false);
+    const data = institution.data?.data;
+    // Read as the facility approves them, so a platform with schools lists
+    // the facility's school's courses.
+    const courseList = usePlatformCourses(provider, facility);
+    const courses = courseList.data ?? [];
+    const coursesLoaded = !!courseList.data;
+    const access = useCourseAccess<{
+        policies: { course_id: string; decision: string }[] | null;
+    }>(provider, facility);
+    const loadingCourses =
+        !!provider &&
+        (courseList.isLoading || access.isLoading) &&
+        !(courseList.error ?? access.error);
+    const approved = (access.data?.data.policies ?? [])
+        .filter((p) => p.decision === 'approved')
+        .map((p) => p.course_id);
+    // A course withdrawn after it was chosen is no longer chosen.
+    const course = approved.includes(chosenCourse) ? chosenCourse : '';
     const scope = `${facility}/${provider}`;
-    const current = useRef(scope);
-    current.current = scope;
     // The course manager reads the platform when open, so it closes when
     // the facility or platform changes rather than loading out of sight.
     const [coursesOpen, setCoursesOpen] = useState(false);
-    useEffect(() => setCoursesOpen(false), [scope]);
-    async function refresh() {
-        const expectedFacility = facility;
-        const r = await API.get<Institution>(
-            `platform-provider/institution?facility_id=${facility}`
-        );
-        if (Number(current.current.split('/')[0]) !== expectedFacility) return;
-        if (r.success && r.type === 'one') {
-            setData(r.data);
-            setRetryLoad(null);
-        } else {
-            setError(r.message || "Unable to load this facility's platforms.");
-            setRetryLoad(() => () => {
-                setError('');
-                void refresh();
-            });
-        }
+    function chooseFacility(next: number) {
+        setFacility(next);
+        chooseProvider(0);
     }
-    // The facility list's state: loading, failed (with a retry) or loaded.
-    const [facilitiesState, setFacilitiesState] = useState<
-        'loading' | 'failed' | 'loaded'
-    >('loading');
-    function loadFacilities() {
-        setFacilitiesState('loading');
-        void loadAllFacilities().then((all) => {
-            if (all) {
-                setFacilities(all);
-                setFacilitiesState('loaded');
-            } else setFacilitiesState('failed');
-        });
-    }
-    useEffect(() => {
-        if (user && canSwitchFacility(user)) loadFacilities();
-    }, [user]);
-    useEffect(() => {
-        courseRequest.current++;
-        setLoadingCourses(false);
-        setCoursesLoaded(false);
-        setApproved([]);
-        setData(undefined);
-        setProvider(0);
+    function chooseProvider(next: number) {
+        setProvider(next);
         setResident(0);
         setCourse('');
-        setCourses([]);
-        setError('');
-        setNotice('');
-        if (facility) void refresh();
-        // Only a facility change reloads; refresh reads the new facility.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [facility]);
-    async function loadCourses(nextProvider: number) {
-        const request = ++courseRequest.current;
-        const expected = `${facility}/${nextProvider}`;
-        setProvider(nextProvider);
-        setCourses([]);
-        setCourse('');
-        setApproved([]);
-        setCoursesLoaded(false);
-        setError('');
-        setRetryLoad(null);
-        setCoursesFailed(false);
-        setNotice('');
-        setLoadingCourses(!!nextProvider);
-        if (!nextProvider) return;
-        try {
-            const [r, a] = await Promise.all([
-                // Read as the facility approves them, so a platform with
-                // schools lists the facility's school's courses.
-                API.post<{ courses: Course[] }, object>(
-                    `platform-provider/providers/${nextProvider}/courses?facility_id=${facility}`,
-                    {},
-                    undefined,
-                    CANVAS_REQUEST_TIMEOUT_MS
-                ),
-                API.get<{
-                    policies: { course_id: string; decision: string }[];
-                }>(
-                    `platform-provider/providers/${nextProvider}/access?facility_id=${facility}`
-                )
-            ]);
-            if (
-                request !== courseRequest.current ||
-                current.current !== expected
-            )
-                return;
-            if (
-                r.success &&
-                r.type === 'one' &&
-                a.success &&
-                a.type === 'one'
-            ) {
-                setCourses(r.data.courses);
-                setCoursesLoaded(true);
-                const approvedIds = (a.data.policies || [])
-                    .filter((p) => p.decision === 'approved')
-                    .map((p) => p.course_id);
-                setApproved(approvedIds);
-                setCoursesFailed(false);
-            } else {
-                setError(
-                    (!r.success && r.message) ||
-                        (!a.success && a.message) ||
-                        'Unable to retrieve approved courses.'
-                );
-                setCoursesFailed(true);
-                setRetryLoad(() => () => void loadCourses(nextProvider));
-            }
-        } finally {
-            if (
-                request === courseRequest.current &&
-                current.current === expected
-            )
-                setLoadingCourses(false);
-        }
+        setCoursesOpen(false);
     }
+    const reloadCourses = () => {
+        void courseList.mutate();
+        void access.mutate();
+    };
     async function enroll() {
-        const expected = scope;
         setBusy(true);
-        setError('');
-        setNotice('');
         try {
             const body = { user_id: resident, course_id: course };
             const r = await API.post<Request, typeof body>(
@@ -213,35 +129,27 @@ export default function LMSInstitution() {
                 undefined,
                 CANVAS_REQUEST_TIMEOUT_MS
             );
-            if (current.current !== expected) return;
             if (r.success)
-                setNotice(
+                toast.success(
                     r.type === 'one' && r.data.message
                         ? r.data.message
                         : 'Enrollment verified in the LMS.'
                 );
             else
-                setError(
-                    r.message ||
+                toast.error(
+                    requestMessage(
+                        r,
                         'Enrollment was not confirmed. Review the request status before retrying.'
+                    )
                 );
-            await refresh();
+            await institution.mutate();
             setAccessChanged((n) => n + 1);
         } finally {
             setBusy(false);
         }
     }
     async function endAccess(userId: number) {
-        if (
-            !window.confirm(
-                'End this resident’s access to this platform? LMS enrollments will be suspended. A reusable seat returns only after suspension is verified; a non-reusable or unverified seat remains counted.'
-            )
-        )
-            return;
-        const expected = scope;
         setBusy(true);
-        setError('');
-        setNotice('');
         try {
             const r = await API.post<{ status: string }, object>(
                 `platform-provider/providers/${provider}/residents/${userId}/end-access?facility_id=${facility}`,
@@ -249,27 +157,25 @@ export default function LMSInstitution() {
                 undefined,
                 CANVAS_REQUEST_TIMEOUT_MS
             );
-            if (current.current !== expected) return;
             if (r.success && r.type === 'one')
-                setNotice(
+                toast.success(
                     r.data.status === 'released'
                         ? 'LMS access ended; reusable seat returned.'
                         : 'LMS access ended; the seat remains counted because its license policy does not permit automatic reuse.'
                 );
             else
-                setError(
-                    r.message ||
+                toast.error(
+                    requestMessage(
+                        r,
                         'LMS suspension was not confirmed. The seat remains held; retry after reviewing the account link.'
+                    )
                 );
-            await refresh();
+            await institution.mutate();
             setAccessChanged((n) => n + 1);
         } finally {
             setBusy(false);
         }
     }
-    // Counts enrollments and ended access, so the course manager reads
-    // residents' course access again.
-    const [accessChanged, setAccessChanged] = useState(0);
     const platform = data?.platforms.find((p) => p.provider_id === provider);
     const alreadyEnrolled =
         resident > 0 &&
@@ -293,41 +199,44 @@ export default function LMSInstitution() {
             ? `${r.name_first} ${r.name_last} (${r.username})`
             : 'A resident no longer at this facility';
     };
-    const input =
-        'w-full min-w-0 max-w-full rounded-md border bg-background p-2';
     return (
         <div className="p-6 space-y-6 max-w-7xl mx-auto">
             <PageHeader
                 title="Resident Enrollment"
                 subtitle="Give an existing resident access to approved courses."
             />
-            {user && canSwitchFacility(user) ? (
+            {canChooseFacility ? (
                 <label className="grid gap-1 max-w-sm">
                     Facility
-                    <select
-                        className={input}
-                        value={facility}
+                    <Select
+                        value={facility ? String(facility) : ''}
                         disabled={busy}
-                        onChange={(e) => setFacility(Number(e.target.value))}
+                        onValueChange={(v) => chooseFacility(Number(v))}
                     >
-                        <option value={0}>
-                            {facilitiesState === 'loading'
-                                ? 'Loading facilities…'
-                                : 'Select facility'}
-                        </option>
-                        {facilities.map((f) => (
-                            <option key={f.id} value={f.id}>
-                                {f.name}
-                            </option>
-                        ))}
-                    </select>
-                    {facilitiesState === 'failed' && (
+                        <SelectTrigger aria-label="Facility">
+                            <SelectValue
+                                placeholder={
+                                    facilitiesRead.isLoading
+                                        ? 'Loading facilities…'
+                                        : 'Select facility'
+                                }
+                            />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {facilities.map((f) => (
+                                <SelectItem key={f.id} value={String(f.id)}>
+                                    {f.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    {facilitiesRead.error && (
                         <span className="flex items-center gap-2 text-sm text-destructive">
                             Unable to load facilities.
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={loadFacilities}
+                                onClick={facilitiesRead.reload}
                             >
                                 Retry
                             </Button>
@@ -348,24 +257,25 @@ export default function LMSInstitution() {
                     ) : (
                         <label className="grid gap-1 max-w-lg">
                             Platform
-                            <select
-                                className={input}
-                                value={provider}
+                            <Select
+                                value={provider ? String(provider) : ''}
                                 disabled={busy}
-                                onChange={(e) => {
-                                    void loadCourses(Number(e.target.value));
-                                }}
+                                onValueChange={(v) => chooseProvider(Number(v))}
                             >
-                                <option value={0}>Select platform</option>
-                                {data.platforms.map((p) => (
-                                    <option
-                                        key={p.provider_id}
-                                        value={p.provider_id}
-                                    >
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
+                                <SelectTrigger aria-label="Platform">
+                                    <SelectValue placeholder="Select platform" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {data.platforms.map((p) => (
+                                        <SelectItem
+                                            key={p.provider_id}
+                                            value={String(p.provider_id)}
+                                        >
+                                            {p.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </label>
                     )}
                     {platform && (
@@ -409,50 +319,60 @@ export default function LMSInstitution() {
                             <div className="grid sm:grid-cols-2 gap-3">
                                 <label className="grid gap-1">
                                     2. Choose a resident
-                                    <select
-                                        className={input}
-                                        value={resident}
+                                    <Select
+                                        value={resident ? String(resident) : ''}
                                         disabled={busy}
-                                        onChange={(e) =>
-                                            setResident(Number(e.target.value))
+                                        onValueChange={(v) =>
+                                            setResident(Number(v))
                                         }
                                     >
-                                        <option value={0}>
-                                            Select resident
-                                        </option>
-                                        {data.residents.map((r) => (
-                                            <option key={r.id} value={r.id}>
-                                                {r.name_first} {r.name_last} (
-                                                {r.username})
-                                            </option>
-                                        ))}
-                                    </select>
+                                        <SelectTrigger aria-label="Resident">
+                                            <SelectValue placeholder="Select resident" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {data.residents.map((r) => (
+                                                <SelectItem
+                                                    key={r.id}
+                                                    value={String(r.id)}
+                                                >
+                                                    {r.name_first} {r.name_last}{' '}
+                                                    ({r.username})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </label>
                                 <label className="grid gap-1">
                                     3. Choose an approved course
-                                    <select
-                                        className={input}
+                                    <Select
                                         value={course}
                                         disabled={busy || loadingCourses}
-                                        onChange={(e) =>
-                                            setCourse(e.target.value)
-                                        }
+                                        onValueChange={setCourse}
                                     >
-                                        <option value="">
-                                            {loadingCourses
-                                                ? 'Loading approved courses…'
-                                                : 'Select approved course'}
-                                        </option>
-                                        {courses
-                                            .filter((c) =>
-                                                approved.includes(c.id)
-                                            )
-                                            .map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                    </select>
+                                        <SelectTrigger aria-label="Approved course">
+                                            <SelectValue
+                                                placeholder={
+                                                    loadingCourses
+                                                        ? 'Loading approved courses…'
+                                                        : 'Select approved course'
+                                                }
+                                            />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {courses
+                                                .filter((c) =>
+                                                    approved.includes(c.id)
+                                                )
+                                                .map((c) => (
+                                                    <SelectItem
+                                                        key={c.id}
+                                                        value={c.id}
+                                                    >
+                                                        {c.name}
+                                                    </SelectItem>
+                                                ))}
+                                        </SelectContent>
+                                    </Select>
                                 </label>
                             </div>
                             {!data.residents.length && (
@@ -520,21 +440,31 @@ export default function LMSInstitution() {
                 </section>
             )}
             <div role="status">
-                {error && (
+                {institution.error && (
                     <p className="flex flex-wrap items-center gap-2 text-destructive">
-                        {error}
-                        {retryLoad && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={retryLoad}
-                            >
-                                Retry
-                            </Button>
-                        )}
+                        Unable to load this facility&apos;s platforms.
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void institution.mutate()}
+                        >
+                            Retry
+                        </Button>
                     </p>
                 )}
-                {notice && <p>{notice}</p>}
+                {!!provider && !!(courseList.error ?? access.error) && (
+                    <p className="flex flex-wrap items-center gap-2 text-destructive">
+                        {courseList.error?.message ??
+                            'Unable to retrieve approved courses.'}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={reloadCourses}
+                        >
+                            Retry
+                        </Button>
+                    </p>
+                )}
             </div>
             {provider > 0 && currentSeats.length > 0 && (
                 <section className="rounded-lg border bg-card p-5 space-y-3">
@@ -569,7 +499,7 @@ export default function LMSInstitution() {
                             <Button
                                 variant="destructive"
                                 disabled={busy}
-                                onClick={() => void endAccess(s.user_id)}
+                                onClick={() => setEnding(s.user_id)}
                             >
                                 {s.status === 'ending'
                                     ? 'Retry ending access'
@@ -598,7 +528,6 @@ export default function LMSInstitution() {
                                 key={scope}
                                 providerId={provider}
                                 facilityId={facility}
-                                listed={coursesLoaded ? courses : undefined}
                                 refreshSignal={accessChanged}
                                 wording={
                                     platform
@@ -606,34 +535,6 @@ export default function LMSInstitution() {
                                               .catalogWording
                                         : undefined
                                 }
-                                onApprovalChange={(change) => {
-                                    if (
-                                        current.current !==
-                                        `${change.facilityId}/${change.providerId}`
-                                    )
-                                        return;
-                                    const approves =
-                                        change.decision === 'approved';
-                                    setApproved((ids) =>
-                                        approves
-                                            ? [
-                                                  ...ids.filter(
-                                                      (id) =>
-                                                          id !== change.courseId
-                                                  ),
-                                                  change.courseId
-                                              ]
-                                            : ids.filter(
-                                                  (id) => id !== change.courseId
-                                              )
-                                    );
-                                    if (!approves)
-                                        setCourse((selected) =>
-                                            selected === change.courseId
-                                                ? ''
-                                                : selected
-                                        );
-                                }}
                             />
                         )}
                     </div>
@@ -650,7 +551,7 @@ export default function LMSInstitution() {
                             {courses.find((c) => c.id === r.course_id)?.name ??
                                 (coursesLoaded
                                     ? 'A course the platform no longer lists'
-                                    : coursesFailed
+                                    : courseList.error
                                       ? 'Course name unavailable'
                                       : 'Loading course name…')}{' '}
                             · {requestStatus(r.status)}:{' '}
@@ -660,6 +561,21 @@ export default function LMSInstitution() {
                     ))}
                 </details>
             )}
+            <ConfirmDialog
+                open={!!ending}
+                onOpenChange={(open) => {
+                    if (!open) setEnding(0);
+                }}
+                title="End platform access"
+                description="End this resident’s access to this platform? LMS enrollments will be suspended. A reusable seat returns only after suspension is verified; a non-reusable or unverified seat remains counted."
+                confirmLabel="End access"
+                variant="destructive"
+                onConfirm={() => {
+                    const userId = ending;
+                    setEnding(0);
+                    void endAccess(userId);
+                }}
+            />
         </div>
     );
 }

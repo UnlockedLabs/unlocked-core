@@ -56,10 +56,10 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/enrollment',
                     lazy: () =>
-                        import('@/pages/admin/LMSInstitution').then((m) => ({
+                        import('@/features/provider-platforms').then((m) => ({
                             Component: withLearningPlatformsGate(
                                 'Resident Enrollment',
-                                m.default
+                                m.LMSInstitution
                             )
                         })),
                     errorElement: <Error />,
@@ -74,12 +74,14 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/my-learning',
                     lazy: () =>
-                        import('@/pages/student/LMSResident').then((m) => ({
-                            Component: withLearningPlatformsGate(
-                                'Learning Platforms',
-                                m.default
-                            )
-                        })),
+                        import('@/features/provider-platforms/resident').then(
+                            (m) => ({
+                                Component: withLearningPlatformsGate(
+                                    'Learning Platforms',
+                                    m.LMSResident
+                                )
+                            })
+                        ),
                     errorElement: <Error />,
                     handle: { title: 'Learning Platforms' }
                 }

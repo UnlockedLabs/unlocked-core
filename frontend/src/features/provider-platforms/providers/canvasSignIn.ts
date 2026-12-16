@@ -1,5 +1,5 @@
 import API from '@/api/api';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/pages/admin/ProviderPlatformManagement';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 
 // What the platform provider saved from Canvas when sign-in was set up.
 export interface CanvasSAMLSettings {
