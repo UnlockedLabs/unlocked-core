@@ -13,7 +13,6 @@ const unavailable: LMSProviderProfile = {
         "UnlockEd can't connect to this type of platform yet. Its courses can't be approved and residents can't be enrolled in it."
     ],
     SetupSection: BasicSetupSection,
-    requiredChecks: ['connector'],
     visibleChecks: ['platform', 'enabled', 'connector'],
     passedMessage: 'Connection checks completed.'
 };

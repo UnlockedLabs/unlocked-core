@@ -15,15 +15,6 @@ export const kolibriProfile: LMSProviderProfile = {
     browserAddressHelp:
         'The Kolibri address residents open in their browser. It may differ from the address UnlockEd uses to reach Kolibri.',
     ResidentFeatures: KolibriResidentFeatures,
-    requiredChecks: [
-        'enabled',
-        'browser_origin',
-        'connection',
-        'facility_admin',
-        'device_permissions',
-        'kolibri_version',
-        'resident_sign_in'
-    ],
     visibleChecks: [
         'platform',
         'enabled',

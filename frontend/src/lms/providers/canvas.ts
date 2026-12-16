@@ -16,16 +16,6 @@ export const canvasProfile: LMSProviderProfile = {
     browserAddressHelp:
         'The Canvas address residents open in their browser. It may differ from the address UnlockEd uses to reach Canvas.',
     ResidentFeatures: LMSResidentRestrictions,
-    requiredChecks: [
-        'enabled',
-        'sso_registration',
-        'browser_origin',
-        'account',
-        'courses',
-        'permissions',
-        'sign_in_provider',
-        'invite_tools'
-    ],
     visibleChecks: [
         'platform',
         'enabled',

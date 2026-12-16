@@ -51,41 +51,16 @@ interface SetupResult {
     field_errors: Record<string, string>;
     checks: { id: string; label: string; status: string; message: string }[];
 }
-// The agreement details a confirmed seat policy must record, as the platform
-// provider requires.
-const verifiedDetails = [
+// The agreement form's fields kept under its details, which open when the
+// service says one of them needs correcting.
+const detailFields = [
     'customer_reference',
     'contract_reference',
     'counting_rules',
     'reassignment_rules',
     'evidence_reference',
     'verified_on'
-] as const;
-
-function subscriptionErrors(s: Subscription): Record<string, string> {
-    const e: Record<string, string> = {};
-    if (!s.provider_id) e.provider_id = 'Select a learning platform.';
-    if (!Number.isInteger(s.quantity) || s.quantity < 0)
-        e.quantity = 'Purchased seats must be zero or a positive whole number.';
-    if (s.ends_at && (!s.starts_at || s.ends_at <= s.starts_at))
-        e.ends_at = 'Expiration must be after the agreement start.';
-    if (s.verified_on && dateValue(s.verified_on) > localToday())
-        e.verified_on = 'Verification date cannot be in the future.';
-    if (s.policy !== 'unverified') {
-        if (!s.starts_at) e.starts_at = 'Enter the agreement start.';
-        if (!s.ends_at) e.ends_at = 'Enter the agreement expiration.';
-        if (!s.covered_facility_ids.length)
-            e.covered_facility_ids =
-                'Select the facilities covered by this agreement.';
-        if (!s.vendor_confirmed)
-            e.vendor_confirmed =
-                'Confirm that the rules were checked against vendor evidence.';
-        for (const key of verifiedDetails)
-            if (!s[key]?.trim())
-                e[key] = 'Required for a confirmed seat policy.';
-    }
-    return e;
-}
+];
 const blankSubscription = (providerId: number): Subscription => ({
     id: 0,
     provider_id: providerId,
@@ -116,11 +91,6 @@ const policyName = (p: string) =>
 // each in the covered facility's own timezone.
 const dateValue = (v: string | null) => v?.slice(0, 10) ?? '';
 const calendarDate = (v: string) => v || null;
-const localToday = () => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 const input =
     'w-full min-w-0 max-w-full rounded-md border border-border bg-background p-2';
 
@@ -156,17 +126,13 @@ export default function LMSAllocations({
         [enabled, setEnabled] = useState(false);
     const [checking, setChecking] = useState(false);
     const [testMessage, setTestMessage] = useState('');
-    const [touched, setTouched] = useState(false),
-        [allocationTouched, setAllocationTouched] = useState(false),
-        [testResult, setTestResult] = useState<SetupResult>();
-    const errors = subscriptionErrors(form);
-    const shownErrors: Record<string, string> = touched
-        ? { ...errors, ...testResult?.field_errors }
-        : {};
+    const [testResult, setTestResult] = useState<SetupResult>();
+    // The service's errors for each field, from the last save or test.
+    const [shownErrors, setShownErrors] = useState<Record<string, string>>({});
     // Open the agreement details when one of them needs filling in; never
     // close them for the admin.
     const detailsRef = useRef<HTMLDetailsElement>(null);
-    const detailsNeeded = verifiedDetails.some((k) => shownErrors[k]);
+    const detailsNeeded = detailFields.some((k) => shownErrors[k]);
     useEffect(() => {
         if (detailsNeeded && detailsRef.current) detailsRef.current.open = true;
     }, [detailsNeeded]);
@@ -261,7 +227,7 @@ export default function LMSAllocations({
         setAllocationMessage('');
     }
     function selectRecord(id: number) {
-        setTouched(false);
+        setShownErrors({});
         setTestResult(undefined);
         setForm(
             subscriptions.find((s) => s.id === id) ??
@@ -270,20 +236,17 @@ export default function LMSAllocations({
         setSubscriptionMessage('');
     }
     async function saveSubscription() {
-        setTouched(true);
         setTestResult(undefined);
-        if (form.provider_id !== providerId || Object.keys(errors).length) {
-            setSubscriptionMessage(
-                'Correct the highlighted fields before saving.'
-            );
-            return;
-        }
         setBusy(true);
         setSubscriptionMessage('');
         try {
             const r = await API.put<Subscription, Subscription>(
                 'platform-provider/subscriptions',
                 { ...form, provider_id: providerId }
+            );
+            setShownErrors(
+                (r.data as { field_errors?: Record<string, string> })
+                    ?.field_errors ?? {}
             );
             if (r.success && r.type === 'one') {
                 setForm(r.data);
@@ -302,26 +265,8 @@ export default function LMSAllocations({
         }
     }
     async function testSetup() {
-        setTouched(true);
         setTestResult(undefined);
         setTestMessage('');
-        if (Object.keys(errors).length) {
-            setTestResult({
-                status: 'needs_attention',
-                checked_at: new Date().toISOString(),
-                field_errors: errors,
-                checks: [
-                    {
-                        id: 'form',
-                        label: 'Agreement field validation',
-                        status: 'fail',
-                        message:
-                            'Correct the highlighted fields before testing the platform connection.'
-                    }
-                ]
-            });
-            return;
-        }
         setChecking(true);
         setBusy(true);
         try {
@@ -331,8 +276,10 @@ export default function LMSAllocations({
                 undefined,
                 CANVAS_REQUEST_TIMEOUT_MS
             );
-            if (r.success && r.type === 'one') setTestResult(r.data);
-            else
+            if (r.success && r.type === 'one') {
+                setTestResult(r.data);
+                setShownErrors(r.data.field_errors ?? {});
+            } else
                 setTestMessage(
                     r.message || 'The setup test could not be completed.'
                 );
@@ -381,21 +328,6 @@ export default function LMSAllocations({
     const currentAllocation = rows.find(
         (a) => a.provider_id === provider && a.facility_id === facility
     );
-    const maxAllocation = selected
-        ? selected.quantity -
-          selected.allocated +
-          (currentAllocation?.subscription_id === selected.id
-              ? currentAllocation.quantity
-              : 0)
-        : 0;
-    // A covered facility must be given seats; unchecking "Available to
-    // this facility" pauses it instead.
-    const allocationError =
-        !Number.isInteger(quantity) || quantity < 1
-            ? 'Assign at least 1 seat to this facility.'
-            : selected && quantity > maxAllocation
-              ? `This agreement can fund at most ${maxAllocation} seats for this facility without exceeding its purchased total.`
-              : '';
     async function saveAllocation() {
         setTestResult(undefined);
         if (!facility || !selected) {
@@ -404,11 +336,6 @@ export default function LMSAllocations({
                     ? 'Select a facility before saving seats.'
                     : 'Select a purchase agreement before saving seats.'
             );
-            return;
-        }
-        setAllocationTouched(true);
-        if (allocationError) {
-            setAllocationMessage('');
             return;
         }
         setBusy(true);
@@ -528,10 +455,7 @@ export default function LMSAllocations({
                     <fieldset
                         disabled={busy || loading}
                         className="space-y-4"
-                        onChange={() => {
-                            setTouched(true);
-                            setTestResult(undefined);
-                        }}
+                        onChange={() => setTestResult(undefined)}
                     >
                         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                             <div className="grid min-w-0 gap-1">
@@ -876,11 +800,7 @@ export default function LMSAllocations({
                             facility.
                         </p>
                     )}
-                    <fieldset
-                        disabled={busy || loading}
-                        className="space-y-4"
-                        onChange={() => setAllocationTouched(true)}
-                    >
+                    <fieldset disabled={busy || loading} className="space-y-4">
                         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                             <div className="grid min-w-0 gap-1">
                                 <span>Learning platform</span>
@@ -1000,11 +920,6 @@ export default function LMSAllocations({
                             Save facility seats
                         </Button>
                     </fieldset>
-                    {allocationTouched && allocationError && (
-                        <p role="alert" className="text-sm text-destructive">
-                            {allocationError}
-                        </p>
-                    )}
                     <p role="status" aria-live="polite">
                         {allocationMessage}
                     </p>

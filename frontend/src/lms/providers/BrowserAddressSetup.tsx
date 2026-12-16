@@ -19,6 +19,8 @@ interface LaunchConfig {
     public_origin: string;
     // Residents' logins left to move when saving set up sign-in again.
     logins?: { moved: number; left: number };
+    // Why sign-in couldn't be set up again; the address is saved anyway.
+    warning?: string;
 }
 
 const normalize = (origin: string) => origin.trim().replace(/\/$/, '');
@@ -87,8 +89,8 @@ export default function BrowserAddressSetup({
             );
             // Once sign-in is set up, saving sets it up again with the new
             // address. The address is saved even when Canvas couldn't take
-            // it; the message says so, and it counts as saved.
-            if (!r.success && !r.message?.startsWith('Browser address saved')) {
+            // it; the warning says so.
+            if (!r.success) {
                 setMessage(
                     requestMessage(r, 'Unable to save browser address.')
                 );
@@ -100,8 +102,9 @@ export default function BrowserAddressSetup({
             // connection test runs again.
             void mutate(canvasSignInKey(provider.id));
             refreshPlatformCheck(provider.id);
-            if (!r.success) {
-                setMessage(r.message);
+            const warning = r.type === 'one' ? r.data.warning : undefined;
+            if (warning) {
+                setMessage(warning);
                 return;
             }
             if (signInRegistered) {

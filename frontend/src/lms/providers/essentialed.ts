@@ -19,7 +19,6 @@ export const essentialEdProfile: LMSProviderProfile = {
         column: 'Product',
         empty: "No assignable products are enabled for this facility's school. Contact Essential Education to enable products."
     },
-    requiredChecks: ['enabled', 'sso_registration', 'schools', 'users'],
     visibleChecks: [
         'platform',
         'enabled',

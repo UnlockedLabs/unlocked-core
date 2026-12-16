@@ -137,12 +137,8 @@ export default function LMSConnectionTest({
             c.status === 'warn'
     );
     const passed =
-        (saved?.status === 'checks_passed' ||
-            saved?.status === 'checks_passed_with_warnings') &&
-        profile.requiredChecks.every((id) =>
-            checks.some((c) => c.id === id && c.status === 'pass')
-        ) &&
-        !checks.some((c) => c.status === 'fail');
+        saved?.status === 'checks_passed' ||
+        saved?.status === 'checks_passed_with_warnings';
     const warnings = checks.filter((c) => c.status === 'warn');
     let summary = '';
     if (busy) summary = 'Checking the saved connection…';

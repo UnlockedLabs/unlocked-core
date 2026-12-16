@@ -23,7 +23,6 @@ export interface LMSProviderProfile {
     // Defaults to courses.
     catalogWording?: CatalogWording;
     ResidentFeatures?: ComponentType<{ allocationId: number }>;
-    requiredChecks: readonly string[];
     visibleChecks: readonly string[];
     passedMessage: string;
 }

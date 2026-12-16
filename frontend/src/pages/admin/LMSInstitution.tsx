@@ -280,33 +280,9 @@ export default function LMSInstitution() {
                 e.user_id === resident &&
                 e.course_id === course
         );
-    // A resident with a seat on this platform that hasn't been released
-    // enrolls on it; anyone else needs one of the seats remaining, as the
-    // service checks.
-    const needsNewSeat =
-        resident > 0 &&
-        !(data?.seats ?? []).some(
-            (s) =>
-                s.provider_id === provider &&
-                s.user_id === resident &&
-                s.status !== 'released'
-        );
-    // The service refuses to enroll a resident whose access is still ending.
-    const seatClosing =
-        resident > 0 &&
-        (data?.seats ?? []).some(
-            (s) =>
-                s.provider_id === provider &&
-                s.user_id === resident &&
-                s.status === 'ending'
-        );
-    // Seats that still give access: ended seats (released, or used up under a
-    // one-resident-per-seat agreement) aren't listed.
+    // The service lists only seats that still give access.
     const currentSeats = (data?.seats ?? []).filter(
-        (s) =>
-            s.provider_id === provider &&
-            s.status !== 'released' &&
-            s.status !== 'consumed'
+        (s) => s.provider_id === provider
     );
     const providerRequests = (data?.requests ?? []).filter(
         (r) => r.provider_id === provider
@@ -522,13 +498,6 @@ export default function LMSInstitution() {
                                     </p>
                                 )
                             )}
-                            {seatClosing && (
-                                <p className="text-sm">
-                                    This resident&apos;s access is still
-                                    closing. Enroll them again once it has
-                                    ended.
-                                </p>
-                            )}
 
                             <Button
                                 variant="brand"
@@ -540,9 +509,7 @@ export default function LMSInstitution() {
                                     !course ||
                                     alreadyEnrolled ||
                                     !!platform.enrollment_paused ||
-                                    !!platform.enrollment_blocked ||
-                                    seatClosing ||
-                                    (needsNewSeat && platform.available === 0)
+                                    !!platform.enrollment_blocked
                                 }
                                 onClick={() => void enroll()}
                             >
