@@ -8,7 +8,7 @@ import {
     ChevronUpIcon,
     InformationCircleIcon
 } from '@heroicons/react/24/outline';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, canUseCosts } from '@/auth/useAuth';
 import { generateReport } from '@/api/reports';
 import {
     ReportFormat,
@@ -41,6 +41,8 @@ import {
 } from '@/components/ui/tooltip';
 import { MultiSelectFilter } from '@/components/shared';
 import { cn } from '@/lib/utils';
+import { ANALYTICS_EVENTS, captureEvent } from '@/lib/events';
+import { costExportEventProps } from '@/lib/programCost';
 
 type UIFormat = 'CSV' | 'Excel' | 'PDF';
 type DateRangeOption = 'all-time' | 'this-month' | 'last-30' | 'custom';
@@ -106,8 +108,9 @@ function buildDates(preset: DateRangeOption, from: string, to: string) {
     };
 }
 
-/** Fire the report request and trigger a browser download of the blob. */
-async function runExport(request: ReportGenerateRequest) {
+/** Fire the report request and trigger a browser download of the blob.
+ * Resolves whether the download started. */
+async function runExport(request: ReportGenerateRequest): Promise<boolean> {
     try {
         const { blob, filename } = await generateReport(request);
         const url = window.URL.createObjectURL(blob);
@@ -118,10 +121,12 @@ async function runExport(request: ReportGenerateRequest) {
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
+        return true;
     } catch (err) {
         toast.error(
             err instanceof Error ? err.message : 'Failed to generate export'
         );
+        return false;
     }
 }
 
@@ -604,6 +609,219 @@ function ProgramsExportForm({ isDeptAdmin }: { isDeptAdmin: boolean }) {
     );
 }
 
+/** The Program Costs export's columns, in its order. The keys are the ones
+ * the programs service takes. */
+const COST_COLUMNS = [
+    { key: 'program_name', label: 'Program Name' },
+    { key: 'program_type', label: 'Program Type' },
+    { key: 'funding_type', label: 'Funding Type' },
+    { key: 'facility', label: 'Facility' },
+    { key: 'pricing_method', label: 'Pricing Method' },
+    { key: 'period_start', label: 'Period Start' },
+    { key: 'period_end', label: 'Period End' },
+    { key: 'total_cost', label: 'Total Cost' },
+    { key: 'cost_to_date', label: 'Cost to Date' },
+    { key: 'avg_utilization', label: 'Avg Utilization (Period)' },
+    { key: 'unused_spend', label: 'Unused Spend' },
+    { key: 'participants_served', label: 'Participants Served' },
+    { key: 'completions', label: 'Completions' },
+    { key: 'cost_per_participant', label: 'Cost per Participant Served' },
+    { key: 'cost_per_completion', label: 'Cost per Completion' },
+    { key: 'as_of', label: 'As Of' }
+];
+
+/** Toggle chips for the columns to export. */
+function ColumnPicker({
+    selected,
+    onChange
+}: {
+    selected: string[];
+    onChange: (keys: string[]) => void;
+}) {
+    return (
+        <div className="rounded-lg border border-gray-200 p-3 dark:border-[#262626]">
+            <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+                Columns
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+                {COST_COLUMNS.map((col) => {
+                    const on = selected.includes(col.key);
+                    return (
+                        <button
+                            key={col.key}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() =>
+                                onChange(
+                                    on
+                                        ? selected.filter((k) => k !== col.key)
+                                        : [...selected, col.key]
+                                )
+                            }
+                            className={cn(
+                                'rounded px-2 py-0.5 text-xs transition-colors',
+                                on ? BTN_ACTIVE : BTN_INACTIVE
+                            )}
+                        >
+                            {col.label}
+                        </button>
+                    );
+                })}
+            </div>
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                One row per cost record. Programs without a cost record are
+                listed in a separate section.
+            </p>
+        </div>
+    );
+}
+
+/** Only department and system admins see this export, so it always has the
+ * facility filter. */
+function ProgramCostsExportForm() {
+    const { data: facilitiesResp } =
+        useSWR<ServerResponseMany<Facility>>('/api/facilities');
+    // Archived programs keep their cost records, so they can be picked too.
+    const { data: programsResp } = useSWR<
+        ServerResponseMany<ProgramsOverviewTable>
+    >('/api/programs/detailed-list?include_archived=true&all=true');
+
+    const facilities = facilitiesResp?.data ?? [];
+    // Canvas programs have no costs.
+    const programs = (programsResp?.data ?? []).filter(
+        (p) => p.program_id < 100_000_000
+    );
+
+    const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
+    const [selectedPrograms, setSelectedPrograms] = useState<string[]>([]);
+    const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+    const [format, setFormat] = useState<UIFormat>('CSV');
+    const [columns, setColumns] = useState(COST_COLUMNS.map((c) => c.key));
+    const [busy, setBusy] = useState(false);
+
+    const allColumns = columns.length === COST_COLUMNS.length;
+
+    async function handleExport() {
+        // Empty OR full selection both mean "all" (no narrowing).
+        const facilitiesAll =
+            selectedFacilities.length === 0 ||
+            selectedFacilities.length === facilities.length;
+        const programsAll =
+            selectedPrograms.length === 0 ||
+            selectedPrograms.length === programs.length;
+        const isTypeSubset =
+            selectedTypes.length > 0 &&
+            selectedTypes.length < PROGRAM_TYPE_OPTIONS.length;
+        const request: ReportGenerateRequest = {
+            type: ReportType.PROGRAM_COSTS,
+            format: FORMAT_TO_API[format],
+            // Each row covers its own cost period, so the export ignores the
+            // date range the request needs.
+            ...buildDates('all-time', '', ''),
+            facility_ids: facilitiesAll
+                ? undefined
+                : selectedFacilities.map(Number),
+            program_ids: programsAll ? undefined : selectedPrograms.map(Number),
+            program_types: isTypeSubset
+                ? (selectedTypes as ProgramType[])
+                : undefined,
+            columns: allColumns ? undefined : columns
+        };
+        setBusy(true);
+        const exported = await runExport(request);
+        setBusy(false);
+        if (exported) {
+            captureEvent(
+                ANALYTICS_EVENTS.ProgramCostsExported,
+                costExportEventProps(
+                    request.format,
+                    columns.length,
+                    request.facility_ids?.length ?? 0
+                )
+            );
+        }
+    }
+
+    return (
+        <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-4">
+                <div>
+                    <label className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">
+                        Facilities
+                    </label>
+                    <MultiSelectFilter
+                        label="facilities"
+                        allLabel={`All facilities (${facilities.length})`}
+                        options={facilities.map((f) => ({
+                            value: String(f.id),
+                            label: f.name
+                        }))}
+                        selected={selectedFacilities}
+                        onChange={setSelectedFacilities}
+                    />
+                </div>
+                <div>
+                    <label className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">
+                        Program
+                    </label>
+                    <MultiSelectFilter
+                        label="programs"
+                        allLabel="All programs"
+                        options={programs.map((p) => ({
+                            value: String(p.program_id),
+                            label: p.archived_at
+                                ? `${p.program_name} (archived)`
+                                : p.program_name
+                        }))}
+                        selected={selectedPrograms}
+                        onChange={setSelectedPrograms}
+                    />
+                </div>
+                <div>
+                    <label className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">
+                        Program Type
+                    </label>
+                    <MultiSelectFilter
+                        label="types"
+                        allLabel="All program types"
+                        options={PROGRAM_TYPE_OPTIONS}
+                        selected={selectedTypes}
+                        onChange={setSelectedTypes}
+                    />
+                </div>
+            </div>
+
+            <div>
+                <label className="mb-1.5 block text-sm text-gray-700 dark:text-gray-300">
+                    Format
+                </label>
+                <FormatSelector value={format} onChange={setFormat} />
+            </div>
+
+            <ColumnPicker selected={columns} onChange={setColumns} />
+
+            <ExportFooter
+                summary={
+                    columns.length === 0
+                        ? ''
+                        : allColumns
+                          ? 'All columns'
+                          : `${columns.length} of ${COST_COLUMNS.length} columns`
+                }
+                format={format}
+                canExport={columns.length > 0}
+                busy={busy}
+                onExport={() => void handleExport()}
+            />
+            {columns.length === 0 && (
+                <p className="-mt-2 text-sm text-gray-500 dark:text-gray-400">
+                    Select at least one column to continue.
+                </p>
+            )}
+        </div>
+    );
+}
+
 // Must cover every key in the backend's rosterStatusFilterMap; otherwise
 // "Select all" sends a narrower filter than leaving the list empty, and the
 // omitted statuses can never be isolated or included.
@@ -1002,6 +1220,7 @@ function ResidentProfileForm() {
 
 type ExportId =
     | 'programs-export'
+    | 'program-costs'
     | 'class-roster'
     | 'attendance-records'
     | 'resident-profile';
@@ -1010,6 +1229,8 @@ interface ExportItem {
     id: ExportId;
     name: string;
     description: string;
+    /** Shown only to those who can see program costs. */
+    costs?: boolean;
 }
 
 const EXPORT_GROUPS: {
@@ -1027,6 +1248,13 @@ const EXPORT_GROUPS: {
                 name: 'Programs Export',
                 description:
                     "Flexible program report — filter by facility and program to get system-wide totals, per-facility breakdowns, or a single program's class-level detail."
+            },
+            {
+                id: 'program-costs',
+                name: 'Program Costs',
+                description:
+                    'Cost, utilization, unused spend, and cost per outcome for each program cost record. Filter by facility, program, and program type.',
+                costs: true
             }
         ]
     },
@@ -1074,6 +1302,8 @@ function ExportFormBody({
     switch (id) {
         case 'programs-export':
             return <ProgramsExportForm isDeptAdmin={isDeptAdmin} />;
+        case 'program-costs':
+            return <ProgramCostsExportForm />;
         case 'class-roster':
             return <ClassRosterForm />;
         case 'attendance-records':
@@ -1086,15 +1316,24 @@ function ExportFormBody({
 export default function Exports() {
     const { user } = useAuth();
     const isDeptAdmin = user ? canSwitchFacility(user) : false;
+    const showCosts = canUseCosts(user);
     const [selectedId, setSelectedId] = useState<ExportId>('programs-export');
     const [search, setSearch] = useState('');
 
+    const groups = useMemo(
+        () =>
+            EXPORT_GROUPS.map((g) => ({
+                ...g,
+                items: g.items.filter((i) => !i.costs || showCosts)
+            })),
+        [showCosts]
+    );
     const allItems = useMemo(
         () =>
-            EXPORT_GROUPS.flatMap((g) =>
+            groups.flatMap((g) =>
                 g.items.map((i) => ({ ...i, groupLabel: g.label }))
             ),
-        []
+        [groups]
     );
     const filteredItems = search
         ? allItems.filter((i) =>
@@ -1102,7 +1341,7 @@ export default function Exports() {
           )
         : null;
 
-    const activeGroup = EXPORT_GROUPS.find((g) =>
+    const activeGroup = groups.find((g) =>
         g.items.some((i) => i.id === selectedId)
     );
 
@@ -1150,7 +1389,7 @@ export default function Exports() {
                                 ))
                             )
                         ) : (
-                            EXPORT_GROUPS.map((group) => (
+                            groups.map((group) => (
                                 <div key={group.label} className="mb-1">
                                     <p className="px-3 py-2 text-xs uppercase tracking-wider text-gray-400 dark:text-gray-500">
                                         {group.label}

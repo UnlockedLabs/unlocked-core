@@ -86,6 +86,11 @@ import { Pagination } from '@/components/Pagination';
 import Breadcrumbs from '@/components/navigation/Breadcrumbs';
 import { FormModal } from '@/components/shared';
 import {
+    ANALYTICS_EVENTS,
+    captureEvent,
+    programFacilityProps
+} from '@/lib/events';
+import {
     ArchiveConfirmDialog,
     CannotArchiveDialog,
     ReactivateDialog,
@@ -183,6 +188,16 @@ export default function ProgramOverviewFacilityAdmin() {
     function openCostDialog(cost?: ProgramCost) {
         setEditingCost(cost);
         setShowCostDialog(true);
+    }
+
+    function selectTab(tab: string) {
+        setActiveTab(tab);
+        if (tab === 'cost') {
+            captureEvent(ANALYTICS_EVENTS.ProgramCostViewOpened, {
+                view: 'facility_tab',
+                ...programFacilityProps(facilityId)
+            });
+        }
     }
 
     // A statewide record's notice can name another facility's classes.
@@ -799,7 +814,7 @@ export default function ProgramOverviewFacilityAdmin() {
 
             <div className="py-6">
                 <div className="max-w-7xl mx-auto px-6">
-                    <Tabs value={activeTab} onValueChange={setActiveTab}>
+                    <Tabs value={activeTab} onValueChange={selectTab}>
                         <TabsList className="bg-white border border-gray-200 p-1 h-auto mb-2 gap-1">
                             <TabsTrigger
                                 value="classes"
