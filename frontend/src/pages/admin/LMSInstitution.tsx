@@ -129,19 +129,25 @@ export default function LMSInstitution() {
                 undefined,
                 CANVAS_REQUEST_TIMEOUT_MS
             );
-            if (r.success)
-                toast.success(
-                    r.type === 'one' && r.data.message
-                        ? r.data.message
-                        : 'Enrollment verified in the LMS.'
-                );
-            else
-                toast.error(
-                    requestMessage(
+            const who = residentName(resident);
+            const what = courses.find((c) => c.id === course)?.name ?? course;
+            if (r.success) {
+                toast.success(`${who} was enrolled in ${what}.`, {
+                    description:
+                        r.type === 'one' && r.data.message
+                            ? r.data.message
+                            : 'Enrollment verified in the LMS.'
+                });
+                // Cleared so the form doesn't call the enrollment just made
+                // an existing one.
+                setCourse('');
+            } else
+                toast.error(`${who} was not enrolled in ${what}.`, {
+                    description: requestMessage(
                         r,
                         'Enrollment was not confirmed. Review the request status before retrying.'
                     )
-                );
+                });
             await institution.mutate();
             setAccessChanged((n) => n + 1);
         } finally {
@@ -396,7 +402,8 @@ export default function LMSInstitution() {
                                 ) && (
                                     <p>
                                         This resident already has a seat on this
-                                        platform.
+                                        platform. Enrolling them in another
+                                        course uses the same seat.
                                     </p>
                                 )}
                             {alreadyEnrolled && (
