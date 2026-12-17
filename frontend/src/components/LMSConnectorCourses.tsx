@@ -69,6 +69,21 @@ interface Review {
         unresolved: number;
         unresolved_elsewhere: number;
     }[];
+    accounts: UnmatchedAccount[];
+    // can_link is false where the platform links accounts itself, such as at
+    // a resident's first sign-in; link_residents are the facility's
+    // residents with no account on the platform.
+    can_link: boolean;
+    link_residents: { id: number; name: string; username: string }[];
+}
+// A platform student account with no single resident link: none, or several
+// (residents). One marked not_resident no longer blocks anything.
+interface UnmatchedAccount {
+    id: string;
+    name?: string;
+    courses: string[];
+    residents: { id: number; name?: string; facility_id: number }[];
+    not_resident: boolean;
 }
 
 // An action waiting for the admin to confirm it.
@@ -138,6 +153,8 @@ export default function LMSConnectorCourses({
     // A review belongs to the facility it was made for.
     const [reviewed, setReview] = useState<Review & { scope: string }>();
     const review = reviewed?.scope === scopeKey ? reviewed : undefined;
+    // The resident chosen for each unmatched account, by account.
+    const [chosen, setChosen] = useState<Record<string, string>>({});
 
     async function reload() {
         setBusy(true);
@@ -185,9 +202,9 @@ export default function LMSConnectorCourses({
             setBusy(false);
         }
     }
-    async function reviewEnforcement() {
+    async function reviewEnforcement(keep = false) {
         setBusy(true);
-        setReview(undefined);
+        if (!keep) setReview(undefined);
         try {
             const response = await API.post<Review, object>(
                 scoped('/access/review'),
@@ -245,6 +262,84 @@ export default function LMSConnectorCourses({
         } finally {
             setBusy(false);
         }
+    }
+    function accountChange(
+        account: UnmatchedAccount,
+        change: 'link' | 'mark' | 'unmark'
+    ) {
+        const who = account.name
+            ? `${account.name} (platform account ${account.id})`
+            : `platform account ${account.id}`;
+        const resident = review?.link_residents
+            .concat(
+                account.residents.map((r) => ({
+                    id: r.id,
+                    name: r.name ?? '',
+                    username: ''
+                }))
+            )
+            .find((r) => String(r.id) === chosen[account.id]);
+        if (change === 'link' && !resident) return;
+        setConfirming(
+            change === 'link'
+                ? {
+                      title: 'Link account',
+                      description: `Link ${who} to ${resident?.name}? They will open their courses on the platform as this account, and its enrollments become theirs.`,
+                      confirmLabel: 'Link',
+                      run: () => void saveAccount(account, change, resident?.id)
+                  }
+                : change === 'mark'
+                  ? {
+                        title: 'Not a resident',
+                        description: `Mark ${who} as not a resident's account, such as a vendor's test student or a staff member? UnlockEd stops counting it as unmatched on this platform for every facility, and leaves it as it is on the platform.`,
+                        confirmLabel: 'Not a resident',
+                        run: () => void saveAccount(account, change)
+                    }
+                  : {
+                        title: 'Undo not a resident',
+                        description: `Count ${who} as unmatched again? Until it's linked or marked again, it holds back activating course restrictions and withdrawing its courses.`,
+                        confirmLabel: 'Undo',
+                        run: () => void saveAccount(account, change)
+                    }
+        );
+    }
+    async function saveAccount(
+        account: UnmatchedAccount,
+        change: 'link' | 'mark' | 'unmark',
+        user?: number
+    ) {
+        setBusy(true);
+        const path = scoped(
+            `/accounts/${encodeURIComponent(account.id)}/${change === 'link' ? 'link' : 'not-resident'}`
+        );
+        try {
+            const response =
+                change === 'link'
+                    ? await API.put<object, { user_id: number }>(
+                          path,
+                          { user_id: user ?? 0 },
+                          CANVAS_REQUEST_TIMEOUT_MS
+                      )
+                    : change === 'mark'
+                      ? await API.put<object, object>(path, {})
+                      : await API.delete<object>(path);
+            if (!response.success) {
+                toast.error(
+                    requestMessage(response, 'Could not save the account.')
+                );
+                return;
+            }
+            toast.success(
+                change === 'link'
+                    ? 'Account linked.'
+                    : change === 'mark'
+                      ? 'Marked as not a resident.'
+                      : 'Mark removed. The account counts as unmatched again.'
+            );
+        } finally {
+            setBusy(false);
+        }
+        await reviewEnforcement(true);
     }
     function operation(
         path: string,
@@ -437,23 +532,21 @@ export default function LMSConnectorCourses({
                         for LMS confirmation. Learning records are retained, and
                         used licenses are not automatically released.
                     </p>
-                    {!state.enabled && (
-                        <Button
-                            variant="brand"
-                            disabled={busy}
-                            onClick={() => void reviewEnforcement()}
-                        >
-                            Review resident account links
-                        </Button>
-                    )}
+                    <Button
+                        variant="brand"
+                        disabled={busy}
+                        onClick={() => void reviewEnforcement()}
+                    >
+                        Review resident account links
+                    </Button>
                     {review && (
                         <div className="space-y-2 text-sm">
                             <p>
-                                {review.affected} linked enrollment records
-                                would be suspended. {review.unresolved}{' '}
-                                enrollment records cannot yet be matched to an
-                                UnlockEd resident. One resident may have records
-                                in several courses.
+                                {!state.enabled &&
+                                    `${review.affected} linked enrollment records would be suspended. `}
+                                {review.unresolved} enrollment records cannot
+                                yet be matched to an UnlockEd resident. One
+                                resident may have records in several courses.
                             </p>
                             {review.unresolved_elsewhere > 0 && (
                                 <p>
@@ -479,19 +572,37 @@ export default function LMSConnectorCourses({
                                     </li>
                                 ))}
                             </ul>
+                            {review.accounts.length > 0 && (
+                                <UnmatchedAccounts
+                                    review={review}
+                                    facility={facility}
+                                    busy={busy}
+                                    chosen={chosen}
+                                    choose={(account, user) =>
+                                        setChosen({
+                                            ...chosen,
+                                            [account]: user
+                                        })
+                                    }
+                                    change={accountChange}
+                                />
+                            )}
                             {review.unresolved > 0 && (
                                 <p className="font-medium">
-                                    Link resident accounts before activating
-                                    course restrictions.
+                                    {state.enabled
+                                        ? 'Unmatched accounts hold back withdrawing their courses.'
+                                        : 'Link resident accounts before activating course restrictions.'}
                                 </p>
                             )}
-                            <Button
-                                variant="brand"
-                                disabled={busy || review.unresolved > 0}
-                                onClick={confirmEnable}
-                            >
-                                Confirm and activate course restrictions
-                            </Button>
+                            {!state.enabled && (
+                                <Button
+                                    variant="brand"
+                                    disabled={busy || review.unresolved > 0}
+                                    onClick={confirmEnable}
+                                >
+                                    Confirm and activate course restrictions
+                                </Button>
+                            )}
                         </div>
                     )}
                 </div>
@@ -636,5 +747,134 @@ export default function LMSConnectorCourses({
                 }}
             />
         </section>
+    );
+}
+
+// UnmatchedAccounts lists the review's platform accounts with no single
+// resident link, to link one to a resident or mark it as not a resident's.
+function UnmatchedAccounts({
+    review,
+    facility,
+    busy,
+    chosen,
+    choose,
+    change
+}: {
+    review: Review;
+    facility: number;
+    busy: boolean;
+    chosen: Record<string, string>;
+    choose: (account: string, user: string) => void;
+    change: (
+        account: UnmatchedAccount,
+        change: 'link' | 'mark' | 'unmark'
+    ) => void;
+}) {
+    return (
+        <div className="space-y-2">
+            <h4 className="font-medium">Unmatched platform accounts</h4>
+            <p className="text-muted-foreground">
+                These student accounts on the platform aren&apos;t linked to one
+                UnlockEd resident. Link each to its resident, or mark it as not
+                a resident, such as a vendor&apos;s test student.
+                {!review.can_link &&
+                    ' This platform links a resident’s account when they first sign in to it, so accounts can’t be linked here.'}
+            </p>
+            {review.accounts.map((a) => {
+                // A shared account is linked to one of its own residents.
+                const options = a.residents.length
+                    ? a.residents
+                          .filter((r) => r.facility_id === facility)
+                          .map((r) => ({
+                              id: r.id,
+                              label: r.name ?? `Resident ${r.id}`
+                          }))
+                    : review.link_residents.map((r) => ({
+                          id: r.id,
+                          label: `${r.name} (${r.username})`
+                      }));
+                return (
+                    <div key={a.id} className="rounded-md border p-3 space-y-2">
+                        <p>
+                            <span className="font-medium">
+                                {a.name ?? 'Name not given by the platform'}
+                            </span>{' '}
+                            — platform account {a.id}; {a.courses.join(', ')}
+                        </p>
+                        {a.residents.length > 1 && (
+                            <p>
+                                Linked to more than one resident:{' '}
+                                {a.residents
+                                    .map((r) => r.name ?? `Resident ${r.id}`)
+                                    .join(', ')}
+                                . Choose the one it belongs to.
+                            </p>
+                        )}
+                        {a.not_resident ? (
+                            <div className="flex items-center gap-2">
+                                <span>Marked as not a resident.</span>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => change(a, 'unmark')}
+                                >
+                                    Undo
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                                {review.can_link && options.length > 0 && (
+                                    <>
+                                        <Select
+                                            value={chosen[a.id] ?? ''}
+                                            disabled={busy}
+                                            onValueChange={(v) =>
+                                                choose(a.id, v)
+                                            }
+                                        >
+                                            <SelectTrigger
+                                                className="w-64"
+                                                aria-label={`Resident for platform account ${a.id}`}
+                                            >
+                                                <SelectValue placeholder="Choose a resident" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {options.map((r) => (
+                                                    <SelectItem
+                                                        key={r.id}
+                                                        value={String(r.id)}
+                                                    >
+                                                        {r.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <Button
+                                            size="sm"
+                                            variant="brand"
+                                            disabled={busy || !chosen[a.id]}
+                                            onClick={() => change(a, 'link')}
+                                        >
+                                            Link
+                                        </Button>
+                                    </>
+                                )}
+                                {a.residents.length === 0 && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => change(a, 'mark')}
+                                    >
+                                        Not a resident
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
     );
 }
