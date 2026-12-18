@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.15.0](https://github.com/UnlockedLabs/unlocked-core/compare/v1.14.0...v1.15.0) (2026-12-18)
+
+
+### Features
+
+* **costs:** program cost views and states (EN-345) ([#1333](https://github.com/UnlockedLabs/unlocked-core/issues/1333)) ([8dcde42](https://github.com/UnlockedLabs/unlocked-core/commit/8dcde42afa87040209aa6ddf06a2afd88df24ba4))
+* **costs:** Program Costs export and analytics events (EN-346) ([#1334](https://github.com/UnlockedLabs/unlocked-core/issues/1334)) ([7166aa9](https://github.com/UnlockedLabs/unlocked-core/commit/7166aa9f561fa6fbf1d56b9c5ae7ef5efcbe526a))
+
+
+### Bug Fixes
+
+* **auth:** take the acting user from the session, not ?user_id= (EN-289) ([#1339](https://github.com/UnlockedLabs/unlocked-core/issues/1339)) ([3456c65](https://github.com/UnlockedLabs/unlocked-core/commit/3456c659c7fd15da8b7ffb559e3c1bda7299a0ac))
+* **classes:** load every class on the Classes page ([#1331](https://github.com/UnlockedLabs/unlocked-core/issues/1331)) ([02fb82e](https://github.com/UnlockedLabs/unlocked-core/commit/02fb82ebb2f667c382f3909ea544f3a29ccbd940))
+* **programs:** name each program filter after the number it filters on (EN-213) ([#1332](https://github.com/UnlockedLabs/unlocked-core/issues/1332)) ([5179ee0](https://github.com/UnlockedLabs/unlocked-core/commit/5179ee03ca8df3578d0ed442ceac6708bac09c3d))
+* **schedule:** show the bulk cancel date range on the right day ([#1330](https://github.com/UnlockedLabs/unlocked-core/issues/1330)) ([2ac58c6](https://github.com/UnlockedLabs/unlocked-core/commit/2ac58c6eef7ed6cde5ae211381a71d863c31075f))
+
 ## [1.14.0](https://github.com/UnlockedLabs/unlocked-core/compare/v1.13.2...v1.14.0) (2026-12-14)
 
 
