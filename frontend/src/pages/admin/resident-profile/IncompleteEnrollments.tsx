@@ -85,6 +85,8 @@ export function IncompleteEnrollments({
                                                   (present / total) * 100
                                               )
                                             : 0;
+                                    const reason =
+                                        enrollment.change_reason ?? '';
                                     const statusLabel = enrollmentStatusLabel(
                                         enrollment.enrollment_status ?? ''
                                     );
@@ -134,8 +136,7 @@ export function IncompleteEnrollments({
                                                 </Badge>
                                             </TableCell>
                                             <TableCell className="text-sm text-gray-600">
-                                                {enrollment.change_reason ??
-                                                    '-'}
+                                                {reason || '-'}
                                             </TableCell>
                                             {canViewAttendance && (
                                                 <TableCell className="text-sm text-gray-600">
