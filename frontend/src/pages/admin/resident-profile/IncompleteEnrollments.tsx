@@ -15,16 +15,13 @@ import {
     TableRow
 } from '@/components/ui/table';
 import { formatDate, getEnrollmentStatusColor } from '@/lib/formatters';
+import { enrollmentStatusLabel } from '@/lib/residentEnrollments';
 import { ResidentProgramOverview, externalSourceLabel } from '@/types';
 
 interface IncompleteEnrollmentsProps {
     enrollments: ResidentProgramOverview[];
     // The Attendance column needs Attendance View.
     canViewAttendance: boolean;
-}
-
-function stripIncompletePrefix(status: string): string {
-    return status.replace(/^Incomplete:\s*/, '');
 }
 
 export function IncompleteEnrollments({
@@ -88,7 +85,7 @@ export function IncompleteEnrollments({
                                                   (present / total) * 100
                                               )
                                             : 0;
-                                    const statusLabel = stripIncompletePrefix(
+                                    const statusLabel = enrollmentStatusLabel(
                                         enrollment.enrollment_status ?? ''
                                     );
 
