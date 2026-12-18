@@ -110,6 +110,14 @@ class API {
                 if (denied) {
                     reportPermissionDenied();
                     message = deniedMessage(denied);
+                } else if (
+                    resp.status === 403 &&
+                    url.startsWith('platform-provider/') &&
+                    data?.message
+                ) {
+                    // The Learning Platforms service says why it refused,
+                    // such as "Administrator access required".
+                    message = data.message;
                 } else if (resp.status === 401 || resp.status === 403) {
                     message = 'Unauthorized';
                 } else if (data?.message) {
