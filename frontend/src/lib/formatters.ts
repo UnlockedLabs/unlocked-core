@@ -432,5 +432,6 @@ export function getEnrollmentStatusColor(status: string): string {
         return 'bg-orange-100 text-orange-700 border-orange-300';
     if (status.includes('Failed'))
         return 'bg-red-100 text-red-700 border-red-300';
+    if (status === 'Cancelled') return 'bg-red-50 text-red-700 border-red-200';
     return 'bg-gray-100 text-gray-700 border-gray-300';
 }

@@ -13,11 +13,11 @@ import {
     ServerResponseMany,
     ResidentEngagementProfile,
     ResidentProgramOverview,
-    EnrollmentStatus,
     Facility,
     deniedMessage
 } from '@/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { bucketEnrollments } from '@/lib/residentEnrollments';
 import { ResidentHeader } from './resident-profile/ResidentHeader';
 import { ResidentMetrics } from './resident-profile/ResidentMetrics';
 import { ActiveEnrollmentsTable } from './resident-profile/ActiveEnrollmentsTable';
@@ -85,15 +85,7 @@ export default function ResidentProfile() {
         incompleteEnrollments,
         attendanceStats
     } = useMemo(() => {
-        const active = programs.filter(
-            (p) => p.enrollment_status === EnrollmentStatus.Enrolled
-        );
-        const completed = programs.filter(
-            (p) => p.enrollment_status === EnrollmentStatus.Completed
-        );
-        const incomplete = programs.filter((p) =>
-            p.enrollment_status?.startsWith('Incomplete:')
-        );
+        const { active, completed, incomplete } = bucketEnrollments(programs);
         const totalAttended = programs.reduce(
             (sum, p) => sum + (p.present_attendance ?? 0),
             0
