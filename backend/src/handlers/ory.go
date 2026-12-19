@@ -78,7 +78,7 @@ func (srv *Server) handleFindKratosIdentities(ctx context.Context) ([]client.Ide
 		log.Errorf("kratos identites response failed with code %d", resp.StatusCode)
 		return nil, errors.New("kratos client failed to send request")
 	}
-	log.WithFields(log.Fields{"identities": identities}).Info("kratos identities found")
+	log.Infof("found %d identities in kratos", len(identities))
 	return identities, nil
 }
 
