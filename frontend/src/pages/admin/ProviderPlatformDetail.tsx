@@ -20,6 +20,13 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
+import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -413,18 +420,21 @@ function EditProviderModal({
                             The type can&apos;t be changed. To use another type
                             of platform, add it as a new platform.
                         </p>
-                        <select
-                            id="edit-platform-type"
-                            value={provider?.type ?? ''}
-                            disabled
-                            className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
-                        >
-                            {provider && (
-                                <option value={provider.type}>
-                                    {platformTypeLabel(provider.type)}
-                                </option>
-                            )}
-                        </select>
+                        <Select value={provider?.type ?? ''} disabled>
+                            <SelectTrigger
+                                id="edit-platform-type"
+                                className="mt-1 w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {provider && (
+                                    <SelectItem value={provider.type}>
+                                        {platformTypeLabel(provider.type)}
+                                    </SelectItem>
+                                )}
+                            </SelectContent>
+                        </Select>
                     </div>
                     <div>
                         <label

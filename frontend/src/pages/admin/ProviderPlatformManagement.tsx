@@ -20,6 +20,13 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { FormModal } from '@/components/shared/FormModal';
 import { DataTable, Column } from '@/components/shared/DataTable';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/components/ui/select';
 import { toast } from 'sonner';
 import {
     PlusIcon,
@@ -309,6 +316,8 @@ function AddProviderModal({
                 setAccountId(found.length === 1 ? found[0].id : '');
                 return;
             }
+            // The Add button waits for a choice; this is the same check.
+            if (!accountId) return;
             await create(accountId);
         } finally {
             setSubmitting(false);
@@ -515,26 +524,30 @@ function AddProviderModal({
                                         ? 'This login administers more than one facility. Choose the one UnlockEd should use.'
                                         : 'This access token administers more than one account. Choose the one UnlockEd should use.'}
                                 </p>
-                                <select
-                                    aria-label={accountNoun}
+                                <Select
                                     value={accountId}
-                                    onChange={(e) =>
-                                        setAccountId(e.target.value)
-                                    }
-                                    required
-                                    className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
+                                    onValueChange={setAccountId}
                                 >
-                                    <option value="" disabled>
-                                        {isKolibri
-                                            ? 'Choose a facility'
-                                            : 'Choose an account'}
-                                    </option>
-                                    {accounts.map((a) => (
-                                        <option key={a.id} value={a.id}>
-                                            {describeAccount(a)}
-                                        </option>
-                                    ))}
-                                </select>
+                                    <SelectTrigger
+                                        aria-label={accountNoun}
+                                        className="mt-1 w-full"
+                                    >
+                                        <SelectValue
+                                            placeholder={
+                                                isKolibri
+                                                    ? 'Choose a facility'
+                                                    : 'Choose an account'
+                                            }
+                                        />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {accounts.map((a) => (
+                                            <SelectItem key={a.id} value={a.id}>
+                                                {describeAccount(a)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </>
                         )}
                         <p className="mt-2 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-xs text-yellow-800">
@@ -555,7 +568,13 @@ function AddProviderModal({
                     >
                         Cancel
                     </Button>
-                    <Button type="submit" variant="brand" disabled={submitting}>
+                    <Button
+                        type="submit"
+                        variant="brand"
+                        disabled={
+                            submitting || (accounts !== null && !accountId)
+                        }
+                    >
                         {submitLabel}
                     </Button>
                 </div>
