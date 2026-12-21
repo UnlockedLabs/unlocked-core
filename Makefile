@@ -6,8 +6,9 @@ SHELL := /bin/bash
 
 DOCKER_COMPOSE=docker-compose.yml
 TUTOR_BUILD_LOG=logs/tutor-build.log
-KOLIBRI_COMPOSE=config/docker-compose.kolibri.yml
+PLATFORM_PROVIDER_COMPOSE=config/docker-compose.platform-provider.yml
 CANVAS_COMPOSE=config/docker-compose.canvas.yml
+PLATFORM_PROVIDER_CANVAS_COMPOSE=config/docker-compose.platform-provider-canvas.yml
 MIGRATE_MAIN=./backend/migrations -dir backend/migrations
 BUILD_RECREATE=--build --force-recreate
 # Set TUTOR_DIR in .env (or the environment) if your tutor checkout lives
@@ -33,6 +34,16 @@ PROGRAMS_RUN=docker compose run --rm --no-deps programs-migrate
 # LEARNING_RECORD_REF from GitHub, or your checkout in LEARNING_RECORD_DIR.
 LEARNING_RECORD_REPO=https://github.com/UnlockedLabs/unlocked-learning-record.git
 LEARNING_RECORD_RUN=docker compose run --rm --no-deps learning-record-migrate
+# The platform provider service (Learning Platforms) runs with
+# `make platform-provider`, built the same way:
+# PLATFORM_PROVIDER_REF from GitHub, or your checkout in PLATFORM_PROVIDER_DIR.
+PLATFORM_PROVIDER_REPO=https://github.com/UnlockedLabs/unlocked-platform-provider.git
+# Its one-off commands, and a test for whether it has migrated this database
+# (its own tables exist), so `make migrate-fresh` resets it too. The test
+# reads the database, so it holds however the service's containers were
+# removed.
+PLATFORM_PROVIDER_RUN=docker compose -f $(DOCKER_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE) run --rm --no-deps unlocked-platform-provider-migrate
+PLATFORM_PROVIDER_USED=[ "$$(docker compose exec -T postgres psql -U unlocked -d unlocked -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='provider' AND table_name='lms_subscriptions'" 2>/dev/null)" = 1 ]
 # Canvas admin created on first `make canvas`. Override in the environment if
 # you want different credentials. These are also what you log into Canvas with
 # at localhost:3001 to mint the API token.
@@ -89,6 +100,7 @@ define run_dev_compose
 	build_source PROVIDER_PLATFORMS "Provider Platforms" $(PROVIDER_PLATFORMS_REPO) || exit 1; \
 	build_source PROGRAMS "Programs" $(PROGRAMS_REPO) || exit 1; \
 	build_source LEARNING_RECORD "Learning Record" $(LEARNING_RECORD_REPO) || exit 1; \
+	case "$(1)" in *$(PLATFORM_PROVIDER_COMPOSE)*) build_source PLATFORM_PROVIDER "the platform provider service" $(PLATFORM_PROVIDER_REPO) || exit 1;; esac; \
 	AI_DIR=$${TUTOR_DIR:-$$(sed -n 's/^TUTOR_DIR=//p' .env | tail -1)}; \
 	AI_DIR=$${AI_DIR:-$(DEFAULT_AI_DIR)}; \
 	TUTOR_READY=0; TUTOR_WHY=; \
@@ -172,10 +184,12 @@ define canvas_bootstrap
 		echo; \
 		echo " Still to do once, by hand:"; \
 		echo "  1. log in at localhost:3001, Account -> Settings -> New Access Token"; \
-		echo "  2. edit the seeded Canvas provider platform in UnlockEd:"; \
-		echo "       base_url   http://canvas   (NOT localhost:3001)"; \
+		echo "  2. with make platform-provider-canvas, add Canvas in Platform Setup:"; \
+		echo "       address    https://canvas-https:8443   (already allowed)"; \
 		echo "       account_id 1"; \
 		echo "       access_key the token from step 1"; \
+		echo "     with make canvas, edit the seeded Canvas provider platform"; \
+		echo "     instead, with base_url http://canvas (NOT localhost:3001)."; \
 		echo "=============================================================="; \
 		echo; \
 	else \
@@ -198,7 +212,7 @@ ascii_art:
 	@echo '             \/                 \/     \/    \/     \/              \/'
 
 
-.PHONY: help prod dev dev-registry dev-tutor migrate-fresh seed build-binaries init kolibri canvas canvas-init canvas-seed migrate reset migration install-dep
+.PHONY: help prod dev dev-registry dev-tutor migrate-fresh seed build-binaries init platform-provider platform-provider-canvas canvas canvas-init canvas-seed migrate reset migration install-dep
 
 
 help: ascii_art
@@ -208,7 +222,9 @@ help: ascii_art
 	@echo "   dev                    Run containers in development mode with hot-reloading for server and frontend only"
 	@echo "   dev-tutor              Like dev, but with live hot-reload for tutor source (requires sibling checkout / symlink)"
 	@echo "   dev-registry           Like dev, but pulls the tutor image from GHCR instead of building it (no sibling checkout needed)"
-	@echo " 󱗆  kolibri                Run all containers with Kolibri (requires login to UL ECR | team only)"
+	@echo " 󱗆  platform-provider      Run all containers with the platform provider service (Learning Platforms)"
+	@echo " 󱗆  platform-provider-canvas"
+	@echo "                           platform-provider plus Canvas, behind a local HTTPS front end"
 	@echo " 󰂺  canvas                 Run all containers alongside Canvas LMS (Canvas at localhost:3001)"
 	@echo "                           First run also creates + seeds the Canvas DB; later runs skip it"
 	@echo " 󰂺  canvas-init            Create the Canvas DB by hand (only needed after 'down --volumes')"
@@ -257,9 +273,16 @@ install-dep: ascii_art
 # migrations roll back first, since they move tables that core's reset drops, and
 # run again after it. Their services restart because their connections switch to
 # the role the reset recreates, and Open Content's worker seeds the fresh
-# database when it starts.
+# database when it starts. If the platform provider service has migrated
+# this database, its migrations roll back before Provider Platforms', whose
+# ledger they share, and run again after them.
 migrate-fresh: ascii_art
 	$(OPEN_CONTENT_RUN) migrate-reset
+	@if $(PLATFORM_PROVIDER_USED); then \
+		$(PLATFORM_PROVIDER_RUN) migrate-reset && touch .platform-provider-reset; \
+	else \
+		echo "The platform provider service hasn't migrated this database; skipping its reset."; \
+	fi
 	$(PROVIDER_PLATFORMS_RUN) migrate-reset
 	$(PROGRAMS_RUN) migrate-reset
 	$(LEARNING_RECORD_RUN) migrate-reset
@@ -269,6 +292,11 @@ migrate-fresh: ascii_art
 	$(PROGRAMS_RUN) migrate
 	$(LEARNING_RECORD_RUN) migrate
 	docker compose restart open-content open-content-worker providerplatforms providerplatforms-worker programs programs-worker learning-record
+	@if [ -f .platform-provider-reset ]; then \
+		rm -f .platform-provider-reset && \
+		$(PLATFORM_PROVIDER_RUN) migrate && \
+		docker compose -f $(DOCKER_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE) restart unlocked-platform-provider unlocked-platform-provider-worker; \
+	fi
 
 migrate: ascii_art
 	go run $(MIGRATE_MAIN)
@@ -277,8 +305,17 @@ migrate: ascii_art
 	$(PROGRAMS_RUN) migrate
 	$(LEARNING_RECORD_RUN) migrate
 
-kolibri: ascii_art
-	$(call run_dev_compose,-f $(DOCKER_COMPOSE) -f $(KOLIBRI_COMPOSE))
+# Run the normal stack PLUS the platform provider service, which runs
+# Learning Platforms, from config/docker-compose.platform-provider.yml.
+platform-provider: ascii_art
+	$(call run_dev_compose,-f $(DOCKER_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE))
+
+# The platform provider service plus `make canvas`'s Canvas. The service only
+# calls platforms over HTTPS, so Canvas is reached through canvas-https, a
+# local TLS front end (config/docker-compose.platform-provider-canvas.yml).
+platform-provider-canvas: ascii_art
+	$(call canvas_bootstrap,-f $(DOCKER_COMPOSE) -f $(CANVAS_COMPOSE))
+	$(call run_dev_compose,-f $(DOCKER_COMPOSE) -f $(CANVAS_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE) -f $(PLATFORM_PROVIDER_CANVAS_COMPOSE))
 
 # Run the normal stack PLUS Canvas LMS. The Canvas images are only pulled and
 # started here, never during `make init` / `make dev`. Canvas gets its own

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 
 	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/module"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/registry"
@@ -52,10 +53,16 @@ func providerPlatformsRoutes(proxy http.Handler) []module.Route {
 	return routes
 }
 
-// newProviderPlatformsProxy sends requests to the service at target. The
-// browser's cookie and Authorization header stop here, and any claims header it
-// sent is replaced with the claims core's session check put in the context.
+// newProviderPlatformsProxy sends requests to the Provider Platforms service
+// at target.
 func newProviderPlatformsProxy(target, token string) (http.Handler, error) {
+	return newServiceProxy("Provider Platforms", target, token)
+}
+
+// newServiceProxy sends requests to the named service at target. The
+// browser's cookie and Authorization header stop here, and any claims header
+// it sent is replaced with the claims core's session check put in the context.
+func newServiceProxy(name, target, token string) (http.Handler, error) {
 	u, err := url.Parse(target)
 	if err != nil {
 		return nil, fmt.Errorf("parse %q: %w", target, err)
@@ -68,13 +75,13 @@ func newProviderPlatformsProxy(target, token string) (http.Handler, error) {
 			r.Out.Header.Set("Authorization", "Bearer "+token)
 			if claims, ok := identity.FromContext(r.In.Context()); ok {
 				if err := identity.SetClaimsHeader(r.Out, claims); err != nil {
-					log.Errorf("Provider Platforms proxy: claims for the service: %v", err)
+					log.Errorf("%s proxy: claims for the service: %v", name, err)
 				}
 			}
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Errorf("Provider Platforms service unreachable for %s %s: %v", r.Method, r.URL.Path, err)
-			http.Error(w, "provider platforms service unavailable", http.StatusBadGateway)
+			log.Errorf("%s service unreachable for %s %s: %v", name, r.Method, r.URL.Path, err)
+			http.Error(w, strings.ToLower(name)+" service unavailable", http.StatusBadGateway)
 		},
 	}, nil
 }
