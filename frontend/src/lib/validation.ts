@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { UserRole } from '@/types/user';
 import {
     Attendance,
     AttendanceReason,
@@ -45,6 +44,7 @@ export const VMSG = {
         `${label} must be at least ${n} characters`,
     selectOne: (label: string) => `Select at least one ${label}`,
     selectField: (label: string) => `Please select ${label}`,
+    oneGroup: 'Choose at least one group',
     passwordLength: 'Password must be at least 8 characters',
     passwordNumber: 'Password must include at least one number',
     passwordsMatch: 'Passwords do not match'
@@ -106,39 +106,25 @@ export type LoginInput = z.infer<typeof loginSchema>;
  * ------------------------------------------------------------------ */
 
 /**
- * Reset/change-password form. A factory because `facility_name`/`timezone` are
- * only required on a system admin's first login. The password-match rule is
- * attached to `confirm` so it shows inline.
+ * Reset/change-password form. The password-match rule is attached to
+ * `confirm` so it shows inline.
  */
-export const buildChangePasswordSchema = (isFirstLogin: boolean) =>
-    z
-        .object({
-            password: z
-                .string()
-                .min(8, VMSG.passwordLength)
-                .regex(/\d/, VMSG.passwordNumber),
-            confirm: z.string().min(1, VMSG.required('Confirm password')),
-            facility_name: isFirstLogin
-                ? z
-                      .string()
-                      .trim()
-                      .min(3, VMSG.minLen('Facility name', 3))
-                      .max(50, VMSG.maxLen('Facility name', 50))
-                : z.string(),
-            timezone: isFirstLogin
-                ? z.string().min(1, VMSG.required('Timezone'))
-                : z.string()
-        })
-        .refine((data) => data.password === data.confirm, {
-            message: VMSG.passwordsMatch,
-            path: ['confirm']
-        });
+export const changePasswordSchema = z
+    .object({
+        password: z
+            .string()
+            .min(8, VMSG.passwordLength)
+            .regex(/\d/, VMSG.passwordNumber),
+        confirm: z.string().min(1, VMSG.required('Confirm password'))
+    })
+    .refine((data) => data.password === data.confirm, {
+        message: VMSG.passwordsMatch,
+        path: ['confirm']
+    });
 
 export interface ChangePasswordInput {
     password: string;
     confirm: string;
-    facility_name: string;
-    timezone: string;
 }
 
 /* ------------------------------------------------------------------ *
@@ -156,8 +142,8 @@ export const buildAdminAddSchema = (canSelectFacility: boolean) =>
             name_first: requiredString('First name'),
             name_last: requiredString('Last name'),
             username: requiredString('Username'),
-            role: z.enum(UserRole),
-            facility_id: z.string().optional()
+            facility_id: z.string().optional(),
+            group_ids: z.array(z.number()).min(1, VMSG.oneGroup)
         })
         .superRefine((data, ctx) => {
             if (canSelectFacility && !data.facility_id) {
@@ -196,12 +182,13 @@ export type AdminEditInput = z.infer<ReturnType<typeof buildAdminEditSchema>>;
 
 /**
  * Add Instructor, from the class forms. The same fields as Add Admin, without
- * role and facility: an instructor is a facility admin at the class's facility.
+ * facility: an instructor is a facility admin at the class's facility.
  */
 export const addInstructorSchema = z.object({
     name_first: requiredString('First name'),
     name_last: requiredString('Last name'),
-    username: requiredString('Username')
+    username: requiredString('Username'),
+    group_ids: z.array(z.number()).min(1, VMSG.oneGroup)
 });
 
 export type AddInstructorInput = z.infer<typeof addInstructorSchema>;
@@ -251,16 +238,32 @@ export type AddPermissionScreenInput = z.infer<
  * Residents — add / edit / bulk / transfer / note
  * ------------------------------------------------------------------ */
 
-/** "Add Resident" form. `facility_id` is a Radix Select string; coerce at payload. */
-export const addResidentSchema = z.object({
-    name_first: requiredString('First name', 50),
-    name_last: requiredString('Last name', 50),
-    username: requiredString('Username', 50),
-    doc_id: requiredString('Resident ID', 32),
-    facility_id: z.string().optional()
-});
+/**
+ * "Add Resident" form. Facility is required whenever the form shows it.
+ * `facility_id` is a Radix Select string; coerce at payload.
+ */
+export const buildAddResidentSchema = (requireFacility: boolean) =>
+    z
+        .object({
+            name_first: requiredString('First name', 50),
+            name_last: requiredString('Last name', 50),
+            username: requiredString('Username', 50),
+            doc_id: requiredString('Resident ID', 32),
+            facility_id: z.string().optional()
+        })
+        .superRefine((data, ctx) => {
+            if (requireFacility && !data.facility_id) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['facility_id'],
+                    message: VMSG.required('Facility')
+                });
+            }
+        });
 
-export type AddResidentInput = z.infer<typeof addResidentSchema>;
+export type AddResidentInput = z.infer<
+    ReturnType<typeof buildAddResidentSchema>
+>;
 
 /** "Edit Resident" dialog. `username` is read-only; `doc_id` is required (ID-835). */
 export const editResidentSchema = z.object({

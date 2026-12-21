@@ -13,8 +13,9 @@ import {
     Building2
 } from 'lucide-react';
 import API from '@/api/api';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import type { ServerResponseMany } from '../../types/server';
+import type { LocationType, PermissionAction } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
     Tooltip,
@@ -89,8 +90,20 @@ function getTimezoneLabel(tz: string): string {
 
 const DEFAULT_TIMEZONE = 'America/New_York';
 
+const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
+    I: 'Institution',
+    A: 'Admin'
+};
+
+const EMPTY_FACILITY: FacilityInput = {
+    name: '',
+    timezone: DEFAULT_TIMEZONE
+};
+
 /** Shown on the disabled delete control and on a 409 from the delete endpoint. */
 const DELETE_BLOCKED_MESSAGE = 'Cannot delete facility with existing records';
+const ONLY_ADMIN_LOCATION_MESSAGE =
+    'Cannot delete the only Admin location: admins who see every facility belong to one';
 
 export default function FacilityManagement() {
     const [searchQuery, setSearchQuery] = useState('');
@@ -99,7 +112,10 @@ export default function FacilityManagement() {
     const { page, perPage, setPage, setPerPage } = useUrlPagination();
 
     const { user } = useAuth();
-    const canDeleteFacilities = user ? canSwitchFacility(user) : false;
+    const can = (action: PermissionAction) =>
+        !!user && hasPermission(user, { screen: 'facilities', action });
+    const canDeleteFacilities =
+        !!user && canSwitchFacility(user) && can('delete');
 
     const [showAddFacility, setShowAddFacility] = useState(false);
     const [showEditFacility, setShowEditFacility] = useState(false);
@@ -111,15 +127,15 @@ export default function FacilityManagement() {
 
     const addForm = useForm<FacilityInput>({
         resolver: zodResolver(facilitySchema),
-        defaultValues: { name: '', timezone: DEFAULT_TIMEZONE }
+        defaultValues: EMPTY_FACILITY
     });
     const editForm = useForm<FacilityInput>({
         resolver: zodResolver(facilitySchema),
-        defaultValues: { name: '', timezone: DEFAULT_TIMEZONE }
+        defaultValues: EMPTY_FACILITY
     });
 
     const { data, mutate } = useSWR<ServerResponseMany<FacilityWithStats>>(
-        '/api/facilities?per_page=1000'
+        '/api/facilities?per_page=1000&all_locations=true'
     );
     const allFacilities: FacilityWithStats[] = data?.data ?? [];
 
@@ -175,7 +191,7 @@ export default function FacilityManagement() {
         if (resp.success) {
             toast.success(`Facility "${data.name}" added successfully`);
             setShowAddFacility(false);
-            addForm.reset({ name: '', timezone: DEFAULT_TIMEZONE });
+            addForm.reset(EMPTY_FACILITY);
             void mutate();
         } else {
             toast.error(resp.message || 'Failed to create facility');
@@ -244,19 +260,18 @@ export default function FacilityManagement() {
                                 configurations
                             </p>
                         </div>
-                        <Button
-                            onClick={() => {
-                                addForm.reset({
-                                    name: '',
-                                    timezone: DEFAULT_TIMEZONE
-                                });
-                                setShowAddFacility(true);
-                            }}
-                            className="gap-2 bg-brand hover:bg-brand-dark text-white"
-                        >
-                            <Plus className="size-4" />
-                            Add Facility
-                        </Button>
+                        {can('add') && (
+                            <Button
+                                onClick={() => {
+                                    addForm.reset(EMPTY_FACILITY);
+                                    setShowAddFacility(true);
+                                }}
+                                className="gap-2 bg-brand hover:bg-brand-dark text-white"
+                            >
+                                <Plus className="size-4" />
+                                Add Facility
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -290,6 +305,7 @@ export default function FacilityManagement() {
                                         <ArrowUpDown className="size-4" />
                                     </div>
                                 </TableHead>
+                                <TableHead>Type</TableHead>
                                 <TableHead
                                     className="cursor-pointer"
                                     onClick={() => toggleSort('timezone')}
@@ -327,14 +343,15 @@ export default function FacilityManagement() {
                                     </div>
                                 </TableHead>
                                 <TableHead className="text-right">
-                                    Actions
+                                    {(can('edit') || canDeleteFacilities) &&
+                                        'Actions'}
                                 </TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {paginated.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={6} className="h-32">
+                                    <TableCell colSpan={7} className="h-32">
                                         <div className="flex flex-col items-center gap-2">
                                             <Building2 className="size-12 text-gray-300" />
                                             <p className="text-gray-500">
@@ -351,6 +368,13 @@ export default function FacilityManagement() {
                                     >
                                         <TableCell className="font-medium text-brand-dark">
                                             {facility.name}
+                                        </TableCell>
+                                        <TableCell className="text-sm text-gray-600">
+                                            {
+                                                LOCATION_TYPE_LABELS[
+                                                    facility.location_type
+                                                ]
+                                            }
                                         </TableCell>
                                         <TableCell className="text-sm text-gray-600">
                                             {getTimezoneLabel(
@@ -384,18 +408,20 @@ export default function FacilityManagement() {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        openEdit(facility);
-                                                    }}
-                                                    className="h-8 w-8 p-0"
-                                                    aria-label={`Edit ${facility.name}`}
-                                                >
-                                                    <Edit className="size-4" />
-                                                </Button>
+                                                {can('edit') && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openEdit(facility);
+                                                        }}
+                                                        className="h-8 w-8 p-0"
+                                                        aria-label={`Edit ${facility.name}`}
+                                                    >
+                                                        <Edit className="size-4" />
+                                                    </Button>
+                                                )}
                                                 {canDeleteFacilities &&
                                                     (() => {
                                                         const blocked =
@@ -430,9 +456,9 @@ export default function FacilityManagement() {
                                                                 </TooltipTrigger>
                                                                 {blocked && (
                                                                     <TooltipContent side="left">
-                                                                        {
-                                                                            DELETE_BLOCKED_MESSAGE
-                                                                        }
+                                                                        {facility.only_admin_location
+                                                                            ? ONLY_ADMIN_LOCATION_MESSAGE
+                                                                            : DELETE_BLOCKED_MESSAGE}
                                                                     </TooltipContent>
                                                                 )}
                                                             </Tooltip>

@@ -84,6 +84,10 @@ func TestCreateUserHandler(t *testing.T) {
 	t.Run("resident ID requirement", func(t *testing.T) {
 		facility, err := env.CreateTestFacility("Resident ID Facility")
 		require.NoError(t, err)
+		root, err := env.CreateTestUser("residroot", models.SystemAdmin, facility.ID, "")
+		require.NoError(t, err)
+		group, err := env.DB.CreatePermissionGroup(root.ID, "Resident ID Staff", nil)
+		require.NoError(t, err)
 
 		tests := []struct {
 			name       string
@@ -104,7 +108,9 @@ func TestCreateUserHandler(t *testing.T) {
 				var form struct {
 					User      models.User `json:"user"`
 					Providers []int       `json:"provider_platforms"`
+					GroupIDs  []uint      `json:"group_ids"`
 				}
+				form.GroupIDs = []uint{group.ID}
 				form.User = models.User{
 					Username:   tt.username,
 					NameFirst:  "Test",

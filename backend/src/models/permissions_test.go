@@ -55,3 +55,25 @@ func TestEffectivePermissions(t *testing.T) {
 		})
 	}
 }
+
+// Holding access means having every screen and action, not just some.
+func TestHoldsAll(t *testing.T) {
+	full := permissions.Grant{Add: true, Edit: true, Delete: true}
+	have := map[permissions.Screen]permissions.Grant{permissions.Programs: full, permissions.Classes: {Edit: true}}
+	tests := []struct {
+		name string
+		want map[permissions.Screen]permissions.Grant
+		held bool
+	}{
+		{"nothing", nil, true},
+		{"the same", have, true},
+		{"view of a held screen", map[permissions.Screen]permissions.Grant{permissions.Classes: {}}, true},
+		{"an action not held", map[permissions.Screen]permissions.Grant{permissions.Classes: {Delete: true}}, false},
+		{"a screen not held", map[permissions.Screen]permissions.Grant{permissions.Schedule: {}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.held, HoldsAll(have, tt.want))
+		})
+	}
+}

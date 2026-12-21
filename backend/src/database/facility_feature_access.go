@@ -28,6 +28,36 @@ func (db *DB) GetFacilityFeatureAccess(facilityID uint) ([]models.FeatureAccess,
 	return effective, err
 }
 
+// GetInstitutionFeatureAccess returns the features on at each institution, by
+// facility id.
+func (db *DB) GetInstitutionFeatureAccess() (map[uint][]models.FeatureAccess, error) {
+	catalog, err := db.FeatureCatalog()
+	if err != nil {
+		return nil, err
+	}
+	var ids []uint
+	if err := db.Model(&models.Facility{}).Where("location_type = ?", models.Institution).Pluck("id", &ids).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "facilities")
+	}
+	var rows []models.FacilityFeatureFlag
+	if err := db.Where("facility_id IN ?", ids).Find(&rows).Error; err != nil {
+		return nil, newGetRecordsDBError(err, "facility_feature_flags")
+	}
+	names := namesByID(catalog)
+	overrides := make(map[uint]map[models.FeatureAccess]bool, len(ids))
+	for _, id := range ids {
+		overrides[id] = map[models.FeatureAccess]bool{}
+	}
+	for _, row := range rows {
+		overrides[row.FacilityID][names[row.FeatureFlagID]] = row.Enabled
+	}
+	effective := make(map[uint][]models.FeatureAccess, len(ids))
+	for id, set := range overrides {
+		effective[id] = catalog.Effective(set)
+	}
+	return effective, nil
+}
+
 // facilityFeatures loads the catalog and one facility's overrides, and returns
 // the catalog with the features on at that facility.
 func (db *DB) facilityFeatures(facilityID uint) (models.FeatureCatalog, []models.FeatureAccess, error) {
@@ -67,13 +97,13 @@ func (db *DB) facilityOverrides(facilityID uint, catalog models.FeatureCatalog) 
 	return set, nil
 }
 
-// GetFacilityFeatureOverview returns, for every facility (optionally filtered by
+// GetFacilityFeatureOverview returns, for every institution (optionally filtered by
 // name search and by a single feature's on/off state), the effective state of
 // each top-level feature — the data behind the Feature Control list panel's
 // pills and "X of Y on" counts.
 func (db *DB) GetFacilityFeatureOverview(args *models.QueryContext, filterFeature *models.FeatureAccess, filterEnabled *bool) ([]FacilityFeatureOverviewRow, error) {
 	var facilities []models.Facility
-	tx := db.WithContext(args.Ctx).Model(&models.Facility{}).Order("name asc")
+	tx := db.WithContext(args.Ctx).Model(&models.Facility{}).Where("location_type = ?", models.Institution).Order("name asc")
 	if args.Search != "" {
 		tx = tx.Where("LOWER(name) LIKE LOWER(?)", "%"+args.Search+"%")
 	}
@@ -178,12 +208,11 @@ func (db *DB) UpsertFacilityFeatureFlag(args *models.QueryContext, facilityID ui
 }
 
 // ApplyFacilityFeaturesToAll copies the source facility's effective value for every
-// feature (top-level and sub) to every other facility, in one transaction.
+// feature (top-level and sub) to every other institution, in one transaction.
 func (db *DB) ApplyFacilityFeaturesToAll(args *models.QueryContext, sourceFacilityID uint) error {
 	// An unknown source facility has no override rows, so its effective set would
-	// resolve to the untouched statewide defaults, and every real facility would
-	// then match the `id != source` target filter below — silently resetting every
-	// facility in the system. Reject it before anything is written.
+	// resolve to the untouched statewide defaults, and every institution would
+	// silently be reset to them. Reject it before anything is written.
 	var sourceExists bool
 	if err := db.WithContext(args.Ctx).Model(&models.Facility{}).
 		Select("count(*) > 0").Where("id = ?", sourceFacilityID).Find(&sourceExists).Error; err != nil {
@@ -204,7 +233,7 @@ func (db *DB) ApplyFacilityFeaturesToAll(args *models.QueryContext, sourceFacili
 
 	var facilityIDs []uint
 	if err := db.WithContext(args.Ctx).Model(&models.Facility{}).
-		Where("id != ?", sourceFacilityID).Pluck("id", &facilityIDs).Error; err != nil {
+		Where("id != ? AND location_type = ?", sourceFacilityID, models.Institution).Pluck("id", &facilityIDs).Error; err != nil {
 		return newGetRecordsDBError(err, "facilities")
 	}
 	if len(facilityIDs) == 0 {

@@ -5,7 +5,7 @@ import { useUrlPagination } from '@/hooks/useUrlPagination';
 import { useCanvasLoadingPoll } from '@/hooks/useCanvasLoadingPoll';
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import {
     ProgramsOverviewTable,
     ProgramType,
@@ -135,9 +135,9 @@ type NumericFilterKey =
     | 'mr.total_active_facilities';
 
 const BASE_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] = [
-    { key: 'mr.total_active_classes', label: 'Classes' },
-    { key: 'mr.total_active_enrollments', label: 'Enrollment' },
-    { key: 'capacity_utilization', label: 'Capacity', suffix: '%' },
+    { key: 'mr.total_active_classes', label: 'Active classes' },
+    { key: 'mr.total_active_enrollments', label: 'Currently enrolled' },
+    { key: 'capacity_utilization', label: 'Capacity utilization', suffix: '%' },
     { key: 'completion_rate', label: 'Completion', suffix: '%' },
     { key: 'attendance_rate', label: 'Attendance', suffix: '%' }
 ];
@@ -148,7 +148,7 @@ const BASE_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] = [
 const DEPT_ADMIN_NUMERIC_FILTER_FIELDS: NumericFilterField<NumericFilterKey>[] =
     [
         ...BASE_NUMERIC_FILTER_FIELDS,
-        { key: 'mr.total_active_facilities', label: 'Facilities' }
+        { key: 'mr.total_active_facilities', label: 'Number of facilities' }
     ];
 
 const SORT_ORDER_BY: Record<SortOption, [string, string]> = {
@@ -182,6 +182,8 @@ export default function ProgramsPage() {
     const { user } = useAuth();
     const navigate = useNavigate();
     const isDeptAdminUser = user ? canSwitchFacility(user) : false;
+    const canAddProgram =
+        !!user && hasPermission(user, { screen: 'programs', action: 'add' });
 
     const numericFilterFields = isDeptAdminUser
         ? DEPT_ADMIN_NUMERIC_FILTER_FIELDS
@@ -486,17 +488,21 @@ export default function ProgramsPage() {
                                 {subtitle}
                             </p>
                         </div>
-                        <Button
-                            className="bg-brand-gold text-brand-dark hover:bg-brand-gold-dark gap-2 cursor-default"
-                            onClick={() => setShowAddProgram(!showAddProgram)}
-                        >
-                            <Plus className="size-5" />
-                            {showAddProgram
-                                ? 'Cancel'
-                                : isDeptAdminUser
-                                  ? 'Create Statewide Program'
-                                  : 'Add Program'}
-                        </Button>
+                        {canAddProgram && (
+                            <Button
+                                className="bg-brand-gold text-brand-dark hover:bg-brand-gold-dark gap-2 cursor-default"
+                                onClick={() =>
+                                    setShowAddProgram(!showAddProgram)
+                                }
+                            >
+                                <Plus className="size-5" />
+                                {showAddProgram
+                                    ? 'Cancel'
+                                    : isDeptAdminUser
+                                      ? 'Create Statewide Program'
+                                      : 'Add Program'}
+                            </Button>
+                        )}
                     </div>
                 </div>
 

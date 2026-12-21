@@ -18,12 +18,18 @@ import {
     buildCostPatch,
     buildCostPayloads,
     computeTotals,
+    costRecordEventProps,
     costToFormState,
     defaultEndDate,
     formatUsd,
     pendingPayloads,
     rowStatusFromResponse
 } from '@/lib/programCost';
+import {
+    ANALYTICS_EVENTS,
+    captureEvent,
+    programFacilityProps
+} from '@/lib/events';
 import { CostFormInput, costFormSchema } from '@/lib/validation';
 import {
     PricingMethod,
@@ -206,6 +212,10 @@ function ProgramCostForm({
             const result = rowStatusFromResponse(resp);
             if (result.status === 'saved') {
                 nextStatuses[entry.key] = 'saved';
+                captureEvent(ANALYTICS_EVENTS.ProgramCostCreated, {
+                    ...costRecordEventProps(entry.body),
+                    ...programFacilityProps(entry.body.facility_id)
+                });
                 continue;
             }
             nextStatuses[entry.key] = 'failed';
@@ -253,6 +263,13 @@ function ProgramCostForm({
         }
         toast.success('Cost record updated');
         savedRef.current = true;
+        captureEvent(ANALYTICS_EVENTS.ProgramCostEdited, {
+            ...costRecordEventProps({
+                facility_id: existing.facility_id,
+                pricing_method: patch.pricing_method ?? existing.pricing_method
+            }),
+            ...programFacilityProps(existing.facility_id)
+        });
         return true;
     }
 

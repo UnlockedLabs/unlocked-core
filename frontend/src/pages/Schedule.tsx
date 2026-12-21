@@ -11,7 +11,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Calendar = BigCalendar as unknown as React.ComponentType<any>;
 import moment from 'moment';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, ownInstitutionId } from '@/auth/useAuth';
 import {
     FacilityProgramClassEvent,
     ServerResponseMany,
@@ -165,8 +165,6 @@ export default function Schedule() {
     const [showRestore, setShowRestore] = useState(false);
 
     const canSwitchFac = user ? canSwitchFacility(user) : false;
-    const activeFacilityId =
-        selectedFacilityId || (user ? String(user.facility.id) : '');
     const timezone = user?.timezone ?? 'UTC';
 
     const { data: facilitiesResp } = useSWR<ServerResponseMany<Facility>>(
@@ -176,6 +174,9 @@ export default function Schedule() {
         () => facilitiesResp?.data ?? [],
         [facilitiesResp]
     );
+    const ownFacilityId = user ? ownInstitutionId(user) : undefined;
+    const activeFacilityId =
+        selectedFacilityId || String(ownFacilityId ?? facilities[0]?.id ?? '');
 
     const { startDate, endDate } = useMemo(() => {
         const start = new Date(Date.now() - 1000 * 60 * 60 * 24 * 30 * 3);

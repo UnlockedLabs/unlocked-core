@@ -6,7 +6,8 @@ import {
     canSwitchFacility,
     isSysAdmin,
     handleLogout,
-    isKnowledgeCenterOnly
+    isKnowledgeCenterOnly,
+    userManagementHome
 } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import { cn } from '@/lib/utils';
@@ -180,6 +181,8 @@ function AiTutorNavItem({
     );
 }
 
+// Admin links follow the user's role, location and features, never their
+// groups: a page the groups don't allow says so when it's opened.
 function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
     const { user } = useAuth();
     if (!user) return null;
@@ -210,7 +213,7 @@ function AdminNav({ collapsed, isActive, onNavigate }: NavSectionProps) {
             {canSwitchFacility(user) && (
                 <>
                     <NavLink
-                        to="/admins"
+                        to={userManagementHome(user) ?? '/admins'}
                         icon={UserGroupIcon}
                         label="Admins"
                         active={isActive([

@@ -92,7 +92,6 @@ func TestFacilityFeatureAccess_RealDefaults(t *testing.T) {
 
 	defaults := []models.FeatureAccess{
 		models.OpenContentAccess, models.RequestContentAccess, models.HelpfulLinksAccess, models.UploadVideoAccess,
-		models.ProviderAccess,
 		models.ProgramAccess, models.ResidentProgramsAccess,
 	}
 	without := func(remove ...models.FeatureAccess) []models.FeatureAccess {
@@ -125,9 +124,9 @@ func TestFacilityFeatureAccess_RealDefaults(t *testing.T) {
 			want:      append(without(), models.AiTutorAccess),
 		},
 		{
-			name:      "provider_platforms can be turned off",
-			overrides: map[models.FeatureAccess]bool{models.ProviderAccess: false},
-			want:      without(models.ProviderAccess),
+			name:      "provider_platforms can be turned on",
+			overrides: map[models.FeatureAccess]bool{models.ProviderAccess: true},
+			want:      append(without(), models.ProviderAccess),
 		},
 		{
 			name:      "open_content off takes its sub-features with it",
@@ -264,6 +263,9 @@ func TestApplyFacilityFeaturesToAll(t *testing.T) {
 	require.NoError(t, err)
 	target2, err := env.CreateTestFacility("Target Facility 2")
 	require.NoError(t, err)
+	office, err := env.CreateTestFacility("Central Office")
+	require.NoError(t, err)
+	require.NoError(t, env.DB.Model(office).Update("location_type", models.AdminLocation).Error)
 
 	statewide := features.All
 	setStatewideDefaults(t, statewide...)
@@ -281,12 +283,15 @@ func TestApplyFacilityFeaturesToAll(t *testing.T) {
 		require.NotContains(t, effective, models.UploadVideoAccess, "sub-feature should propagate too")
 		require.Contains(t, effective, models.OpenContentAccess, "untouched features should remain on")
 	}
+	effective, err := env.DB.GetFacilityFeatureAccess(office.ID)
+	require.NoError(t, err)
+	require.Contains(t, effective, models.ProgramAccess, "Feature Control lists institutions only, so it applies to them only")
 }
 
 // An unknown source facility has no override rows, so its effective set resolves
-// to the untouched statewide defaults — and every real facility matches the
-// `id != source` target filter. Without an existence check that silently resets
-// every per-facility override in the system.
+// to the untouched statewide defaults — and every institution matches the
+// target filter. Without an existence check that silently resets every
+// per-facility override in the system.
 func TestApplyFacilityFeaturesToAll_UnknownSourceChangesNothing(t *testing.T) {
 	env = SetupTestEnv(t)
 	defer env.CleanupTestEnv()

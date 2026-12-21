@@ -10,6 +10,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
 	ocapi "github.com/UnlockedLabs/unlocked-contracts/opencontent"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 )
 
@@ -17,10 +18,10 @@ func (srv *Server) registerFacilitiesRoutes() []routeDef {
 	return []routeDef{
 		newAdminRoute("GET /api/facilities", srv.handleIndexFacilities),
 		newAdminRoute("GET /api/facilities/{id}", srv.handleShowFacility),
-		newDeptAdminRoute("POST /api/facilities", srv.handleCreateFacility),
-		newDeptAdminRoute("GET /api/facilities/{id}/delete-check", srv.handleGetFacilityDeleteCheck),
-		newDeptAdminRoute("DELETE /api/facilities/{id}", srv.handleDeleteFacility),
-		newDeptAdminRoute("PATCH /api/facilities/{id}", srv.handleUpdateFacility),
+		withPermission(newDeptAdminRoute("POST /api/facilities", srv.handleCreateFacility), permissions.Add, permissions.Facilities),
+		withPermission(newDeptAdminRoute("GET /api/facilities/{id}/delete-check", srv.handleGetFacilityDeleteCheck), permissions.Delete, permissions.Facilities),
+		withPermission(newDeptAdminRoute("DELETE /api/facilities/{id}", srv.handleDeleteFacility), permissions.Delete, permissions.Facilities),
+		withPermission(newDeptAdminRoute("PATCH /api/facilities/{id}", srv.handleUpdateFacility), permissions.Edit, permissions.Facilities),
 	}
 }
 
@@ -29,7 +30,8 @@ func (srv *Server) registerFacilitiesRoutes() []routeDef {
 **/
 func (srv *Server) handleIndexFacilities(w http.ResponseWriter, r *http.Request, log sLog) error {
 	args := srv.getQueryContext(r)
-	facilities, err := srv.Db.GetAllFacilitiesWithStats(&args)
+	allLocations := r.URL.Query().Get("all_locations") == "true"
+	facilities, err := srv.Db.GetAllFacilitiesWithStats(&args, allLocations)
 	if err != nil {
 		return newDatabaseServiceError(err)
 	}
@@ -45,7 +47,15 @@ func (srv *Server) handleIndexFacilities(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return newDatabaseServiceError(database.NewDBError(err, "error getting facilities"))
 	}
+	adminLocations, err := srv.Db.CountAdminLocations()
+	if err != nil {
+		return newDatabaseServiceError(err)
+	}
 	for i := range facilities {
+		if facilities[i].LocationType == models.AdminLocation && adminLocations == 1 {
+			facilities[i].OnlyAdminLocation = true
+			facilities[i].CanDelete = false
+		}
 		p := progs[facilities[i].ID]
 		facilities[i].ActivePrograms = p.ActivePrograms
 		facilities[i].ActiveClasses = p.ActiveClasses
@@ -82,6 +92,9 @@ func (srv *Server) handleCreateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
+	// A facility's type can't be chosen: Central Office is the only Admin
+	// location, and every facility added is an institution.
+	facility.LocationType = models.Institution
 	err = srv.WithUserContext(r).CreateFacility(&facility)
 	if err != nil {
 		log.add("facility_name", facility.Name)
@@ -101,12 +114,27 @@ func (srv *Server) handleUpdateFacility(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return newJSONReqBodyServiceError(err)
 	}
+	// A facility's type can't be changed. The update leaves out empty fields.
+	facility.LocationType = ""
 	err = srv.WithUserContext(r).UpdateFacility(&facility, uint(id))
 	if err != nil {
 		log.add("facilityName", facility.Name)
 		return newDatabaseServiceError(err)
 	}
 	return writeJsonResponse(w, http.StatusOK, "facility updated successfully")
+}
+
+// isLastAdminLocation is whether f is the only A location left. Admins who see
+// every facility need one to belong to.
+func (srv *Server) isLastAdminLocation(f *models.Facility) (bool, error) {
+	if f.LocationType != models.AdminLocation {
+		return false, nil
+	}
+	count, err := srv.Db.CountAdminLocations()
+	if err != nil {
+		return false, newDatabaseServiceError(err)
+	}
+	return count == 1, nil
 }
 
 /**
@@ -165,6 +193,13 @@ func (srv *Server) facilityBlockers(ctx context.Context, id int) (models.Facilit
 	blockers, err := srv.Db.FacilityBlockingChildren(id)
 	if err != nil {
 		return blockers, newDatabaseServiceError(err)
+	}
+	facility, err := srv.Db.GetFacilityByID(id)
+	if err != nil {
+		return blockers, newDatabaseServiceError(err)
+	}
+	if blockers.OnlyAdminLocation, err = srv.isLastAdminLocation(facility); err != nil {
+		return blockers, err
 	}
 	progs, err := srv.programs.FacilityPrograms(ctx, []uint{uint(id)})
 	if err != nil {

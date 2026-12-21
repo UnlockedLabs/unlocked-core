@@ -401,10 +401,12 @@ func (db *DB) SeedDefaultData(isTesting bool) {
 			logrus.Fatalf("Failed to create user: %v", err)
 		}
 
-		// Step 2: Create facility referencing the user we just created
+		// Step 2: Create the Central Office, an A location, for SuperAdmin.
+		// SuperAdmin's first login sets its timezone from their browser.
 		defaultFacility := models.Facility{
-			Name:     "Default",
-			Timezone: "America/Chicago",
+			Name:         "Central Office",
+			Timezone:     "America/Chicago",
+			LocationType: models.AdminLocation,
 			DatabaseFields: models.DatabaseFields{
 				CreateUserID: &user.ID,
 			},
@@ -417,6 +419,10 @@ func (db *DB) SeedDefaultData(isTesting bool) {
 
 		if err := db.Model(&user).Update("facility_id", defaultFacility.ID).Error; err != nil {
 			logrus.Fatalf("Failed to update user facility_id: %v", err)
+		}
+		// system_batch, from migration 00062, starts at no facility.
+		if err := db.Model(&models.User{}).Where("username = ?", "system_batch").Update("facility_id", defaultFacility.ID).Error; err != nil {
+			logrus.Fatalf("Failed to move system_batch to Central Office: %v", err)
 		}
 
 		seedCtx := identity.NewContext(context.Background(), &identity.Claims{UserID: systemBatchUserID})

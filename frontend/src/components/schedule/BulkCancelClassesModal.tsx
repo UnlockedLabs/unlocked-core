@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import useSWR, { KeyedMutator } from 'swr';
 import API from '@/api/api';
-import { useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, useAuth } from '@/auth/useAuth';
 import { CancelEventReason, Cohort, ServerResponseMany } from '@/types';
 import {
     Instructor,
@@ -53,7 +53,6 @@ interface BulkCancelClassesModalProps {
 interface PreviewData {
     sessionCount: number;
     classCount: number;
-    studentCount: number;
     classes: {
         classId: number;
         className: string;
@@ -86,7 +85,11 @@ export function BulkCancelClassesModal({
     mutate
 }: BulkCancelClassesModalProps) {
     const { user } = useAuth();
-    const facilityId = user?.facility?.id;
+    // An admin who sees every facility picks where to cancel; their own
+    // location may hold no classes.
+    const canSwitch = user ? canSwitchFacility(user) : false;
+    const [chosenFacilityId, setChosenFacilityId] = useState<number>();
+    const facilityId = canSwitch ? chosenFacilityId : user?.facility?.id;
 
     const form = useForm<BulkCancelClassesInput>({
         resolver: zodResolver(bulkCancelClassesSchema),
@@ -119,8 +122,8 @@ export function BulkCancelClassesModal({
     }, [instructorsResp]);
 
     const previewUrl =
-        selectedInstructor && dateRange.start && dateRange.end
-            ? `/api/instructors/${selectedInstructor}/classes?start_date=${dateRange.start}&end_date=${dateRange.end}`
+        facilityId && selectedInstructor && dateRange.start && dateRange.end
+            ? `/api/instructors/${selectedInstructor}/classes?start_date=${dateRange.start}&end_date=${dateRange.end}&facility_id=${facilityId}`
             : null;
     const { data: previewResp } =
         useSWR<ServerResponseMany<InstructorClassData>>(previewUrl);
@@ -148,6 +151,7 @@ export function BulkCancelClassesModal({
             reason: '',
             customReason: ''
         });
+        setChosenFacilityId(undefined);
         setShowConfirmation(false);
         setPreview(null);
         setLoading(false);
@@ -163,7 +167,7 @@ export function BulkCancelClassesModal({
 
         try {
             const resp = await API.get<InstructorClassData[]>(
-                `instructors/${selectedInstructor}/classes?start_date=${dateRange.start}&end_date=${dateRange.end}`
+                `instructors/${selectedInstructor}/classes?start_date=${dateRange.start}&end_date=${dateRange.end}&facility_id=${facilityId}`
             );
 
             if (!resp.success) {
@@ -192,10 +196,6 @@ export function BulkCancelClassesModal({
             setPreview({
                 sessionCount: totalUpcoming,
                 classCount: upcomingClasses.length,
-                studentCount: classes.reduce(
-                    (sum, c) => sum + c.enrolledCount,
-                    0
-                ),
                 classes: classes.map((c) => ({
                     classId: c.id,
                     className: c.name,
@@ -232,7 +232,7 @@ export function BulkCancelClassesModal({
             const resp = await API.post<
                 BulkCancelSessionsResponse,
                 BulkCancelSessionsRequest
-            >('program-classes/bulk-cancel', request);
+            >(`program-classes/bulk-cancel?facility_id=${facilityId}`, request);
 
             if (resp.success) {
                 const data = resp.data as
@@ -299,6 +299,45 @@ export function BulkCancelClassesModal({
                         }}
                     >
                         <div className="space-y-5 py-4">
+                            {canSwitch && (
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-medium text-brand-dark">
+                                        Facility{' '}
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Select
+                                        value={
+                                            chosenFacilityId
+                                                ? String(chosenFacilityId)
+                                                : ''
+                                        }
+                                        onValueChange={(value) => {
+                                            setChosenFacilityId(Number(value));
+                                            form.setValue('instructorId', '');
+                                        }}
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select a facility" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {(user?.facilities ?? []).map(
+                                                (facility) => (
+                                                    <SelectItem
+                                                        key={facility.id}
+                                                        value={String(
+                                                            facility.id
+                                                        )}
+                                                    >
+                                                        {facility.name}
+                                                    </SelectItem>
+                                                )
+                                            )}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                             <FormField
                                 control={form.control}
                                 name="instructorId"
@@ -516,21 +555,20 @@ export function BulkCancelClassesModal({
                                 </span>
                                 <span className="font-medium text-brand-dark">
                                     {new Date(
-                                        dateRange.start
+                                        dateRange.start + 'T00:00:00'
                                     ).toLocaleDateString('en-US', {
                                         month: 'short',
                                         day: 'numeric',
                                         year: 'numeric'
                                     })}{' '}
                                     -{' '}
-                                    {new Date(dateRange.end).toLocaleDateString(
-                                        'en-US',
-                                        {
-                                            month: 'short',
-                                            day: 'numeric',
-                                            year: 'numeric'
-                                        }
-                                    )}
+                                    {new Date(
+                                        dateRange.end + 'T00:00:00'
+                                    ).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                    })}
                                 </span>
                             </div>
                             <div className="flex justify-between">

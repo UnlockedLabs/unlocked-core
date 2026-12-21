@@ -22,6 +22,8 @@ interface SessionDetailStatusSectionProps {
     rescheduledDate?: string;
     cancellationActionLabel: string;
 
+    // Whether undo buttons show: undoing a change needs Edit on Schedule.
+    canUndo: boolean;
     onUndo: () => void;
     onUndoCancel?: () => void;
     onUndoReschedule?: () => void;
@@ -41,6 +43,7 @@ export function SessionDetailStatusSection({
     cancellationReason,
     rescheduledDate,
     cancellationActionLabel,
+    canUndo,
     onUndo,
     onUndoCancel,
     onUndoReschedule,
@@ -104,17 +107,19 @@ export function SessionDetailStatusSection({
                                     )}
                                 </div>
                             </div>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    if (onUndoCancel) onUndoCancel();
-                                    onClose();
-                                }}
-                                className="w-full"
-                            >
-                                {cancellationActionLabel}
-                            </Button>
+                            {canUndo && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        if (onUndoCancel) onUndoCancel();
+                                        onClose();
+                                    }}
+                                    className="w-full"
+                                >
+                                    {cancellationActionLabel}
+                                </Button>
+                            )}
                         </div>
                         {rescheduledDate && (
                             <div className="space-y-3">
@@ -136,18 +141,20 @@ export function SessionDetailStatusSection({
                                         </p>
                                     </div>
                                 </div>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => {
-                                        if (onUndoReschedule)
-                                            onUndoReschedule();
-                                        onClose();
-                                    }}
-                                    className="w-full"
-                                >
-                                    Undo Reschedule
-                                </Button>
+                                {canUndo && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            if (onUndoReschedule)
+                                                onUndoReschedule();
+                                            onClose();
+                                        }}
+                                        className="w-full"
+                                    >
+                                        Undo Reschedule
+                                    </Button>
+                                )}
                             </div>
                         )}
                     </div>
@@ -173,14 +180,16 @@ export function SessionDetailStatusSection({
                                 </p>
                             </div>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onUndo}
-                            className="w-full"
-                        >
-                            Undo Reschedule
-                        </Button>
+                        {canUndo && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onUndo}
+                                className="w-full"
+                            >
+                                Undo Reschedule
+                            </Button>
+                        )}
                     </div>
                 )}
 
@@ -206,14 +215,16 @@ export function SessionDetailStatusSection({
                                 )}
                             </div>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onUndo}
-                            className="w-full"
-                        >
-                            Undo Reschedule
-                        </Button>
+                        {canUndo && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onUndo}
+                                className="w-full"
+                            >
+                                Undo Reschedule
+                            </Button>
+                        )}
                     </div>
                 )}
 
@@ -232,14 +243,16 @@ export function SessionDetailStatusSection({
                                 )}
                             </div>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={onUndo}
-                            className="w-full"
-                        >
-                            {cancellationActionLabel}
-                        </Button>
+                        {canUndo && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={onUndo}
+                                className="w-full"
+                            >
+                                {cancellationActionLabel}
+                            </Button>
+                        )}
                     </div>
                 )}
 

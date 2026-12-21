@@ -13,6 +13,7 @@ import (
 
 	"github.com/UnlockedLabs/unlocked-contracts/features"
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-contracts/providerplatforms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,6 +95,13 @@ func TestProviderPlatformsProxyEnforcesAccessBeforeForwarding(t *testing.T) {
 	facAdmin := as(createTestUser(t, srv, "facadmin", models.FacilityAdmin, north))
 	noFeature := as(resident)
 	noFeature.FeatureAccess = []models.FeatureAccess{}
+	// With the Learning Platforms screen on, only its grant lets an admin in.
+	enforced := func(c Claims, grants map[permissions.Screen]permissions.Grant) Claims {
+		c.Permissions, c.EnforcedScreens = grants, []permissions.Screen{permissions.LearningPlatforms}
+		return c
+	}
+	noGrant := enforced(facAdmin, map[permissions.Screen]permissions.Grant{})
+	platformViewer := enforced(facAdmin, map[permissions.Screen]permissions.Grant{permissions.LearningPlatforms: {}})
 
 	tests := []struct {
 		name   string
@@ -112,6 +120,9 @@ func TestProviderPlatformsProxyEnforcesAccessBeforeForwarding(t *testing.T) {
 		{"facility admin reads their facility's logins", fmt.Sprintf("/api/users/%d/logins", resident.ID), facAdmin, http.StatusOK},
 		{"user on an admin route", "/api/provider-platforms", as(resident), http.StatusUnauthorized},
 		{"feature off", fmt.Sprintf("/api/users/%d/courses", resident.ID), noFeature, http.StatusUnauthorized},
+		{"no Learning Platforms grant lists platforms", "/api/provider-platforms", noGrant, http.StatusForbidden},
+		{"Learning Platforms View lists platforms", "/api/provider-platforms", platformViewer, http.StatusOK},
+		{"no Learning Platforms grant reads a user's courses", fmt.Sprintf("/api/users/%d/courses", resident.ID), noGrant, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,6 +149,8 @@ func TestProviderPlatformsRoutesFollowTheContractsTable(t *testing.T) {
 		assert.Equal(t, want.Pattern, got.Pattern)
 		assert.Equal(t, want.UserParam, got.UserParam, want.Pattern)
 		assert.Equal(t, []features.Access{want.Feature}, got.Features, want.Pattern)
+		assert.Equal(t, want.Screen, got.Screen, want.Pattern)
+		assert.Equal(t, want.Action, got.Action, want.Pattern)
 		switch want.Access {
 		case providerplatforms.Admin:
 			assert.Equal(t, module.Admin, got.Access, want.Pattern)

@@ -53,7 +53,7 @@ func (slog *sLog) add(key string, value any) {
 // own facility. See facilityScopedQueryContext for reads that must fall back to
 // the home facility instead of going statewide.
 func (srv *Server) getQueryContext(r *http.Request) models.QueryContext {
-	var facilityID, userID uint
+	var facilityID uint
 	claims := r.Context().Value(ClaimsKey).(*Claims)
 	ctxWithUser := context.WithValue(r.Context(), models.UserIDKey, claims.UserID)
 	f, err := strconv.Atoi(r.URL.Query().Get("facility_id"))
@@ -64,12 +64,6 @@ func (srv *Server) getQueryContext(r *http.Request) models.QueryContext {
 		facilityID = 0
 	default:
 		facilityID = claims.FacilityID
-	}
-	u, err := strconv.Atoi(r.URL.Query().Get("user_id"))
-	if err != nil {
-		userID = claims.UserID
-	} else {
-		userID = uint(u)
 	}
 	page, perPage := srv.getPaginationInfo(r)
 	orderBy := strings.ToLower(r.URL.Query().Get("order_by"))
@@ -92,7 +86,7 @@ func (srv *Server) getQueryContext(r *http.Request) models.QueryContext {
 		Page:               page,
 		PerPage:            perPage,
 		FacilityID:         uint(facilityID),
-		UserID:             uint(userID),
+		UserID:             claims.UserID,
 		OrderBy:            orderBy,
 		Order:              order,
 		IsAdmin:            claims.isAdmin(),

@@ -1,9 +1,15 @@
 import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
 import { AdminRoles } from '@/auth/useAuth';
-import { FeatureAccess, UserRole } from '@/types';
+import { FeatureAccess, RoutePermission, UserRole } from '@/types';
 import Error from '@/pages/Error';
 import { withLearningPlatformsGate } from '@/components/withLearningPlatformsGate';
 import LearningPlatformsLanding from '@/pages/LearningPlatformsLanding';
+
+// Every admin Learning Platforms page needs View on its screen.
+const platformsView = {
+    screen: 'learning_platforms',
+    action: 'view'
+} satisfies RoutePermission;
 
 export const ProviderPlatformRoutes = {
     children: [
@@ -33,7 +39,10 @@ export const ProviderPlatformRoutes = {
                             )
                         })),
                     errorElement: <Error />,
-                    handle: { title: 'Platform Setup' }
+                    handle: {
+                        title: 'Platform Setup',
+                        permission: platformsView
+                    }
                 },
                 {
                     path: 'learning-platforms/setup/:id',
@@ -45,7 +54,10 @@ export const ProviderPlatformRoutes = {
                             )
                         })),
                     errorElement: <Error />,
-                    handle: { title: 'Platform Setup' }
+                    handle: {
+                        title: 'Platform Setup',
+                        permission: platformsView
+                    }
                 }
             ],
             [UserRole.SystemAdmin],
@@ -63,7 +75,10 @@ export const ProviderPlatformRoutes = {
                             )
                         })),
                     errorElement: <Error />,
-                    handle: { title: 'Resident Enrollment' }
+                    handle: {
+                        title: 'Resident Enrollment',
+                        permission: platformsView
+                    }
                 }
             ],
             AdminRoles,

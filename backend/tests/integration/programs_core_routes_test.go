@@ -11,6 +11,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-core/backend/src/handlers"
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
 
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	programsapi "github.com/UnlockedLabs/unlocked-contracts/programs"
 	"github.com/stretchr/testify/require"
 )
@@ -205,6 +206,36 @@ func TestProgramsCoreRouteAccess(t *testing.T) {
 	}
 }
 
+// Program Insights' metrics need View on its screen once that screen's
+// permissions are on.
+func TestProgramInsightsNeedItsScreen(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.CleanupTestEnv()
+	w := seedProgramsRoutes(t, env)
+
+	without := *w.claims(w.facAdmin)
+	without.EnforcedScreens = []permissions.Screen{permissions.ProgramInsights}
+	with := without
+	with.Permissions = map[permissions.Screen]permissions.Grant{permissions.ProgramInsights: {}}
+	for _, path := range []string{
+		"/api/department-metrics/programs/engagement-overview",
+		"/api/department-metrics/programs/second-enrollment",
+		"/api/department-metrics/programs/completion-matrix",
+		"/api/department-metrics/programs/load-distribution",
+		"/api/department-metrics/programs/enrollment-by-type",
+	} {
+		t.Run(path, func(t *testing.T) {
+			resp := NewRequest[any](env.Client, t, http.MethodGet, path, nil).
+				WithTestClaims(&without).AsRaw().Do()
+			require.Equal(t, http.StatusForbidden, resp.resp.StatusCode, resp.rawBody)
+			require.Contains(t, resp.rawBody, `"screen":"program_insights"`)
+			resp = NewRequest[any](env.Client, t, http.MethodGet, path, nil).
+				WithTestClaims(&with).AsRaw().Do()
+			require.Equal(t, http.StatusOK, resp.resp.StatusCode, resp.rawBody)
+		})
+	}
+}
+
 // TestProgramsChangesFirst pins that a transfer or a deactivation asks
 // Programs first, and changes nothing in core when Programs fails.
 func TestProgramsChangesFirst(t *testing.T) {
@@ -247,6 +278,27 @@ func TestProgramsChangesFirst(t *testing.T) {
 	ended, withdrawn := env.Programs.changes()
 	require.Empty(t, ended)
 	require.Empty(t, withdrawn)
+}
+
+// Only residents are transferred. An admin's location is changed on the
+// Admins screen, which checks who may change it, so a transfer leaves an admin
+// where they are. Programs fails its changes here, so a transfer that asked it
+// would answer 500, not 400.
+func TestTransferOnlyMovesResidents(t *testing.T) {
+	env := SetupTestEnv(t)
+	defer env.CleanupTestEnv()
+	w := seedProgramsRoutes(t, env)
+	env.Programs.set(func(f *fakePrograms) { f.failChanges = true })
+
+	NewRequest[any](env.Client, t, http.MethodPatch, "/api/users/resident-transfer", map[string]any{
+		"user_id": w.facAdmin.ID, "curr_facility_id": w.north.ID, "trans_facility_id": w.south.ID,
+	}).WithTestClaims(w.claims(w.deptAdmin)).Do().
+		ExpectStatus(http.StatusBadRequest).ExpectMessage("Only residents can be transferred")
+	admin, err := env.DB.GetUserByID(w.facAdmin.ID)
+	require.NoError(t, err)
+	require.Equal(t, w.north.ID, admin.FacilityID)
+	ended, _ := env.Programs.changes()
+	require.Empty(t, ended)
 }
 
 // A transfer to a facility that doesn't exist fails before Programs ends any
