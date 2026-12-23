@@ -3,7 +3,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { useFacilities } from '@/features/provider-platforms/providers/facilities';
-import { useAuth, canSwitchFacility } from '@/auth/useAuth';
+import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -65,6 +65,12 @@ interface Institution {
 export default function LMSInstitution() {
     const { user } = useAuth();
     const canChooseFacility = !!user && canSwitchFacility(user);
+    // Actions the admin's groups don't allow are hidden; core refuses them
+    // anyway.
+    const can = (action: 'add' | 'delete') =>
+        !!user && hasPermission(user, { screen: 'learning_platforms', action });
+    const canEnroll = can('add');
+    const canEndAccess = can('delete');
     const facilitiesRead = useFacilities(canChooseFacility);
     const { facilities } = facilitiesRead;
     const [facility, setFacility] = useState(user?.facility_id ?? 0),
@@ -322,126 +328,142 @@ export default function LMSInstitution() {
                                         this platform.
                                     </p>
                                 )}
-                            <div className="grid sm:grid-cols-2 gap-3">
-                                <label className="grid gap-1">
-                                    2. Choose a resident
-                                    <Select
-                                        value={resident ? String(resident) : ''}
-                                        disabled={busy}
-                                        onValueChange={(v) =>
-                                            setResident(Number(v))
-                                        }
-                                    >
-                                        <SelectTrigger aria-label="Resident">
-                                            <SelectValue placeholder="Select resident" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {data.residents.map((r) => (
-                                                <SelectItem
-                                                    key={r.id}
-                                                    value={String(r.id)}
-                                                >
-                                                    {r.name_first} {r.name_last}{' '}
-                                                    ({r.username})
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </label>
-                                <label className="grid gap-1">
-                                    3. Choose an approved course
-                                    <Select
-                                        value={course}
-                                        disabled={busy || loadingCourses}
-                                        onValueChange={setCourse}
-                                    >
-                                        <SelectTrigger aria-label="Approved course">
-                                            <SelectValue
-                                                placeholder={
-                                                    loadingCourses
-                                                        ? 'Loading approved courses…'
-                                                        : 'Select approved course'
+                            {canEnroll && (
+                                <>
+                                    <div className="grid sm:grid-cols-2 gap-3">
+                                        <label className="grid gap-1">
+                                            2. Choose a resident
+                                            <Select
+                                                value={
+                                                    resident
+                                                        ? String(resident)
+                                                        : ''
                                                 }
-                                            />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {courses
-                                                .filter((c) =>
-                                                    approved.includes(c.id)
-                                                )
-                                                .map((c) => (
-                                                    <SelectItem
-                                                        key={c.id}
-                                                        value={c.id}
-                                                    >
-                                                        {c.name}
-                                                    </SelectItem>
-                                                ))}
-                                        </SelectContent>
-                                    </Select>
-                                </label>
-                            </div>
-                            {!data.residents.length && (
-                                <p>
-                                    No active residents exist at this facility.
-                                    Add residents through UnlockEd’s resident
-                                    management page first.
-                                </p>
-                            )}
-                            <p className="text-sm text-muted-foreground">
-                                Use a resident already registered in UnlockEd.
-                                Their existing LMS account and seat are reused
-                                when available.
-                            </p>
-                            {resident > 0 &&
-                                data.seats.some(
-                                    (s) =>
-                                        s.provider_id === provider &&
-                                        s.user_id === resident &&
-                                        s.status === 'active'
-                                ) && (
-                                    <p>
-                                        This resident already has a seat on this
-                                        platform. Enrolling them in another
-                                        course uses the same seat.
+                                                disabled={busy}
+                                                onValueChange={(v) =>
+                                                    setResident(Number(v))
+                                                }
+                                            >
+                                                <SelectTrigger aria-label="Resident">
+                                                    <SelectValue placeholder="Select resident" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {data.residents.map((r) => (
+                                                        <SelectItem
+                                                            key={r.id}
+                                                            value={String(r.id)}
+                                                        >
+                                                            {r.name_first}{' '}
+                                                            {r.name_last} (
+                                                            {r.username})
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </label>
+                                        <label className="grid gap-1">
+                                            3. Choose an approved course
+                                            <Select
+                                                value={course}
+                                                disabled={
+                                                    busy || loadingCourses
+                                                }
+                                                onValueChange={setCourse}
+                                            >
+                                                <SelectTrigger aria-label="Approved course">
+                                                    <SelectValue
+                                                        placeholder={
+                                                            loadingCourses
+                                                                ? 'Loading approved courses…'
+                                                                : 'Select approved course'
+                                                        }
+                                                    />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {courses
+                                                        .filter((c) =>
+                                                            approved.includes(
+                                                                c.id
+                                                            )
+                                                        )
+                                                        .map((c) => (
+                                                            <SelectItem
+                                                                key={c.id}
+                                                                value={c.id}
+                                                            >
+                                                                {c.name}
+                                                            </SelectItem>
+                                                        ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </label>
+                                    </div>
+                                    {!data.residents.length && (
+                                        <p>
+                                            No active residents exist at this
+                                            facility. Add residents through
+                                            UnlockEd’s resident management page
+                                            first.
+                                        </p>
+                                    )}
+                                    <p className="text-sm text-muted-foreground">
+                                        Use a resident already registered in
+                                        UnlockEd. Their existing LMS account and
+                                        seat are reused when available.
                                     </p>
-                                )}
-                            {alreadyEnrolled && (
-                                <p>
-                                    This resident is already enrolled in this
-                                    course.
-                                </p>
-                            )}
-                            {platform.enrollment_blocked ? (
-                                <p className="text-sm">
-                                    {platform.enrollment_blocked}
-                                </p>
-                            ) : (
-                                platform.available === 0 && (
-                                    <p className="text-sm">
-                                        No seats remain for a new resident.
-                                        Residents with an active seat may use it
-                                        for additional approved courses.
-                                    </p>
-                                )
-                            )}
+                                    {resident > 0 &&
+                                        data.seats.some(
+                                            (s) =>
+                                                s.provider_id === provider &&
+                                                s.user_id === resident &&
+                                                s.status === 'active'
+                                        ) && (
+                                            <p>
+                                                This resident already has a seat
+                                                on this platform. Enrolling them
+                                                in another course uses the same
+                                                seat.
+                                            </p>
+                                        )}
+                                    {alreadyEnrolled && (
+                                        <p>
+                                            This resident is already enrolled in
+                                            this course.
+                                        </p>
+                                    )}
+                                    {platform.enrollment_blocked ? (
+                                        <p className="text-sm">
+                                            {platform.enrollment_blocked}
+                                        </p>
+                                    ) : (
+                                        platform.available === 0 && (
+                                            <p className="text-sm">
+                                                No seats remain for a new
+                                                resident. Residents with an
+                                                active seat may use it for
+                                                additional approved courses.
+                                            </p>
+                                        )
+                                    )}
 
-                            <Button
-                                variant="brand"
-                                disabled={
-                                    busy ||
-                                    loadingCourses ||
-                                    !approved.includes(course) ||
-                                    !resident ||
-                                    !course ||
-                                    alreadyEnrolled ||
-                                    !!platform.enrollment_paused ||
-                                    !!platform.enrollment_blocked
-                                }
-                                onClick={() => void enroll()}
-                            >
-                                {busy ? 'Working…' : 'Enroll resident'}
-                            </Button>
+                                    <Button
+                                        variant="brand"
+                                        disabled={
+                                            busy ||
+                                            loadingCourses ||
+                                            !approved.includes(course) ||
+                                            !resident ||
+                                            !course ||
+                                            alreadyEnrolled ||
+                                            !!platform.enrollment_paused ||
+                                            !!platform.enrollment_blocked
+                                        }
+                                        onClick={() => void enroll()}
+                                    >
+                                        {busy ? 'Working…' : 'Enroll resident'}
+                                    </Button>
+                                </>
+                            )}
                         </>
                     )}
                 </section>
@@ -503,15 +525,17 @@ export default function LMSInstitution() {
                                     </span>
                                 )}
                             </span>
-                            <Button
-                                variant="destructive"
-                                disabled={busy}
-                                onClick={() => setEnding(s.user_id)}
-                            >
-                                {s.status === 'ending'
-                                    ? 'Retry ending access'
-                                    : 'End platform access'}
-                            </Button>
+                            {canEndAccess && (
+                                <Button
+                                    variant="destructive"
+                                    disabled={busy}
+                                    onClick={() => setEnding(s.user_id)}
+                                >
+                                    {s.status === 'ending'
+                                        ? 'Retry ending access'
+                                        : 'End platform access'}
+                                </Button>
+                            )}
                         </div>
                     ))}
                 </section>

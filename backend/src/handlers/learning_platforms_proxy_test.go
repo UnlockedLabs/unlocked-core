@@ -9,13 +9,17 @@ import (
 	"testing"
 
 	"github.com/UnlockedLabs/unlocked-core/backend/src/models"
+	"github.com/UnlockedLabs/unlocked-core/backend/src/modules/module"
 
+	"github.com/UnlockedLabs/unlocked-contracts/features"
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
+	"github.com/UnlockedLabs/unlocked-contracts/permissions"
+	"github.com/UnlockedLabs/unlocked-contracts/platformprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestPlatProProxyForwardsWithServiceCredentials(t *testing.T) {
+func TestLearningPlatformsProxyForwardsWithServiceCredentials(t *testing.T) {
 	var got *http.Request
 	var gotBody string
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +30,7 @@ func TestPlatProProxyForwardsWithServiceCredentials(t *testing.T) {
 		_, _ = w.Write([]byte("service body"))
 	}))
 	t.Cleanup(service.Close)
-	proxy, err := newPlatProProxy(service.URL, "platpro-secret")
+	proxy, err := newLearningPlatformsProxy(service.URL, "service-secret")
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodPut, "/api/platform-provider/subscriptions?provider_id=4", strings.NewReader("payload"))
@@ -44,7 +48,7 @@ func TestPlatProProxyForwardsWithServiceCredentials(t *testing.T) {
 	assert.Equal(t, "provider_id=4", got.URL.RawQuery)
 	assert.Equal(t, http.MethodPut, got.Method)
 	assert.Equal(t, "payload", gotBody)
-	assert.Equal(t, "Bearer platpro-secret", got.Header.Get("Authorization"))
+	assert.Equal(t, "Bearer service-secret", got.Header.Get("Authorization"))
 	assert.Empty(t, got.Header.Get("Cookie"))
 	claims, ok := identity.ClaimsFromRequest(got)
 	require.True(t, ok)
@@ -52,22 +56,22 @@ func TestPlatProProxyForwardsWithServiceCredentials(t *testing.T) {
 	assert.Equal(t, "facility_admin", string(claims.Role))
 }
 
-func TestPlatProProxyServiceDown(t *testing.T) {
+func TestLearningPlatformsProxyServiceDown(t *testing.T) {
 	service := httptest.NewServer(http.NotFoundHandler())
 	url := service.URL
 	service.Close()
-	proxy, err := newPlatProProxy(url, "platpro-secret")
+	proxy, err := newLearningPlatformsProxy(url, "service-secret")
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/platform-provider/status", nil))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
-	assert.NotContains(t, w.Body.String(), "platpro-secret")
+	assert.NotContains(t, w.Body.String(), "service-secret")
 }
 
-// TestPlatProRoutesCheckTheCallerBeforeForwarding sends requests through
-// core's router, so the session, CSRF, role and Learning Platforms feature
-// checks run before anything reaches the service.
-func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
+// TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding sends requests through
+// core's router, so the session, CSRF, role, screen and Learning Platforms
+// feature checks run before anything reaches the service.
+func TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	var forwarded []*http.Request
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forwarded = append(forwarded, r)
@@ -80,10 +84,10 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	t.Cleanup(kratos.Close)
 	t.Setenv("KRATOS_PUBLIC_URL", kratos.URL)
 	t.Setenv("PLATFORM_PROVIDER_URL", service.URL)
-	t.Setenv("PLATFORM_PROVIDER_TOKEN", "platpro-secret")
+	t.Setenv("PLATFORM_PROVIDER_TOKEN", "service-secret")
 	srv := newTestingServer()
 	srv.Client = kratos.Client()
-	srv.registerPlatProRoutes()
+	srv.registerLearningPlatformsRoutes()
 
 	north := createTestFacility(t, srv, "North")
 	as := func(u *models.User) *Claims {
@@ -95,8 +99,18 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	systemAdmin := as(createTestUser(t, srv, "ppsysadmin", models.SystemAdmin, north))
 	noFeature := *student
 	noFeature.FeatureAccess = []models.FeatureAccess{}
+	// With the Learning Platforms screen on, only its grant lets an admin in:
+	// View reads, Add enrolls, Delete ends access.
+	enforced := func(grants map[permissions.Screen]permissions.Grant) *Claims {
+		c := *facilityAdmin
+		c.Permissions, c.EnforcedScreens = grants, []permissions.Screen{permissions.LearningPlatforms}
+		return &c
+	}
+	noGrant := enforced(map[permissions.Screen]permissions.Grant{})
+	readOnly := enforced(map[permissions.Screen]permissions.Grant{permissions.LearningPlatforms: {}})
+	enroller := enforced(map[permissions.Screen]permissions.Grant{permissions.LearningPlatforms: {Add: true}})
 	call := func(method, path string, claims *Claims, csrf bool) *http.Request {
-		r := httptest.NewRequest(method, platProPrefix+path, strings.NewReader("{}"))
+		r := httptest.NewRequest(method, platformprovider.Prefix+path, strings.NewReader("{}"))
 		if claims != nil {
 			body, err := json.Marshal(claims)
 			require.NoError(t, err)
@@ -123,6 +137,14 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 		{"resident on Platform Setup", call("GET", "platforms", student, true), http.StatusUnauthorized, nil},
 		{"facility admin on Resident Enrollment", call("POST", "providers/1/enroll", facilityAdmin, true), http.StatusOK, facilityAdmin},
 		{"facility admin dismisses a failed operation", call("POST", "providers/1/operations/7/dismiss", facilityAdmin, true), http.StatusOK, facilityAdmin},
+		{"no Learning Platforms grant reads Resident Enrollment", call("GET", "institution", noGrant, true), http.StatusForbidden, nil},
+		{"Read Only admin reads Resident Enrollment", call("GET", "institution", readOnly, true), http.StatusOK, readOnly},
+		{"Read Only admin builds the review", call("POST", "providers/1/access/review", readOnly, true), http.StatusOK, readOnly},
+		{"Read Only admin enrolls", call("POST", "providers/1/enroll", readOnly, true), http.StatusForbidden, nil},
+		{"Read Only admin ends access", call("POST", "providers/1/residents/9/end-access", readOnly, true), http.StatusForbidden, nil},
+		{"admin with Add enrolls", call("POST", "providers/1/enroll", enroller, true), http.StatusOK, enroller},
+		{"admin with Add ends access", call("POST", "providers/1/residents/9/end-access", enroller, true), http.StatusForbidden, nil},
+		{"admin with Add approves a course", call("PATCH", "providers/1/courses/5/approval", enroller, true), http.StatusForbidden, nil},
 		{"facility admin on Platform Setup", call("PUT", "subscriptions", facilityAdmin, true), http.StatusUnauthorized, nil},
 		{"facility admin maps a school", call("PUT", "providers/2/facility-org-units", facilityAdmin, true), http.StatusUnauthorized, nil},
 		{"facility admin on a route core doesn't list", call("GET", "something-new", facilityAdmin, true), http.StatusUnauthorized, nil},
@@ -146,5 +168,26 @@ func TestPlatProRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 			assert.Equal(t, tt.caller.UserID, claims.UserID)
 			assert.Equal(t, string(tt.caller.Role), string(claims.Role))
 		})
+	}
+}
+
+func TestLearningPlatformsRoutesFollowTheContractsTable(t *testing.T) {
+	routes := learningPlatformsRoutes(http.NotFoundHandler())
+
+	require.Len(t, routes, len(platformprovider.Routes))
+	want := map[platformprovider.Access]module.AccessLevel{
+		platformprovider.SystemAdmin: module.SystemAdmin,
+		platformprovider.Admin:       module.Admin,
+		platformprovider.AnyUser:     module.AnyUser,
+	}
+	for i, r := range platformprovider.Routes {
+		got := routes[i]
+		assert.Equal(t, r.Pattern, got.Pattern)
+		access, ok := want[r.Access]
+		require.True(t, ok, "%s: unhandled access %q", r.Pattern, r.Access)
+		assert.Equal(t, access, got.Access, r.Pattern)
+		assert.Equal(t, []features.Access{features.ProviderPlatforms}, got.Features, r.Pattern)
+		assert.Equal(t, r.Screen, got.Screen, r.Pattern)
+		assert.Equal(t, r.Action, got.Action, r.Pattern)
 	}
 }
