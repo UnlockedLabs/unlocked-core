@@ -13,7 +13,7 @@ import {
     SelectValue
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { canSwitchFacility, useAuth } from '@/auth/useAuth';
+import { canSwitchFacility, hasPermission, useAuth } from '@/auth/useAuth';
 import {
     useCourseAccess,
     usePlatformCourses
@@ -124,6 +124,11 @@ export default function LMSConnectorCourses({
     wording?: CatalogWording;
 }) {
     const { user } = useAuth();
+    // Approving, activating, linking and the operations' buttons need Edit;
+    // without it they're hidden, and core refuses them anyway.
+    const canEdit =
+        !!user &&
+        hasPermission(user, { screen: 'learning_platforms', action: 'edit' });
     const [facility, setFacility] = useState(
         facilityId ?? user?.facility_id ?? 0
     );
@@ -447,7 +452,9 @@ export default function LMSConnectorCourses({
                                 <tr className="border-b">
                                     <th className="p-2">{wording.column}</th>
                                     <th className="p-2">Facility approval</th>
-                                    <th className="p-2">Actions</th>
+                                    {canEdit && (
+                                        <th className="p-2">Actions</th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -465,50 +472,52 @@ export default function LMSConnectorCourses({
                                                     ? 'Withdrawn'
                                                     : 'Not reviewed'}
                                         </td>
-                                        <td className="p-2">
-                                            <div className="flex gap-2">
-                                                <Button
-                                                    size="sm"
-                                                    variant="brand"
-                                                    disabled={
-                                                        busy ||
-                                                        !facility ||
-                                                        !state ||
-                                                        decisionFor(
-                                                            course.id
-                                                        ) === 'approved'
-                                                    }
-                                                    onClick={() =>
-                                                        void decide(
-                                                            course,
-                                                            'approved'
-                                                        )
-                                                    }
-                                                >
-                                                    Approve
-                                                </Button>
-                                                <Button
-                                                    size="sm"
-                                                    variant="warning"
-                                                    disabled={
-                                                        busy ||
-                                                        !facility ||
-                                                        !state ||
-                                                        decisionFor(
-                                                            course.id
-                                                        ) === 'withdrawn'
-                                                    }
-                                                    onClick={() =>
-                                                        void decide(
-                                                            course,
-                                                            'withdrawn'
-                                                        )
-                                                    }
-                                                >
-                                                    Withdraw
-                                                </Button>
-                                            </div>
-                                        </td>
+                                        {canEdit && (
+                                            <td className="p-2">
+                                                <div className="flex gap-2">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="brand"
+                                                        disabled={
+                                                            busy ||
+                                                            !facility ||
+                                                            !state ||
+                                                            decisionFor(
+                                                                course.id
+                                                            ) === 'approved'
+                                                        }
+                                                        onClick={() =>
+                                                            void decide(
+                                                                course,
+                                                                'approved'
+                                                            )
+                                                        }
+                                                    >
+                                                        Approve
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="warning"
+                                                        disabled={
+                                                            busy ||
+                                                            !facility ||
+                                                            !state ||
+                                                            decisionFor(
+                                                                course.id
+                                                            ) === 'withdrawn'
+                                                        }
+                                                        onClick={() =>
+                                                            void decide(
+                                                                course,
+                                                                'withdrawn'
+                                                            )
+                                                        }
+                                                    >
+                                                        Withdraw
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -577,6 +586,7 @@ export default function LMSConnectorCourses({
                                     review={review}
                                     facility={facility}
                                     busy={busy}
+                                    canEdit={canEdit}
                                     chosen={chosen}
                                     choose={(account, user) =>
                                         setChosen({
@@ -594,7 +604,7 @@ export default function LMSConnectorCourses({
                                         : 'Link resident accounts before activating course restrictions.'}
                                 </p>
                             )}
-                            {!state.enabled && (
+                            {!state.enabled && canEdit && (
                                 <Button
                                     variant="brand"
                                     disabled={busy || review.unresolved > 0}
@@ -635,7 +645,7 @@ export default function LMSConnectorCourses({
                                 </strong>
                             </p>
                             <p>{o.message || 'Waiting for LMS verification'}</p>
-                            {o.status === 'failed' && (
+                            {canEdit && o.status === 'failed' && (
                                 <Button
                                     size="sm"
                                     variant="brand"
@@ -647,7 +657,8 @@ export default function LMSConnectorCourses({
                                     Retry
                                 </Button>
                             )}
-                            {o.status === 'failed' &&
+                            {canEdit &&
+                                o.status === 'failed' &&
                                 o.user_id !== 0 &&
                                 o.action !== 'move_role' && (
                                     <Button
@@ -705,7 +716,8 @@ export default function LMSConnectorCourses({
                                         </p>
                                     )}
                             </div>
-                            {a.desired === 'inactive' &&
+                            {canEdit &&
+                                a.desired === 'inactive' &&
                                 a.observed === 'inactive' && (
                                     <Button
                                         size="sm"
@@ -756,6 +768,7 @@ function UnmatchedAccounts({
     review,
     facility,
     busy,
+    canEdit,
     chosen,
     choose,
     change
@@ -763,6 +776,7 @@ function UnmatchedAccounts({
     review: Review;
     facility: number;
     busy: boolean;
+    canEdit: boolean;
     chosen: Record<string, string>;
     choose: (account: string, user: string) => void;
     change: (
@@ -813,16 +827,18 @@ function UnmatchedAccounts({
                         {a.not_resident ? (
                             <div className="flex items-center gap-2">
                                 <span>Marked as not a resident.</span>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy}
-                                    onClick={() => change(a, 'unmark')}
-                                >
-                                    Undo
-                                </Button>
+                                {canEdit && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() => change(a, 'unmark')}
+                                    >
+                                        Undo
+                                    </Button>
+                                )}
                             </div>
-                        ) : (
+                        ) : canEdit ? (
                             <div className="flex flex-wrap items-center gap-2">
                                 {review.can_link && options.length > 0 && (
                                     <>
@@ -871,7 +887,7 @@ function UnmatchedAccounts({
                                     </Button>
                                 )}
                             </div>
-                        )}
+                        ) : null}
                     </div>
                 );
             })}
