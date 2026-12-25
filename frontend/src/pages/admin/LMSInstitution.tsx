@@ -485,6 +485,9 @@ export default function LMSInstitution() {
                 </section>
             )}
             <div role="status">
+                {institution.isLoading && (
+                    <p>Loading this facility&apos;s platforms…</p>
+                )}
                 {institution.error && (
                     <p className="flex flex-wrap items-center gap-2 text-destructive">
                         Unable to load this facility&apos;s platforms.
