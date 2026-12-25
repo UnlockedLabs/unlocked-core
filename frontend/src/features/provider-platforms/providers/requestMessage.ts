@@ -10,3 +10,15 @@ export function requestMessage(
     if (r.message) return r.message;
     return fallback;
 }
+
+// enrollFailureTitle titles a failed enroll. With no answer (status 0) the
+// enrollment may have been made, so it doesn't say it wasn't.
+export function enrollFailureTitle(
+    status: number | undefined,
+    who: string,
+    what: string
+) {
+    return status
+        ? `${who} was not enrolled in ${what}.`
+        : `${who}'s enrollment in ${what} wasn't confirmed.`;
+}

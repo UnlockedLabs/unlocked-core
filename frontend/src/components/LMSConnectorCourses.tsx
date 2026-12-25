@@ -3,6 +3,14 @@ import { toast } from 'sonner';
 import API from '@/api/api';
 import { useFacilities } from '@/features/provider-platforms/providers/facilities';
 import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import {
+    linkOptions,
+    residentLabel,
+    sharedAccountAdvice,
+    unmatchedNotice,
+    type LinkResident,
+    type UnmatchedAccount
+} from '@/features/provider-platforms/unmatchedAccounts';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { Button } from '@/components/ui/button';
 import {
@@ -79,16 +87,7 @@ interface Review {
     // a resident's first sign-in; link_residents are the facility's
     // residents with no account on the platform.
     can_link: boolean;
-    link_residents: { id: number; name: string; username: string }[];
-}
-// A platform student account with no single resident link: none, or several
-// (residents). One marked not_resident no longer blocks anything.
-interface UnmatchedAccount {
-    id: string;
-    name?: string;
-    courses: string[];
-    residents: { id: number; name?: string; facility_id: number }[];
-    not_resident: boolean;
+    link_residents: LinkResident[];
 }
 
 // An action waiting for the admin to confirm it.
@@ -612,11 +611,10 @@ export default function LMSConnectorCourses({
                             )}
                             {review.unresolved > 0 && (
                                 <p className="font-medium">
-                                    {state.enabled
-                                        ? 'Unmatched accounts hold back withdrawing their courses.'
-                                        : review.can_link
-                                          ? 'Link resident accounts before activating course restrictions.'
-                                          : 'Mark the accounts that aren’t a resident’s, and have each resident sign in to the platform once, before activating course restrictions.'}
+                                    {unmatchedNotice(
+                                        state.enabled,
+                                        review.can_link
+                                    )}
                                 </p>
                             )}
                             {!state.enabled && canEdit && (
@@ -811,18 +809,7 @@ function UnmatchedAccounts({
                     ' This platform links a resident’s account when they first sign in to it, so accounts can’t be linked here.'}
             </p>
             {review.accounts.map((a) => {
-                // A shared account is linked to one of its own residents.
-                const options = a.residents.length
-                    ? a.residents
-                          .filter((r) => r.facility_id === facility)
-                          .map((r) => ({
-                              id: r.id,
-                              label: r.name ?? `Resident ${r.id}`
-                          }))
-                    : review.link_residents.map((r) => ({
-                          id: r.id,
-                          label: `${r.name} (${r.username})`
-                      }));
+                const options = linkOptions(a, facility, review.link_residents);
                 return (
                     <div key={a.id} className="rounded-md border p-3 space-y-2">
                         <p>
@@ -835,18 +822,9 @@ function UnmatchedAccounts({
                             <p>
                                 Linked to more than one resident:{' '}
                                 {a.residents
-                                    .map(
-                                        (r) =>
-                                            r.name ??
-                                            (r.facility_id === facility
-                                                ? `Resident ${r.id}`
-                                                : 'a resident at another facility')
-                                    )
+                                    .map((r) => residentLabel(r, facility))
                                     .join(', ')}
-                                .{' '}
-                                {options.length
-                                    ? 'Choose the one it belongs to.'
-                                    : 'None of them are at this facility, so it’s linked from one of theirs.'}
+                                . {sharedAccountAdvice(options.length > 0)}
                             </p>
                         )}
                         {a.not_resident ? (

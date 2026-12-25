@@ -22,7 +22,10 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import LMSConnectorCourses from '@/components/LMSConnectorCourses';
 import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
 import { profileFor } from '@/features/provider-platforms/providers';
-import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import {
+    enrollFailureTitle,
+    requestMessage
+} from '@/features/provider-platforms/providers/requestMessage';
 import {
     useCourseAccess,
     usePlatformCourses
@@ -157,19 +160,12 @@ export default function LMSInstitution() {
                 // an existing one.
                 setCourse('');
             } else
-                // With no answer the enrollment may have been made, so the
-                // title doesn't say it wasn't.
-                toast.error(
-                    r.status
-                        ? `${who} was not enrolled in ${what}.`
-                        : `${who}'s enrollment in ${what} wasn't confirmed.`,
-                    {
-                        description: requestMessage(
-                            r,
-                            'Enrollment was not confirmed. Review the request status before retrying.'
-                        )
-                    }
-                );
+                toast.error(enrollFailureTitle(r.status, who, what), {
+                    description: requestMessage(
+                        r,
+                        'Enrollment was not confirmed. Review the request status before retrying.'
+                    )
+                });
             await institution.mutate();
             setAccessChanged((n) => n + 1);
         } finally {
