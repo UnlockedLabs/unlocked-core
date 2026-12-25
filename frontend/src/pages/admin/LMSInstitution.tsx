@@ -3,7 +3,12 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { useFacilities } from '@/features/provider-platforms/providers/facilities';
-import { useAuth, canSwitchFacility, hasPermission } from '@/auth/useAuth';
+import {
+    useAuth,
+    canSwitchFacility,
+    hasPermission,
+    ownInstitutionId
+} from '@/auth/useAuth';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -73,7 +78,11 @@ export default function LMSInstitution() {
     const canEndAccess = can('delete');
     const facilitiesRead = useFacilities(canChooseFacility);
     const { facilities } = facilitiesRead;
-    const [facility, setFacility] = useState(user?.facility_id ?? 0),
+    // An admin at a Central Office location has no institution of their
+    // own, and chooses one.
+    const [facility, setFacility] = useState(
+            (user && ownInstitutionId(user)) ?? 0
+        ),
         [provider, setProvider] = useState(0),
         [resident, setResident] = useState(0),
         [chosenCourse, setCourse] = useState(''),

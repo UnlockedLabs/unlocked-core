@@ -13,7 +13,12 @@ import {
     SelectValue
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { canSwitchFacility, hasPermission, useAuth } from '@/auth/useAuth';
+import {
+    canSwitchFacility,
+    hasPermission,
+    ownInstitutionId,
+    useAuth
+} from '@/auth/useAuth';
 import {
     useCourseAccess,
     usePlatformCourses
@@ -130,7 +135,7 @@ export default function LMSConnectorCourses({
         !!user &&
         hasPermission(user, { screen: 'learning_platforms', action: 'edit' });
     const [facility, setFacility] = useState(
-        facilityId ?? user?.facility_id ?? 0
+        facilityId ?? (user && ownInstitutionId(user)) ?? 0
     );
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState<Confirmation>();
