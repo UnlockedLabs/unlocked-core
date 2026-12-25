@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import useSWR from 'swr';
+import useSWR, { mutate as reload } from 'swr';
 import {
     ProviderPlatform,
     ProviderPlatformState,
@@ -40,6 +40,7 @@ import {
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
 import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
+import { canvasSignInKey } from '@/features/provider-platforms/providers/canvasSignIn';
 
 const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ENABLED]:
@@ -376,6 +377,8 @@ function EditProviderModal({
                     : 'Learning platform updated.'
             );
             refreshPlatformCheck(provider.id);
+            // The service deleted the sign-in settings the cards show.
+            if (clearSignIn) void reload(canvasSignInKey(provider.id));
             onOpenChange(false);
             onSuccess();
         } else {
