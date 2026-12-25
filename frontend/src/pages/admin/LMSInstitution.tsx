@@ -157,12 +157,19 @@ export default function LMSInstitution() {
                 // an existing one.
                 setCourse('');
             } else
-                toast.error(`${who} was not enrolled in ${what}.`, {
-                    description: requestMessage(
-                        r,
-                        'Enrollment was not confirmed. Review the request status before retrying.'
-                    )
-                });
+                // With no answer the enrollment may have been made, so the
+                // title doesn't say it wasn't.
+                toast.error(
+                    r.status
+                        ? `${who} was not enrolled in ${what}.`
+                        : `${who}'s enrollment in ${what} wasn't confirmed.`,
+                    {
+                        description: requestMessage(
+                            r,
+                            'Enrollment was not confirmed. Review the request status before retrying.'
+                        )
+                    }
+                );
             await institution.mutate();
             setAccessChanged((n) => n + 1);
         } finally {

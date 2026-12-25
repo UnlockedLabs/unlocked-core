@@ -115,8 +115,10 @@ class API {
                     url.startsWith('platform-provider/') &&
                     data?.message
                 ) {
-                    // The Learning Platforms service says why it refused,
-                    // such as "Administrator access required".
+                    // Shown word for word: the Learning Platforms service's
+                    // reasons, such as "Administrator access required", and
+                    // core's own refusals on these routes, such as "CSRF
+                    // token missing" or "account deactivated".
                     message = data.message;
                 } else if (resp.status === 401 || resp.status === 403) {
                     message = 'Unauthorized';
