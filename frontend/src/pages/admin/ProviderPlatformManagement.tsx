@@ -378,14 +378,10 @@ function AddProviderModal({
                     >
                         Platform type
                     </label>
-                    <select
-                        id="add-platform-type"
+                    <Select
                         value={type}
-                        onChange={(e) => {
-                            const next = e.target.value as
-                                | ProviderPlatformType
-                                | '';
-                            setType(next);
+                        onValueChange={(v) => {
+                            setType(v as ProviderPlatformType);
                             clearAccounts();
                             // Another type's address and credentials never
                             // carry over; only the name is kept.
@@ -394,16 +390,21 @@ function AddProviderModal({
                             setKolibriUser('');
                             setKolibriPassword('');
                         }}
-                        required
-                        className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
                     >
-                        <option value="">Choose a platform type…</option>
-                        {addableTypes.map((t) => (
-                            <option key={t} value={t}>
-                                {platformTypeLabel(t)}
-                            </option>
-                        ))}
-                    </select>
+                        <SelectTrigger
+                            id="add-platform-type"
+                            className="mt-1 w-full"
+                        >
+                            <SelectValue placeholder="Choose a platform type…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {addableTypes.map((t) => (
+                                <SelectItem key={t} value={t}>
+                                    {platformTypeLabel(t)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 {type && (
                     <>
@@ -572,7 +573,9 @@ function AddProviderModal({
                         type="submit"
                         variant="brand"
                         disabled={
-                            submitting || (accounts !== null && !accountId)
+                            submitting ||
+                            !type ||
+                            (accounts !== null && !accountId)
                         }
                     >
                         {submitLabel}
