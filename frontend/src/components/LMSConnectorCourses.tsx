@@ -820,7 +820,13 @@ function UnmatchedAccounts({
                             <p>
                                 Linked to more than one resident:{' '}
                                 {a.residents
-                                    .map((r) => r.name ?? `Resident ${r.id}`)
+                                    .map(
+                                        (r) =>
+                                            r.name ??
+                                            (r.facility_id === facility
+                                                ? `Resident ${r.id}`
+                                                : 'a resident at another facility')
+                                    )
                                     .join(', ')}
                                 . Choose the one it belongs to.
                             </p>
