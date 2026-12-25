@@ -6,13 +6,14 @@ export interface FacilityChoice {
     name: string;
 }
 
-// The facilities for the Learning Platforms facility pickers, when wanted.
-// Core answers every facility on one page.
+// The institutions for the Learning Platforms facility pickers, when
+// wanted. Core answers 20 a page unless asked for more, so this asks for
+// all of them on one page, as Facility Management does.
 export function useFacilities(wanted = true) {
     const { data, error, isLoading, mutate } = useSWR<
         ServerResponseMany<FacilityChoice>,
         Error
-    >(wanted ? '/api/facilities' : null);
+    >(wanted ? '/api/facilities?per_page=1000' : null);
     return {
         facilities: data?.data ?? [],
         error,
