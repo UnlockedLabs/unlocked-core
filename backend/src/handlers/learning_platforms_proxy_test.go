@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -15,6 +17,7 @@ import (
 	"github.com/UnlockedLabs/unlocked-contracts/identity"
 	"github.com/UnlockedLabs/unlocked-contracts/permissions"
 	"github.com/UnlockedLabs/unlocked-contracts/platformprovider"
+	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,6 +69,24 @@ func TestLearningPlatformsProxyServiceDown(t *testing.T) {
 	proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/platform-provider/status", nil))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
 	assert.NotContains(t, w.Body.String(), "service-secret")
+}
+
+// TestLearningPlatformsProxyBrowserGaveUp checks a request the browser
+// canceled isn't logged as the service being unreachable.
+func TestLearningPlatformsProxyBrowserGaveUp(t *testing.T) {
+	service := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(service.Close)
+	proxy, err := newLearningPlatformsProxy(service.URL, "service-secret")
+	require.NoError(t, err)
+	var logged bytes.Buffer
+	before := log.StandardLogger().Out
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(before) })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/platform-provider/status", nil).WithContext(ctx)
+	proxy.ServeHTTP(httptest.NewRecorder(), req)
+	assert.NotContains(t, logged.String(), "unreachable")
 }
 
 // TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding sends requests through

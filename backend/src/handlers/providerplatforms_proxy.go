@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -80,6 +82,12 @@ func newServiceProxy(name, target, token string) (http.Handler, error) {
 			}
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			// The browser gave up, so there's no one to answer and nothing
+			// wrong with the service.
+			if errors.Is(err, context.Canceled) {
+				log.Debugf("%s request canceled by the browser: %s %s", name, r.Method, r.URL.Path)
+				return
+			}
 			log.Errorf("%s service unreachable for %s %s: %v", name, r.Method, r.URL.Path, err)
 			http.Error(w, strings.ToLower(name)+" service unavailable", http.StatusBadGateway)
 		},
