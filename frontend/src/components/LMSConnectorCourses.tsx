@@ -659,8 +659,7 @@ export default function LMSConnectorCourses({
                             )}
                             {canEdit &&
                                 o.status === 'failed' &&
-                                o.user_id !== 0 &&
-                                o.action !== 'move_role' && (
+                                o.user_id !== 0 && (
                                     <Button
                                         size="sm"
                                         variant="outline"
@@ -672,7 +671,9 @@ export default function LMSConnectorCourses({
                                                 {
                                                     title: 'Dismiss operation',
                                                     description:
-                                                        'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
+                                                        o.action === 'move_role'
+                                                            ? "Dismiss this failed move? The resident's access to this course ends and their enrollment in it is closed. They can open their other courses once it's closed."
+                                                            : 'Dismiss this failed operation? UnlockEd stops trying it and leaves the platform as it is, so check the platform if this still needs changing.',
                                                     confirmLabel: 'Dismiss'
                                                 },
                                                 'Operation dismissed.'
