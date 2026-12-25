@@ -119,6 +119,7 @@ export default function LMSConnectorCourses({
     providerId,
     facilityId,
     refreshSignal = 0,
+    onLinked,
     wording = courseWording
 }: {
     providerId: number;
@@ -126,6 +127,9 @@ export default function LMSConnectorCourses({
     // Changes when the page enrolls a resident or ends access, so the
     // residents' course access shown here is read again.
     refreshSignal?: number;
+    // Called once an account is linked, which removes its residents'
+    // course assignments, for the page to read its residents again.
+    onLinked?: () => void;
     wording?: CatalogWording;
 }) {
     const { user } = useAuth();
@@ -338,6 +342,10 @@ export default function LMSConnectorCourses({
                     requestMessage(response, 'Could not save the account.')
                 );
                 return;
+            }
+            if (change === 'link') {
+                void access.mutate();
+                onLinked?.();
             }
             toast.success(
                 change === 'link'

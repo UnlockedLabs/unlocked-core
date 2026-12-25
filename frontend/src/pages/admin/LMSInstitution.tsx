@@ -569,6 +569,7 @@ export default function LMSInstitution() {
                                 providerId={provider}
                                 facilityId={facility}
                                 refreshSignal={accessChanged}
+                                onLinked={() => void institution.mutate()}
                                 wording={
                                     platform
                                         ? profileFor(platform.type)
