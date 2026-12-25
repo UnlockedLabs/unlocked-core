@@ -614,7 +614,9 @@ export default function LMSConnectorCourses({
                                 <p className="font-medium">
                                     {state.enabled
                                         ? 'Unmatched accounts hold back withdrawing their courses.'
-                                        : 'Link resident accounts before activating course restrictions.'}
+                                        : review.can_link
+                                          ? 'Link resident accounts before activating course restrictions.'
+                                          : 'Mark the accounts that aren’t a resident’s, and have each resident sign in to the platform once, before activating course restrictions.'}
                                 </p>
                             )}
                             {!state.enabled && canEdit && (
@@ -841,7 +843,10 @@ function UnmatchedAccounts({
                                                 : 'a resident at another facility')
                                     )
                                     .join(', ')}
-                                . Choose the one it belongs to.
+                                .{' '}
+                                {options.length
+                                    ? 'Choose the one it belongs to.'
+                                    : 'None of them are at this facility, so it’s linked from one of theirs.'}
                             </p>
                         )}
                         {a.not_resident ? (
