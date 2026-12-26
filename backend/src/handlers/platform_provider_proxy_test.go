@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLearningPlatformsProxyForwardsWithServiceCredentials(t *testing.T) {
+func TestPlatformProviderProxyForwardsWithServiceCredentials(t *testing.T) {
 	var got *http.Request
 	var gotBody string
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +33,7 @@ func TestLearningPlatformsProxyForwardsWithServiceCredentials(t *testing.T) {
 		_, _ = w.Write([]byte("service body"))
 	}))
 	t.Cleanup(service.Close)
-	proxy, err := newLearningPlatformsProxy(service.URL, "service-secret")
+	proxy, err := newPlatformProviderProxy(service.URL, "service-secret")
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodPut, "/api/platform-provider/subscriptions?provider_id=4", strings.NewReader("payload"))
@@ -59,11 +59,11 @@ func TestLearningPlatformsProxyForwardsWithServiceCredentials(t *testing.T) {
 	assert.Equal(t, "facility_admin", string(claims.Role))
 }
 
-func TestLearningPlatformsProxyServiceDown(t *testing.T) {
+func TestPlatformProviderProxyServiceDown(t *testing.T) {
 	service := httptest.NewServer(http.NotFoundHandler())
 	url := service.URL
 	service.Close()
-	proxy, err := newLearningPlatformsProxy(url, "service-secret")
+	proxy, err := newPlatformProviderProxy(url, "service-secret")
 	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/platform-provider/status", nil))
@@ -71,12 +71,12 @@ func TestLearningPlatformsProxyServiceDown(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), "service-secret")
 }
 
-// TestLearningPlatformsProxyBrowserGaveUp checks a request the browser
+// TestPlatformProviderProxyBrowserGaveUp checks a request the browser
 // canceled isn't logged as the service being unreachable.
-func TestLearningPlatformsProxyBrowserGaveUp(t *testing.T) {
+func TestPlatformProviderProxyBrowserGaveUp(t *testing.T) {
 	service := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(service.Close)
-	proxy, err := newLearningPlatformsProxy(service.URL, "service-secret")
+	proxy, err := newPlatformProviderProxy(service.URL, "service-secret")
 	require.NoError(t, err)
 	var logged bytes.Buffer
 	before := log.StandardLogger().Out
@@ -89,10 +89,10 @@ func TestLearningPlatformsProxyBrowserGaveUp(t *testing.T) {
 	assert.NotContains(t, logged.String(), "unreachable")
 }
 
-// TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding sends requests through
+// TestPlatformProviderRoutesCheckTheCallerBeforeForwarding sends requests through
 // core's router, so the session, CSRF, role, screen and Learning Platforms
 // feature checks run before anything reaches the service.
-func TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
+func TestPlatformProviderRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	var forwarded []*http.Request
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forwarded = append(forwarded, r)
@@ -108,7 +108,7 @@ func TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	t.Setenv("PLATFORM_PROVIDER_TOKEN", "service-secret")
 	srv := newTestingServer()
 	srv.Client = kratos.Client()
-	srv.registerLearningPlatformsRoutes()
+	srv.registerPlatformProviderRoutes()
 
 	north := createTestFacility(t, srv, "North")
 	as := func(u *models.User) *Claims {
@@ -192,8 +192,8 @@ func TestLearningPlatformsRoutesCheckTheCallerBeforeForwarding(t *testing.T) {
 	}
 }
 
-func TestLearningPlatformsRoutesFollowTheContractsTable(t *testing.T) {
-	routes := learningPlatformsRoutes(http.NotFoundHandler())
+func TestPlatformProviderRoutesFollowTheContractsTable(t *testing.T) {
+	routes := platformProviderRoutes(http.NotFoundHandler())
 
 	require.Len(t, routes, len(platformprovider.Routes))
 	want := map[platformprovider.Access]module.AccessLevel{
