@@ -6,7 +6,7 @@ import type { ServerResponseOne } from '@/types';
 import { Button } from '@/components/ui/button';
 import SetupCard from './SetupCard';
 import { requestMessage } from './requestMessage';
-import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
+import { refreshPlatformCheck } from '@/features/platform-provider/providers/platformCheck';
 
 interface Metadata {
     entity_id: string;

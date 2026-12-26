@@ -5,8 +5,8 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import type { ServerResponseMany } from '@/types';
-import { useFacilities } from '@/features/provider-platforms/providers/facilities';
-import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import { useFacilities } from '@/features/platform-provider/providers/facilities';
+import { requestMessage } from '@/features/platform-provider/providers/requestMessage';
 import {
     Select,
     SelectContent,
@@ -14,9 +14,9 @@ import {
     SelectTrigger,
     SelectValue
 } from '@/components/ui/select';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 import { Button } from '@/components/ui/button';
-import { checkStatusLabel } from '@/features/provider-platforms/providers/labels';
+import { checkStatusLabel } from '@/features/platform-provider/providers/labels';
 
 type LicensePolicy = 'unverified' | 'non_reusable' | 'term_reusable';
 interface Choice {
@@ -105,7 +105,7 @@ const calendarDate = (v: string) => v || null;
 const input =
     'w-full min-w-0 max-w-full rounded-md border border-border bg-background p-2';
 
-export default function LMSAllocations({
+export default function PlatformProviderAllocations({
     diagnosticsTarget,
     providerId,
     providerName,
@@ -582,7 +582,7 @@ export default function LMSAllocations({
                             </summary>
                             <p className="text-sm text-muted-foreground mt-2">
                                 Manual records from the vendor agreement. These
-                                fields are not imported from the LMS.
+                                fields are not imported from the platform.
                             </p>
                             <div className="grid min-w-0 gap-3 sm:grid-cols-2 mt-3">
                                 {textFields

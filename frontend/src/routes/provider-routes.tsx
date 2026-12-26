@@ -2,8 +2,8 @@ import { declareAuthenticatedRoutes } from '@/auth/declareAuthenticatedRoutes';
 import { AdminRoles } from '@/auth/useAuth';
 import { FeatureAccess, RoutePermission, UserRole } from '@/types';
 import Error from '@/pages/Error';
-import { withLearningPlatformsGate } from '@/components/withLearningPlatformsGate';
-import LearningPlatformsLanding from '@/pages/LearningPlatformsLanding';
+import { withPlatformProviderGate } from '@/components/withPlatformProviderGate';
+import PlatformProviderLanding from '@/pages/PlatformProviderLanding';
 
 // Every admin Learning Platforms page needs View on its screen.
 const platformsView = {
@@ -17,11 +17,11 @@ export const ProviderPlatformRoutes = {
             [
                 {
                     path: 'learning-platforms',
-                    element: <LearningPlatformsLanding />
+                    element: <PlatformProviderLanding />
                 },
                 {
                     path: 'learning-platforms/:id',
-                    element: <LearningPlatformsLanding />
+                    element: <PlatformProviderLanding />
                 }
             ],
             undefined,
@@ -32,8 +32,8 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/setup',
                     lazy: () =>
-                        import('@/features/provider-platforms').then((m) => ({
-                            Component: withLearningPlatformsGate(
+                        import('@/features/platform-provider').then((m) => ({
+                            Component: withPlatformProviderGate(
                                 'Platform Setup',
                                 m.ProviderPlatformManagement
                             )
@@ -47,8 +47,8 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/setup/:id',
                     lazy: () =>
-                        import('@/features/provider-platforms').then((m) => ({
-                            Component: withLearningPlatformsGate(
+                        import('@/features/platform-provider').then((m) => ({
+                            Component: withPlatformProviderGate(
                                 'Platform Setup',
                                 m.ProviderPlatformDetail
                             )
@@ -68,10 +68,10 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/enrollment',
                     lazy: () =>
-                        import('@/features/provider-platforms').then((m) => ({
-                            Component: withLearningPlatformsGate(
+                        import('@/features/platform-provider').then((m) => ({
+                            Component: withPlatformProviderGate(
                                 'Resident Enrollment',
-                                m.LMSInstitution
+                                m.PlatformProviderInstitution
                             )
                         })),
                     errorElement: <Error />,
@@ -89,11 +89,11 @@ export const ProviderPlatformRoutes = {
                 {
                     path: 'learning-platforms/my-learning',
                     lazy: () =>
-                        import('@/features/provider-platforms/resident').then(
+                        import('@/features/platform-provider/resident').then(
                             (m) => ({
-                                Component: withLearningPlatformsGate(
+                                Component: withPlatformProviderGate(
                                     'Learning Platforms',
-                                    m.LMSResident
+                                    m.PlatformProviderResident
                                 )
                             })
                         ),

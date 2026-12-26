@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth, isAdministrator, isSysAdmin } from '@/auth/useAuth';
 
 // /learning-platforms sends each user to their own Learning Platforms page.
-export default function LearningPlatformsLanding() {
+export default function PlatformProviderLanding() {
     const { user } = useAuth();
     return (
         <Navigate

@@ -1,4 +1,4 @@
-import LMSConnectionTest from '@/components/LMSConnectionTest';
+import PlatformProviderConnectionTest from '@/components/PlatformProviderConnectionTest';
 import { AboutPlatform } from './SetupCard';
 import { platformTypeLabel } from './labels';
 import type { PlatformSetupProps } from './types';
@@ -14,7 +14,7 @@ export default function BasicSetupSection({
                 name={platformTypeLabel(provider.type)}
                 about={profile.about}
             />
-            <LMSConnectionTest
+            <PlatformProviderConnectionTest
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}

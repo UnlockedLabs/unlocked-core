@@ -2,8 +2,8 @@ import { useState } from 'react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
-import { useFacilities } from '@/features/provider-platforms/providers/facilities';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { useFacilities } from '@/features/platform-provider/providers/facilities';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -12,7 +12,7 @@ import {
     SelectTrigger,
     SelectValue
 } from '@/components/ui/select';
-import LMSConnectionTest from '@/components/LMSConnectionTest';
+import PlatformProviderConnectionTest from '@/components/PlatformProviderConnectionTest';
 import { refreshPlatformCheck } from './platformCheck';
 import { requestMessage } from './requestMessage';
 import { ProviderPlatformState } from '@/types';
@@ -261,7 +261,7 @@ export default function EssentialEdSetupSection({
                     )}
                 </div>
             </SetupCard>
-            <LMSConnectionTest
+            <PlatformProviderConnectionTest
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}

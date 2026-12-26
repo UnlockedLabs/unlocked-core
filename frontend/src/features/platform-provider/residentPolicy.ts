@@ -2,8 +2,8 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import type { ServerResponseOne } from '@/types';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
-import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
+import { requestMessage } from '@/features/platform-provider/providers/requestMessage';
 
 // What residents at a facility can use on a platform, and whether the
 // platform was checked to match.

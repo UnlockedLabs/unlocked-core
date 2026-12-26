@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import API from '@/api/api';
 import type { ServerResponseMany } from '@/types';
 import { Button } from '@/components/ui/button';
-import LMSConnectionTest from '@/components/LMSConnectionTest';
+import PlatformProviderConnectionTest from '@/components/PlatformProviderConnectionTest';
 import { refreshPlatformCheck } from './platformCheck';
 import SetupCard from './SetupCard';
 import {
@@ -14,7 +14,7 @@ import {
 } from './canvasSignIn';
 import type { PlatformSetupProps } from './types';
 import { requestMessage } from './requestMessage';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 
 interface LaunchConfig {
     provider_id: number;
@@ -168,7 +168,7 @@ export default function BrowserAddressSetup({
                 </p>
             </SetupCard>
 
-            <LMSConnectionTest
+            <PlatformProviderConnectionTest
                 diagnosticsTarget={diagnosticsTarget}
                 providerId={provider.id}
                 profile={profile}

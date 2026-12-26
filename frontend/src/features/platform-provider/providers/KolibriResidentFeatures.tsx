@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import {
     applyResidentPolicy,
     useResidentPolicy
-} from '@/features/provider-platforms/residentPolicy';
+} from '@/features/platform-provider/residentPolicy';
 
 // Kolibri has no discussions, messaging, rosters, collaborations or
 // conferences, so the policy is always everything off. Applying it locks

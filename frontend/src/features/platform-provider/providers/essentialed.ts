@@ -1,7 +1,7 @@
 import EssentialEdSetupSection from './EssentialEdSetupSection';
 import { essentialEdTokenHelp } from './EssentialEdTokenHelp';
-import type { LMSProviderProfile } from './types';
-export const essentialEdProfile: LMSProviderProfile = {
+import type { PlatformProviderProfile } from './types';
+export const essentialEdProfile: PlatformProviderProfile = {
     addressPlaceholder: 'https://api.essentialed.com/v20181129',
     addressHelp:
         "Essential Education's API address, including its version, as in the example.",

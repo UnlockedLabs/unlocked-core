@@ -13,7 +13,7 @@ import {
     registerCanvasSignIn,
     type CanvasSAMLSettings
 } from './canvasSignIn';
-import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
+import { refreshPlatformCheck } from '@/features/platform-provider/providers/platformCheck';
 
 export default function CanvasSignOn({
     provider,

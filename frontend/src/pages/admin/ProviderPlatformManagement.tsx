@@ -12,9 +12,9 @@ import {
 import { useAuth, hasFeature } from '@/auth/useAuth';
 import { FeatureAccess } from '@/types';
 import API from '@/api/api';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
-import { profileFor } from '@/features/provider-platforms/providers';
-import { platformTypeLabel } from '@/features/provider-platforms/providers/labels';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
+import { profileFor } from '@/features/platform-provider/providers';
+import { platformTypeLabel } from '@/features/platform-provider/providers/labels';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FormModal } from '@/components/shared/FormModal';

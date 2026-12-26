@@ -5,7 +5,7 @@ import { ServerResponseOne } from '@/types';
 
 // Falls back to the status page (e.g. on a fresh deployment) so a page never
 // runs against a Platform Provider service that isn't there.
-export default function LearningPlatformsGate({
+export default function PlatformProviderGate({
     title,
     children
 }: {

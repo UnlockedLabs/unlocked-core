@@ -2,7 +2,7 @@ import { useState } from 'react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
-import { useFacilities } from '@/features/provider-platforms/providers/facilities';
+import { useFacilities } from '@/features/platform-provider/providers/facilities';
 import {
     useAuth,
     canSwitchFacility,
@@ -19,17 +19,17 @@ import {
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { PageHeader } from '@/components/shared/PageHeader';
-import LMSConnectorCourses from '@/components/LMSConnectorCourses';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
-import { profileFor } from '@/features/provider-platforms/providers';
+import PlatformProviderConnectorCourses from '@/components/PlatformProviderConnectorCourses';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
+import { profileFor } from '@/features/platform-provider/providers';
 import {
     enrollFailureTitle,
     requestMessage
-} from '@/features/provider-platforms/providers/requestMessage';
+} from '@/features/platform-provider/providers/requestMessage';
 import {
     useCourseAccess,
     usePlatformCourses
-} from '@/features/provider-platforms/platformCourses';
+} from '@/features/platform-provider/platformCourses';
 import type { ProviderPlatformType, ServerResponseOne } from '@/types';
 interface Platform {
     provider_id: number;
@@ -70,7 +70,7 @@ interface Institution {
     }[];
     enrollments?: { provider_id: number; user_id: number; course_id: string }[];
 }
-export default function LMSInstitution() {
+export default function PlatformProviderInstitution() {
     const { user } = useAuth();
     const canChooseFacility = !!user && canSwitchFacility(user);
     // Actions the admin's groups don't allow are hidden; core refuses them
@@ -154,7 +154,7 @@ export default function LMSInstitution() {
                     description:
                         r.type === 'one' && r.data.message
                             ? r.data.message
-                            : 'Enrollment verified in the LMS.'
+                            : 'Enrollment verified on the platform.'
                 });
                 // Cleared so the form doesn't call the enrollment just made
                 // an existing one.
@@ -184,14 +184,14 @@ export default function LMSInstitution() {
             if (r.success && r.type === 'one')
                 toast.success(
                     r.data.status === 'released'
-                        ? 'LMS access ended; reusable seat returned.'
-                        : 'LMS access ended; the seat remains counted because its license policy does not permit automatic reuse.'
+                        ? 'Platform access ended; reusable seat returned.'
+                        : 'Platform access ended; the seat remains counted because its license policy does not permit automatic reuse.'
                 );
             else
                 toast.error(
                     requestMessage(
                         r,
-                        'LMS suspension was not confirmed. The seat remains held; retry after reviewing the account link.'
+                        'Platform suspension was not confirmed. The seat remains held; retry after reviewing the account link.'
                     )
                 );
             await institution.mutate();
@@ -420,8 +420,9 @@ export default function LMSInstitution() {
                                     )}
                                     <p className="text-sm text-muted-foreground">
                                         Use a resident already registered in
-                                        UnlockEd. Their existing LMS account and
-                                        seat are reused when available.
+                                        UnlockEd. Their existing platform
+                                        account and seat are reused when
+                                        available.
                                     </p>
                                     {resident > 0 &&
                                         data.seats.some(
@@ -570,7 +571,7 @@ export default function LMSInstitution() {
                             <p>Loading courses…</p>
                         )}
                         {coursesOpen && !loadingCourses && (
-                            <LMSConnectorCourses
+                            <PlatformProviderConnectorCourses
                                 key={scope}
                                 providerId={provider}
                                 facilityId={facility}
@@ -614,7 +615,7 @@ export default function LMSInstitution() {
                     if (!open) setEnding(0);
                 }}
                 title="End platform access"
-                description="End this resident’s access to this platform? LMS enrollments will be suspended. A reusable seat returns only after suspension is verified; a non-reusable or unverified seat remains counted."
+                description="End this resident’s access to this platform? Their platform enrollments will be suspended. A reusable seat returns only after suspension is verified; a non-reusable or unverified seat remains counted."
                 confirmLabel="End access"
                 variant="destructive"
                 onConfirm={() => {

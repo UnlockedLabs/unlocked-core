@@ -7,7 +7,7 @@ interface Progress {
     // it counts parts begun but not finished.
     percent?: number;
 }
-export default function LMSCourseProgress({
+export default function PlatformProviderCourseProgress({
     providerId,
     courseId
 }: {

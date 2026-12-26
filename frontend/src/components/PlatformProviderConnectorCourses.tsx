@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import API from '@/api/api';
-import { useFacilities } from '@/features/provider-platforms/providers/facilities';
-import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import { useFacilities } from '@/features/platform-provider/providers/facilities';
+import { requestMessage } from '@/features/platform-provider/providers/requestMessage';
 import {
     linkOptions,
     residentLabel,
@@ -10,8 +10,8 @@ import {
     unmatchedNotice,
     type LinkResident,
     type UnmatchedAccount
-} from '@/features/provider-platforms/unmatchedAccounts';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+} from '@/features/platform-provider/unmatchedAccounts';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -30,7 +30,7 @@ import {
 import {
     useCourseAccess,
     usePlatformCourses
-} from '@/features/provider-platforms/platformCourses';
+} from '@/features/platform-provider/platformCourses';
 
 interface Course {
     id: string;
@@ -114,7 +114,7 @@ const courseWording: CatalogWording = {
     empty: 'The platform returned no published courses.'
 };
 
-export default function LMSConnectorCourses({
+export default function PlatformProviderConnectorCourses({
     providerId,
     facilityId,
     refreshSignal = 0,
@@ -184,7 +184,7 @@ export default function LMSConnectorCourses({
         if (decision === 'withdrawn')
             setConfirming({
                 title: 'Withdraw approval',
-                description: `Withdraw approval for “${course.name}” at this facility? New access will be blocked and suspension of mapped residents’ LMS enrollments will be queued. Learning records will be retained.`,
+                description: `Withdraw approval for “${course.name}” at this facility? New access will be blocked and suspension of mapped residents’ platform enrollments will be queued. Learning records will be retained.`,
                 confirmLabel: 'Withdraw',
                 run: () => void saveDecision(course, decision)
             });
@@ -203,7 +203,7 @@ export default function LMSConnectorCourses({
             if (response.success) {
                 toast.success(
                     decision === 'withdrawn'
-                        ? 'Approval withdrawn. Check suspension status below; LMS suspension is not confirmed until the operation succeeds.'
+                        ? 'Approval withdrawn. Check suspension status below; platform suspension is not confirmed until the operation succeeds.'
                         : 'Course approved. Previously suspended enrollments have not been resumed.'
                 );
                 await refreshState();
@@ -361,7 +361,7 @@ export default function LMSConnectorCourses({
     function operation(
         path: string,
         confirmation?: Omit<Confirmation, 'run'>,
-        done = 'Request queued. Refresh status to see the verified LMS result.'
+        done = 'Request queued. Refresh status to see the verified platform result.'
     ) {
         const run = () => void queue(path, done);
         if (confirmation) setConfirming({ ...confirmation, run });
@@ -546,12 +546,13 @@ export default function LMSConnectorCourses({
                             : 'Course restrictions are not active'}
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                        Choose approved courses and link residents to their LMS
-                        accounts before activating course restrictions.
+                        Choose approved courses and link residents to their
+                        platform accounts before activating course restrictions.
                         Withdrawing course approval requests suspension of
                         linked residents’ enrollments; check the status below
-                        for LMS confirmation. Learning records are retained, and
-                        used licenses are not automatically released.
+                        for platform confirmation. Learning records are
+                        retained, and used licenses are not automatically
+                        released.
                     </p>
                     <Button
                         variant="brand"
@@ -657,7 +658,10 @@ export default function LMSConnectorCourses({
                                             : 'Failed — retry required'}
                                 </strong>
                             </p>
-                            <p>{o.message || 'Waiting for LMS verification'}</p>
+                            <p>
+                                {o.message ||
+                                    'Waiting for platform verification'}
+                            </p>
                             {canEdit && o.status === 'failed' && (
                                 <Button
                                     size="sm"
@@ -720,7 +724,7 @@ export default function LMSConnectorCourses({
                                         : 'Suspended'}
                                     {a.observed === 'awaiting_sign_in'
                                         ? '; waiting for the resident to open it for the first time, which creates their account'
-                                        : `; last verified in LMS: ${a.observed}`}
+                                        : `; last verified on the platform: ${a.observed}`}
                                 </p>
                                 {a.desired === 'inactive' &&
                                     a.observed === 'inactive' &&

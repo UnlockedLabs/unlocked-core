@@ -1,15 +1,15 @@
 import type { ComponentType } from 'react';
-import LearningPlatformsGate from './LearningPlatformsGate';
+import PlatformProviderGate from './PlatformProviderGate';
 
-export function withLearningPlatformsGate(
+export function withPlatformProviderGate(
     title: string,
     Page: ComponentType
 ): ComponentType {
     function Gated() {
         return (
-            <LearningPlatformsGate title={title}>
+            <PlatformProviderGate title={title}>
                 <Page />
-            </LearningPlatformsGate>
+            </PlatformProviderGate>
         );
     }
     return Gated;

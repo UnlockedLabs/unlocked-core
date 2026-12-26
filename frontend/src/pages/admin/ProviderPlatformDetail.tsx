@@ -7,11 +7,11 @@ import {
     ProviderPlatformType,
     ServerResponseOne
 } from '@/types';
-import { platformTypeLabel } from '@/features/provider-platforms/providers/labels';
+import { platformTypeLabel } from '@/features/platform-provider/providers/labels';
 import { useAuth, hasFeature } from '@/auth/useAuth';
-import { profileFor } from '@/features/provider-platforms/providers';
-import LMSAllocations from '@/components/LMSAllocations';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { profileFor } from '@/features/platform-provider/providers';
+import PlatformProviderAllocations from '@/components/PlatformProviderAllocations';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 import { FeatureAccess } from '@/types';
 import API from '@/api/api';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -39,8 +39,8 @@ import {
     ArchiveBoxIcon,
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
-import { refreshPlatformCheck } from '@/features/provider-platforms/providers/platformCheck';
-import { canvasSignInKey } from '@/features/provider-platforms/providers/canvasSignIn';
+import { refreshPlatformCheck } from '@/features/platform-provider/providers/platformCheck';
+import { canvasSignInKey } from '@/features/platform-provider/providers/canvasSignIn';
 
 const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ENABLED]:
@@ -260,7 +260,7 @@ export default function ProviderPlatformDetail() {
                     onChanged={() => void mutate()}
                 />
 
-                <LMSAllocations
+                <PlatformProviderAllocations
                     diagnosticsTarget={setupChecksTarget}
                     key={`allocations-${provider.id}`}
                     providerId={provider.id}

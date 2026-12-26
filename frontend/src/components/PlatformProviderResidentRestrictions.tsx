@@ -11,8 +11,8 @@ import {
     applyResidentPolicy,
     ResidentPolicy,
     useResidentPolicy
-} from '@/features/provider-platforms/residentPolicy';
-export default function LMSResidentRestrictions({
+} from '@/features/platform-provider/residentPolicy';
+export default function PlatformProviderResidentRestrictions({
     allocationId
 }: {
     allocationId: number;
@@ -132,7 +132,7 @@ export default function LMSResidentRestrictions({
                 {applied && applied.status !== 'verified' && (
                     <p>
                         Some restrictions cannot yet be applied. New enrollments
-                        and course launches are paused. An already-open LMS
+                        and course launches are paused. An already-open platform
                         session may still have access.
                     </p>
                 )}

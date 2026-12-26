@@ -1,8 +1,8 @@
-import LMSResidentRestrictions from '@/components/LMSResidentRestrictions';
+import PlatformProviderResidentRestrictions from '@/components/PlatformProviderResidentRestrictions';
 import { canvasTokenHelp } from './CanvasTokenHelp';
 import CanvasSetupSection from './CanvasSetupSection';
-import type { LMSProviderProfile } from './types';
-export const canvasProfile: LMSProviderProfile = {
+import type { PlatformProviderProfile } from './types';
+export const canvasProfile: PlatformProviderProfile = {
     accountLabel: 'Canvas account ID',
     addressPlaceholder: 'https://yourschool.instructure.com',
     addressHelp: "Your Canvas site's address.",
@@ -15,7 +15,7 @@ export const canvasProfile: LMSProviderProfile = {
     SetupSection: CanvasSetupSection,
     browserAddressHelp:
         'The Canvas address residents open in their browser. It may differ from the address UnlockEd uses to reach Canvas.',
-    ResidentFeatures: LMSResidentRestrictions,
+    ResidentFeatures: PlatformProviderResidentRestrictions,
     visibleChecks: [
         'platform',
         'enabled',

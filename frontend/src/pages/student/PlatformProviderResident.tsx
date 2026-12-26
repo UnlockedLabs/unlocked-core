@@ -1,4 +1,4 @@
-import LMSCourseProgress from '@/components/LMSCourseProgress';
+import PlatformProviderCourseProgress from '@/components/PlatformProviderCourseProgress';
 import { Button } from '@/components/ui/button';
 import useSWR from 'swr';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -80,7 +80,7 @@ function openCourse(launchPath: string, signInLaunch: boolean) {
     );
 }
 
-export default function LMSResident() {
+export default function PlatformProviderResident() {
     const { data, error, isLoading } = useSWR<
         ServerResponseOne<Learning>,
         Error
@@ -126,7 +126,7 @@ export default function LMSResident() {
                                 <p className="text-sm text-muted-foreground">
                                     {c.platform}
                                 </p>
-                                <LMSCourseProgress
+                                <PlatformProviderCourseProgress
                                     providerId={c.provider_id}
                                     courseId={c.course_id}
                                 />

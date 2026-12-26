@@ -1,8 +1,8 @@
 import KolibriResidentFeatures from './KolibriResidentFeatures';
 import KolibriSetupSection from './KolibriSetupSection';
 import { kolibriLoginHelp } from './KolibriLoginHelp';
-import type { LMSProviderProfile } from './types';
-export const kolibriProfile: LMSProviderProfile = {
+import type { PlatformProviderProfile } from './types';
+export const kolibriProfile: PlatformProviderProfile = {
     accountLabel: 'Kolibri facility ID',
     addressPlaceholder: 'https://kolibri.example.org',
     addressHelp: "Kolibri's HTTPS address, from whoever hosts it.",

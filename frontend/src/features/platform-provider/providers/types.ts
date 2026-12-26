@@ -1,17 +1,17 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { ProviderPlatform } from '@/types';
-import type { CatalogWording } from '@/components/LMSConnectorCourses';
+import type { CatalogWording } from '@/components/PlatformProviderConnectorCourses';
 
 export interface PlatformSetupProps {
     provider: ProviderPlatform;
-    profile: LMSProviderProfile;
+    profile: PlatformProviderProfile;
     // Where the section renders its connection test, inside the shared
     // Setup verification section.
     diagnosticsTarget: HTMLElement | null;
     onChanged: () => void;
 }
 
-export interface LMSProviderProfile {
+export interface PlatformProviderProfile {
     accountLabel?: string;
     addressPlaceholder: string;
     addressHelp?: string;

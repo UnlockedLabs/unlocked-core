@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import API from '@/api/api';
 import type { ServerResponseOne } from '@/types';
-import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/provider-platforms/requestTimeout';
+import { CANVAS_REQUEST_TIMEOUT_MS } from '@/features/platform-provider/requestTimeout';
 import { Button } from '@/components/ui/button';
-import type { LMSProviderProfile } from '@/features/provider-platforms/providers/types';
-import { checkStatusLabel } from '@/features/provider-platforms/providers/labels';
-import { platformCheckKey } from '@/features/provider-platforms/providers/platformCheck';
-import { requestMessage } from '@/features/provider-platforms/providers/requestMessage';
+import type { PlatformProviderProfile } from '@/features/platform-provider/providers/types';
+import { checkStatusLabel } from '@/features/platform-provider/providers/labels';
+import { platformCheckKey } from '@/features/platform-provider/providers/platformCheck';
+import { requestMessage } from '@/features/platform-provider/providers/requestMessage';
 
 interface Check {
     id: string;
@@ -42,7 +42,7 @@ const triggerText: Record<SavedCheck['trigger'], string> = {
     manual: 'from this page'
 };
 
-export default function LMSConnectionTest({
+export default function PlatformProviderConnectionTest({
     diagnosticsTarget,
     providerId,
     profile,
@@ -51,7 +51,7 @@ export default function LMSConnectionTest({
 }: {
     diagnosticsTarget: HTMLElement | null;
     providerId: number;
-    profile: LMSProviderProfile;
+    profile: PlatformProviderProfile;
     // Why the test can't run yet, such as an address not saved; empty when
     // it can.
     blocked?: string;
