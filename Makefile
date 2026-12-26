@@ -43,7 +43,7 @@ PLATFORM_PROVIDER_REPO=https://github.com/UnlockedLabs/unlocked-platform-provide
 # reads the database, so it holds however the service's containers were
 # removed.
 PLATFORM_PROVIDER_RUN=docker compose -f $(DOCKER_COMPOSE) -f $(PLATFORM_PROVIDER_COMPOSE) run --rm --no-deps unlocked-platform-provider-migrate
-PLATFORM_PROVIDER_USED=[ "$$(docker compose exec -T postgres psql -U unlocked -d unlocked -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='provider' AND table_name='lms_subscriptions'" 2>/dev/null)" = 1 ]
+PLATFORM_PROVIDER_USED=[ "$$(docker compose exec -T postgres psql -U unlocked -d unlocked -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='provider' AND table_name='platform_subscriptions'" 2>/dev/null)" = 1 ]
 # Canvas admin created on first `make canvas`. Override in the environment if
 # you want different credentials. These are also what you log into Canvas with
 # at localhost:3001 to mint the API token.
