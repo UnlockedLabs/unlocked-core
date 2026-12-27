@@ -130,8 +130,6 @@ export default function PlatformProviderConnectorCourses({
     // Changes when the page enrolls a resident or ends access, so the
     // residents' course access shown here is read again.
     refreshSignal?: number;
-    // Called once an account is linked, which removes its residents'
-    // course assignments, for the page to read its residents again.
     onLinked?: () => void;
     wording?: CatalogWording;
 }) {

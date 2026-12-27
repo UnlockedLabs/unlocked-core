@@ -1,6 +1,4 @@
-// requestMessage is what to tell staff about a failed request: the server's
-// message, or, when no answer came back, such as after the time limit
-// (status 0), that the work may have finished anyway.
+// Status 0 means no answer came back, so the change may have been saved.
 export function requestMessage(
     r: { status?: number; message?: string },
     fallback: string
@@ -11,8 +9,6 @@ export function requestMessage(
     return fallback;
 }
 
-// enrollFailureTitle titles a failed enroll. With no answer (status 0) the
-// enrollment may have been made, so it doesn't say it wasn't.
 export function enrollFailureTitle(
     status: number | undefined,
     who: string,

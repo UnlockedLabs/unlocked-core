@@ -7,8 +7,6 @@ export interface FacilityChoice {
     name: string;
 }
 
-// The institutions for the Learning Platforms facility pickers, when
-// wanted, all on one page as Facility Management asks for them.
 export function useFacilities(wanted = true) {
     const { data, error, isLoading, mutate } = useSWR<
         ServerResponseMany<FacilityChoice>,
