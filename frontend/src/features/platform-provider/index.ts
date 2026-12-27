@@ -1,3 +1,3 @@
-export { default as ProviderPlatformManagement } from '@/pages/admin/ProviderPlatformManagement';
-export { default as ProviderPlatformDetail } from '@/pages/admin/ProviderPlatformDetail';
+export { default as PlatformProviderManagement } from '@/pages/admin/PlatformProviderManagement';
+export { default as PlatformProviderDetail } from '@/pages/admin/PlatformProviderDetail';
 export { default as PlatformProviderInstitution } from '@/pages/admin/PlatformProviderInstitution';

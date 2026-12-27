@@ -20,7 +20,7 @@ interface Learning {
 }
 // Sent by a launch page whose platform signs residents in with a form post
 // (Kolibri), naming where to send the window once sign-in is answered.
-const LAUNCH_MESSAGE = 'unlocked-lms-launch';
+const LAUNCH_MESSAGE = 'unlocked-platform-launch';
 
 const LAUNCH_WINDOW =
     'popup=yes,width=1200,height=850,resizable=yes,scrollbars=yes';

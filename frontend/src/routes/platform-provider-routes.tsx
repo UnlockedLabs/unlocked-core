@@ -11,7 +11,7 @@ const platformsView = {
     action: 'view'
 } satisfies RoutePermission;
 
-export const ProviderPlatformRoutes = {
+export const PlatformProviderRoutes = {
     children: [
         declareAuthenticatedRoutes(
             [
@@ -35,7 +35,7 @@ export const ProviderPlatformRoutes = {
                         import('@/features/platform-provider').then((m) => ({
                             Component: withPlatformProviderGate(
                                 'Platform Setup',
-                                m.ProviderPlatformManagement
+                                m.PlatformProviderManagement
                             )
                         })),
                     errorElement: <Error />,
@@ -50,7 +50,7 @@ export const ProviderPlatformRoutes = {
                         import('@/features/platform-provider').then((m) => ({
                             Component: withPlatformProviderGate(
                                 'Platform Setup',
-                                m.ProviderPlatformDetail
+                                m.PlatformProviderDetail
                             )
                         })),
                     errorElement: <Error />,

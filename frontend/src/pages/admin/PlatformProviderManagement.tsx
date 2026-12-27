@@ -48,7 +48,7 @@ const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ARCHIVED]: 'bg-red-50 text-red-700 border-red-200'
 };
 
-export default function ProviderPlatformManagement() {
+export default function PlatformProviderManagement() {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [showAddModal, setShowAddModal] = useState(false);
@@ -180,7 +180,7 @@ export default function ProviderPlatformManagement() {
                 )}
             </div>
 
-            <AddProviderModal
+            <AddPlatformModal
                 open={showAddModal}
                 onOpenChange={setShowAddModal}
                 onSuccess={() => {
@@ -192,7 +192,7 @@ export default function ProviderPlatformManagement() {
     );
 }
 
-function AddProviderModal({
+function AddPlatformModal({
     open,
     onOpenChange,
     onSuccess

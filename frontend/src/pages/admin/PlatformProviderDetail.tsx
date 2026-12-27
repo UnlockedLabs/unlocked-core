@@ -49,7 +49,7 @@ const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ARCHIVED]: 'bg-red-50 text-red-700 border-red-200'
 };
 
-export default function ProviderPlatformDetail() {
+export default function PlatformProviderDetail() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -276,7 +276,7 @@ export default function ProviderPlatformDetail() {
                 </section>
             </div>
 
-            <EditProviderModal
+            <EditPlatformModal
                 open={showEditModal}
                 onOpenChange={setShowEditModal}
                 provider={editProvider}
@@ -300,7 +300,7 @@ export default function ProviderPlatformDetail() {
     );
 }
 
-function EditProviderModal({
+function EditPlatformModal({
     open,
     onOpenChange,
     provider,
