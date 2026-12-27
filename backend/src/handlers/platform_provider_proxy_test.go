@@ -79,14 +79,21 @@ func TestPlatformProviderProxyBrowserGaveUp(t *testing.T) {
 	proxy, err := newPlatformProviderProxy(service.URL, "service-secret")
 	require.NoError(t, err)
 	var logged bytes.Buffer
-	before := log.StandardLogger().Out
+	before, level := log.StandardLogger().Out, log.GetLevel()
 	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(before) })
+	log.SetLevel(log.DebugLevel)
+	t.Cleanup(func() {
+		log.SetOutput(before)
+		log.SetLevel(level)
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/api/platform-provider/status", nil).WithContext(ctx)
-	proxy.ServeHTTP(httptest.NewRecorder(), req)
+	w := httptest.NewRecorder()
+	proxy.ServeHTTP(w, req)
+	assert.Contains(t, logged.String(), "canceled by the browser")
 	assert.NotContains(t, logged.String(), "unreachable")
+	assert.NotEqual(t, http.StatusBadGateway, w.Code)
 }
 
 // TestPlatformProviderRoutesCheckTheCallerBeforeForwarding sends requests through
