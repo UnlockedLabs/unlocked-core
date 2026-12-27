@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { useFacilities } from '@/features/platform-provider/providers/facilities';
+import {
+    residentsStaleAfter,
+    startingFacility
+} from '@/features/platform-provider/providers/keys';
 import { requestMessage } from '@/features/platform-provider/providers/requestMessage';
 import {
     linkOptions,
@@ -138,7 +142,7 @@ export default function PlatformProviderConnectorCourses({
         !!user &&
         hasPermission(user, { screen: 'learning_platforms', action: 'edit' });
     const [facility, setFacility] = useState(
-        facilityId ?? (user && ownInstitutionId(user)) ?? 0
+        startingFacility(facilityId, user && ownInstitutionId(user))
     );
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState<Confirmation>();
@@ -342,7 +346,7 @@ export default function PlatformProviderConnectorCourses({
                 );
                 return;
             }
-            if (change === 'link') {
+            if (residentsStaleAfter(change)) {
                 void access.mutate();
                 onLinked?.();
             }

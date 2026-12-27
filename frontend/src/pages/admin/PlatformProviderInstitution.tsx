@@ -3,6 +3,7 @@ import useSWR from 'swr';
 import { toast } from 'sonner';
 import API from '@/api/api';
 import { useFacilities } from '@/features/platform-provider/providers/facilities';
+import { startingFacility } from '@/features/platform-provider/providers/keys';
 import {
     useAuth,
     canSwitchFacility,
@@ -81,10 +82,8 @@ export default function PlatformProviderInstitution() {
     const canEndAccess = can('delete');
     const facilitiesRead = useFacilities(canChooseFacility);
     const { facilities } = facilitiesRead;
-    // An admin at a Central Office location has no institution of their
-    // own, and chooses one.
     const [facility, setFacility] = useState(
-            (user && ownInstitutionId(user)) ?? 0
+            startingFacility(undefined, user && ownInstitutionId(user))
         ),
         [provider, setProvider] = useState(0),
         [resident, setResident] = useState(0),

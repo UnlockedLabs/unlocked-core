@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import type { ServerResponseMany } from '@/types';
+import { facilitiesKey } from './keys';
 
 export interface FacilityChoice {
     id: number;
@@ -7,13 +8,12 @@ export interface FacilityChoice {
 }
 
 // The institutions for the Learning Platforms facility pickers, when
-// wanted. Core answers 20 a page unless asked for more, so this asks for
-// all of them on one page, as Facility Management does.
+// wanted, all on one page as Facility Management asks for them.
 export function useFacilities(wanted = true) {
     const { data, error, isLoading, mutate } = useSWR<
         ServerResponseMany<FacilityChoice>,
         Error
-    >(wanted ? '/api/facilities?per_page=1000' : null);
+    >(facilitiesKey(wanted));
     return {
         facilities: data?.data ?? [],
         error,

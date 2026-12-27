@@ -24,8 +24,7 @@ export function loginsLeftWarning(answer?: unknown) {
     return `${left} resident ${left === 1 ? 'login was' : 'logins were'} not moved to UnlockEd's sign-in yet. Don't remove the old sign-in from Canvas until they are: set up resident sign-in again, or they move when each resident next opens a course.`;
 }
 
-export const canvasSignInKey = (providerId: number) =>
-    `/api/platform-provider/providers/${providerId}/saml`;
+export { signInKey as canvasSignInKey } from './keys';
 
 // registerCanvasSignIn adds UnlockEd as a SAML sign-in provider in Canvas, or
 // updates it, and saves Canvas's sign-in settings.

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import SetupCard from './SetupCard';
 import { requestMessage } from './requestMessage';
 import { refreshPlatformCheck } from '@/features/platform-provider/providers/platformCheck';
+import { signInKey } from './keys';
 
 interface Metadata {
     entity_id: string;
@@ -39,7 +40,7 @@ export default function EssentialEdSignOn({
     );
     const metadata = metadataRead.data?.data;
     const savedRead = useSWR<ServerResponseOne<ServiceProvider>>(
-        `/api/${spPath}`
+        signInKey(providerId)
     );
     const saved = savedRead.data?.data;
     // The saved settings must load before the fields can be edited, so a

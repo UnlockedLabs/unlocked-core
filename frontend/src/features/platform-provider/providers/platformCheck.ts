@@ -1,7 +1,8 @@
 import { mutate } from 'swr';
 
-export const platformCheckKey = (providerId: number) =>
-    `/api/platform-provider/providers/${providerId}/checks`;
+import { platformCheckKey } from './keys';
+
+export { platformCheckKey };
 
 // refreshPlatformCheck reloads a platform's saved connection test after a
 // settings save, which asks the platform provider for a new one.

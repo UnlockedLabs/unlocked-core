@@ -39,8 +39,7 @@ import {
     ArchiveBoxIcon,
     ChevronLeftIcon
 } from '@heroicons/react/24/outline';
-import { refreshPlatformCheck } from '@/features/platform-provider/providers/platformCheck';
-import { canvasSignInKey } from '@/features/platform-provider/providers/canvasSignIn';
+import { staleAfterPlatformSave } from '@/features/platform-provider/providers/keys';
 
 const providerStateStyles: Record<ProviderPlatformState, string> = {
     [ProviderPlatformState.ENABLED]:
@@ -376,9 +375,8 @@ function EditProviderModal({
                     ? 'Learning platform updated. Resident sign-in was cleared.'
                     : 'Learning platform updated.'
             );
-            refreshPlatformCheck(provider.id);
-            // The service deleted the sign-in settings the cards show.
-            if (clearSignIn) void reload(canvasSignInKey(provider.id));
+            for (const key of staleAfterPlatformSave(provider.id, clearSignIn))
+                void reload(key);
             onOpenChange(false);
             onSuccess();
         } else {
