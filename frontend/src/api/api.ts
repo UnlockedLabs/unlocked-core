@@ -115,7 +115,7 @@ class API {
                     url.startsWith('platform-provider/') &&
                     data?.message
                 ) {
-                    // Refusals on these routes are worded for staff, so show them.
+                    // Shown as sent: the service's and core's refusals here.
                     message = data.message;
                 } else if (resp.status === 401 || resp.status === 403) {
                     message = 'Unauthorized';
