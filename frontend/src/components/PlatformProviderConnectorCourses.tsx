@@ -51,6 +51,7 @@ interface Assignment {
     resident_name: string;
     desired: string;
     observed: string;
+    has_seat: boolean;
 }
 // user_id is 0 for a whole course's operation, such as a withdrawal's
 // suspension, which can only be retried: it keeps the course checked.
@@ -299,7 +300,7 @@ export default function PlatformProviderConnectorCourses({
             change === 'link'
                 ? {
                       title: 'Link account',
-                      description: `Link ${who} to ${resident?.name}? They will open their courses on the platform as this account, and its enrollments become theirs.`,
+                      description: `Link ${who} to ${resident?.name}? Its enrollments become theirs, and they open their courses on the platform as this account. A resident without a seat gets one when they're enrolled in a course.`,
                       confirmLabel: 'Link',
                       run: () => void saveAccount(account, change, resident?.id)
                   }
@@ -391,7 +392,9 @@ export default function PlatformProviderConnectorCourses({
         courses?.find((c) => c.id === id)?.name ??
         (courses
             ? 'A course the platform no longer lists'
-            : 'Loading course name…');
+            : courseList.error
+              ? 'Course name unavailable'
+              : 'Loading course name…');
     return (
         <section className="rounded-lg border border-border bg-card p-5 space-y-4">
             <div>
@@ -724,6 +727,12 @@ export default function PlatformProviderConnectorCourses({
                                         ? '; waiting for the resident to open it for the first time, which creates their account'
                                         : `; last verified on the platform: ${a.observed}`}
                                 </p>
+                                {a.desired === 'active' && !a.has_seat && (
+                                    <p className="text-muted-foreground">
+                                        No seat. Enroll this resident in the
+                                        course to give them access.
+                                    </p>
+                                )}
                                 {a.desired === 'inactive' &&
                                     a.observed === 'inactive' &&
                                     decisionFor(a.course_id) !== 'approved' && (

@@ -200,7 +200,15 @@ export default function PlatformProviderInstitution() {
         }
     }
     const platform = data?.platforms.find((p) => p.provider_id === provider);
-    const alreadyEnrolled =
+    const hasSeat =
+        resident > 0 &&
+        (data?.seats ?? []).some(
+            (s) =>
+                s.provider_id === provider &&
+                s.user_id === resident &&
+                s.status === 'active'
+        );
+    const enrolled =
         resident > 0 &&
         !!course &&
         (data?.enrollments ?? []).some(
@@ -209,6 +217,9 @@ export default function PlatformProviderInstitution() {
                 e.user_id === resident &&
                 e.course_id === course
         );
+    // A resident linked to a platform account is enrolled without a seat;
+    // enrolling them assigns one.
+    const alreadyEnrolled = enrolled && hasSeat;
     // The service lists only seats that still give access.
     const currentSeats = (data?.seats ?? []).filter(
         (s) => s.provider_id === provider
@@ -423,24 +434,26 @@ export default function PlatformProviderInstitution() {
                                         account and seat are reused when
                                         available.
                                     </p>
-                                    {resident > 0 &&
-                                        data.seats.some(
-                                            (s) =>
-                                                s.provider_id === provider &&
-                                                s.user_id === resident &&
-                                                s.status === 'active'
-                                        ) && (
-                                            <p>
-                                                This resident already has a seat
-                                                on this platform. Enrolling them
-                                                in another course uses the same
-                                                seat.
-                                            </p>
-                                        )}
+                                    {hasSeat && (
+                                        <p>
+                                            This resident already has a seat on
+                                            this platform. Enrolling them in
+                                            another course uses the same seat.
+                                        </p>
+                                    )}
                                     {alreadyEnrolled && (
                                         <p>
                                             This resident is already enrolled in
                                             this course.
+                                        </p>
+                                    )}
+                                    {enrolled && !hasSeat && (
+                                        <p>
+                                            This resident is enrolled in this
+                                            course but has no seat, so they
+                                            can&apos;t open it. Enrolling them
+                                            assigns a seat and keeps their
+                                            platform enrollment.
                                         </p>
                                     )}
                                     {platform.enrollment_blocked ? (
