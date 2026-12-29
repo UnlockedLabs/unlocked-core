@@ -1,0 +1,50 @@
+# Local development only: lets the platform provider service use `make canvas`'s
+# Canvas, which serves plain http, through an HTTPS front end. Run with
+# `make platform-provider-canvas`. In Platform Setup, add Canvas with the
+# address https://canvas-https:8443 and the browser address
+# http://localhost:3001.
+x-platform-provider-canvas-env: &platform-provider-canvas-env
+  SSL_CERT_DIR: /tls/ca
+  UNLOCKED_PLATFORM_PROVIDER_ALLOWED_ORIGINS: https://canvas-https:8443,${PLATFORM_PROVIDER_ALLOWED_ORIGINS:-https://api.essentialed.com/v20181129}
+
+services:
+  # Makes the local certificate authority and canvas-https's certificate
+  # once, in the platform_provider_tls volume.
+  platform-provider-certs:
+    image: nginx:1.27
+    entrypoint: ["sh", "/make-certs.sh"]
+    volumes:
+      - ./config/platform-provider/make-certs.sh:/make-certs.sh:ro
+      - platform_provider_tls:/tls
+
+  # Canvas's HTTPS front end, which the service reaches it through.
+  canvas-https:
+    image: nginx:1.27
+    volumes:
+      - ./config/platform-provider/canvas-https.conf:/etc/nginx/conf.d/default.conf:ro
+      - platform_provider_tls:/tls:ro
+    networks:
+      - intranet
+    restart: unless-stopped
+    depends_on:
+      platform-provider-certs:
+        condition: service_completed_successfully
+
+  unlocked-platform-provider:
+    environment: *platform-provider-canvas-env
+    volumes:
+      - platform_provider_tls:/tls:ro
+    depends_on:
+      platform-provider-certs:
+        condition: service_completed_successfully
+
+  unlocked-platform-provider-worker:
+    environment: *platform-provider-canvas-env
+    volumes:
+      - platform_provider_tls:/tls:ro
+    depends_on:
+      platform-provider-certs:
+        condition: service_completed_successfully
+
+volumes:
+  platform_provider_tls:

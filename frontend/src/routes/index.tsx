@@ -18,7 +18,7 @@ import {
     AdminProgramRoutes,
     DeptAdminProgramRoutes
 } from './program-routes';
-import { ProviderPlatformRoutes } from './provider-routes';
+import { PlatformProviderRoutes } from './platform-provider-routes';
 import { TutorRoutes } from './tutor-routes';
 
 export const router = createBrowserRouter([
@@ -39,7 +39,7 @@ export const router = createBrowserRouter([
             ProgramRoutes,
             AdminProgramRoutes,
             DeptAdminProgramRoutes,
-            ProviderPlatformRoutes,
+            PlatformProviderRoutes,
             TutorRoutes
         ]
     },

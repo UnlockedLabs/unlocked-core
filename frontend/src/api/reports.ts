@@ -8,7 +8,8 @@ import { deniedMessage, deniedPermission } from '@/types/permissions';
 export async function generateReport(
     params: ReportGenerateRequest
 ): Promise<{ blob: Blob; filename: string }> {
-    const csrfMatch = /csrf_token=([^;]+)/.exec(document.cookie);
+    // Anchored like API.getCSRFToken, so Canvas's _csrf_token isn't read.
+    const csrfMatch = /(?:^|;\s*)csrf_token=([^;]+)/.exec(document.cookie);
     const csrfToken = csrfMatch ? csrfMatch[1] : '';
 
     const resp = await fetch('/api/reports/generate', {

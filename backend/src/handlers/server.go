@@ -133,6 +133,7 @@ func (srv *Server) RegisterRoutes() {
 	}
 	srv.registerModuleRoutes()
 	srv.registerProviderPlatformsRoutes()
+	srv.registerPlatformProviderRoutes()
 }
 
 func init() {

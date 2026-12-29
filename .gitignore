@@ -30,3 +30,6 @@ jar
 /.claude
 .worktrees/
 /frontend/node_modules/*
+
+# make migrate-fresh marks the platform provider service for re-migration
+.platform-provider-reset
