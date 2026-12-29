@@ -142,14 +142,19 @@ export default function PlatformProviderDetail() {
     const isArchived = provider.state === ProviderPlatformState.ARCHIVED;
     // Everything specific to this platform type comes from its profile: its
     // setup section, resident features and connection checks.
-    const lmsProfile = profileFor(provider.type);
-    const SetupSection = lmsProfile.SetupSection;
+    const platformProfile = profileFor(provider.type);
+    const SetupSection = platformProfile.SetupSection;
 
     const infoFields = [
         { label: 'Type', value: platformTypeLabel(provider.type) },
         { label: 'Platform address', value: provider.base_url },
-        ...(lmsProfile.accountLabel
-            ? [{ label: lmsProfile.accountLabel, value: provider.account_id }]
+        ...(platformProfile.accountLabel
+            ? [
+                  {
+                      label: platformProfile.accountLabel,
+                      value: provider.account_id
+                  }
+              ]
             : [])
     ];
 
@@ -254,7 +259,7 @@ export default function PlatformProviderDetail() {
                 <SetupSection
                     key={provider.id}
                     provider={provider}
-                    profile={lmsProfile}
+                    profile={platformProfile}
                     diagnosticsTarget={connectionChecksTarget}
                     onChanged={() => void mutate()}
                 />
@@ -264,7 +269,7 @@ export default function PlatformProviderDetail() {
                     key={`allocations-${provider.id}`}
                     providerId={provider.id}
                     providerName={provider.name}
-                    ResidentFeatures={lmsProfile.ResidentFeatures}
+                    ResidentFeatures={platformProfile.ResidentFeatures}
                 />
 
                 <section aria-label="Setup verification" className="space-y-4">
