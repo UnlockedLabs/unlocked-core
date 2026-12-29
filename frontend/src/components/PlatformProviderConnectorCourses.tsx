@@ -574,11 +574,7 @@ export default function PlatformProviderConnectorCourses({
                             </p>
                             {review.unresolved_elsewhere > 0 && (
                                 <p>
-                                    {review.unresolved_elsewhere} more records
-                                    cannot be matched either, but may belong to
-                                    another facility that approves the course.
-                                    They don&apos;t stop you activating course
-                                    restrictions here.
+                                    {`${review.unresolved_elsewhere} more records cannot be matched either, but may belong to another facility that approves the course. They don't stop you activating course restrictions here.`}
                                 </p>
                             )}
                             <ul>

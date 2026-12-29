@@ -552,9 +552,7 @@ function AddPlatformModal({
                             </>
                         )}
                         <p className="mt-2 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-xs text-yellow-800">
-                            The {accountNoun} can&apos;t be changed after the
-                            platform is added. Check that it&apos;s the one
-                            UnlockEd should use before confirming.
+                            {`The ${accountNoun} can't be changed after the platform is added. Check that it's the one UnlockEd should use before confirming.`}
                         </p>
                     </div>
                 )}
